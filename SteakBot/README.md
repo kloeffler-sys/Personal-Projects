@@ -2,6 +2,8 @@
 
 **2026-12-03 · Prototype design review**
 
+For later measurements, installation photos and assembly progress, see the [build timeline](BUILD-TIMELINE.md).
+
 SteakBot is a two-axis fixture for a removable electric griddle. The lift raises a fork-held steak clear of the cooking surface, the rotation axis turns it half a revolution, and the lift lowers it for contact. A probe travels with the food. The builder has reported the first successful rotation-motor test and measured the aluminum plate at **6.75 mm**. The next mechanical milestone is a cold tower dry fit. Powered lift, loaded flipping and cooking remain open milestones.
 
 ## How the project reached this point
