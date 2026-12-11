@@ -1,4 +1,29 @@
-# SteakBot design and bench record
+# SteakBot
+
+**Project status · Complete for now, December 11, 2026.** SteakBot cooked two whole-cut steaks on an electric griddle. The fork rolled the meat onto its other face, and the lift raised it when the probe reached the selected temperature. This concludes the UATX December Term build. The project can reopen for a future round of experiments.
+
+![The fork holding a browned steak above the griddle beside the lift carriage](2026-12-11-steak-trial.jpg)
+
+### Final steak trials
+
+| Installed probe at cutoff | Completed flips | Placement to raised finish | What happened at cutoff |
+| --- | ---: | ---: | --- |
+| 145.06°F | 9 | 23 min 50 s | The probe reached target during the tenth turn. The fork rose with the shaft partway through its rotation. |
+| 135.05°F | 6 | 16 min 22 s | The probe reached target during the wait after the sixth flip. The fork returned to its loading angle by step count. |
+
+The builder saw the steak release and land flat in both directions during the 145°F trial. After each run, the builder confirmed the steak lifted clear, the probe lead was free and the griddle was off. The temperatures are readings from the installed K-type probe. Fork angles and the 85 mm finish height come from commanded motor steps.
+
+### Project files
+
+- [Final build report (one-page PDF)](SteakBot-final-report.pdf)
+- [Build timeline and captioned photos](BUILD-TIMELINE.md)
+- [Download the complete project (ZIP)](SteakBot-final-project.zip) and open its README. The archive contains the cooking firmware and operator dashboard, mechanical drawings and CNC files, parts and wiring, nine build and cooking photos, and the trial logs.
+
+### If the project reopens
+
+The operator currently sets the cooking height for each cut, inserts the probe by hand and controls the griddle heat. A future build could make the probe mount adjustable and repeatable, test the landing height with different steak thicknesses, and add position feedback so the fork can recover its reference after a mid-turn cutoff.
+
+## Original design and bench record
 
 **2026-12-03 · Prototype design review**
 
