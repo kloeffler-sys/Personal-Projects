@@ -1,0 +1,435 @@
+import { useState, useCallback, useRef } from "react"
+import FullCalendar from "@fullcalendar/react"
+import dayGridPlugin from "@fullcalendar/daygrid"
+import interactionPlugin from "@fullcalendar/interaction"
+import type { EventClickArg, DatesSetArg, EventContentArg } from "@fullcalendar/core"
+import { useQuery } from "@tanstack/react-query"
+import { Link } from "wouter"
+import { X, Activity, Dumbbell, Calendar as CalIcon, ArrowRight } from "lucide-react"
+import { Card, CardContent } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
+import "./calendar.css"
+
+const API = import.meta.env.BASE_URL.replace(/\/$/, "")
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface RunActivity {
+  id: number
+  type: string
+  distanceMiles: number
+  durationSeconds: number
+  notes: string | null
+  avgHr: number | null
+  rpe: number | null
+  treadmill?: boolean
+  inclinePercent?: number | null
+}
+
+interface LiftActivity {
+  id: number
+  notes: string | null
+  exerciseNames: string[]
+  tonnage: number
+}
+
+interface OtherActivity {
+  id: number
+  activityType: string
+  durationMinutes: number
+  distanceMiles: number | null
+  rpe: number | null
+  notes: string | null
+}
+
+interface DayData {
+  runs: RunActivity[]
+  lifts: LiftActivity[]
+  activities: OtherActivity[]
+  totalMiles: number
+  totalTonnage: number
+  totalActivityMinutes: number
+}
+
+interface CalendarData {
+  year: number
+  month: number
+  days: Record<string, DayData>
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function formatDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = seconds % 60
+  const mm = String(m).padStart(2, "0")
+  const ss = String(s).padStart(2, "0")
+  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`
+}
+
+function formatPace(seconds: number, miles: number): string {
+  if (!miles) return "—"
+  const ps = seconds / miles
+  const pm = Math.floor(ps / 60)
+  const psRem = Math.round(ps % 60)
+  return `${pm}:${String(psRem).padStart(2, "0")}/mi`
+}
+
+function getRunTypeColor(type: string) {
+  const map: Record<string, string> = {
+    Easy: "#22c55e",
+    Tempo: "#f59e0b",
+    Long: "#3b82f6",
+    Race: "#ef4444",
+    Trail: "#8b5cf6",
+    Interval: "#ec4899",
+    Recovery: "#14b8a6",
+  }
+  return map[type] ?? "#64748b"
+}
+
+const activityLabels: Record<string, string> = {
+  swimming: "Swim",
+  cycling: "Bike",
+  elliptical: "Elliptical",
+  stairmaster: "StairMaster",
+  sauna: "Sauna",
+}
+
+const activityColors: Record<string, string> = {
+  swimming: "#06b6d4",
+  cycling: "#84cc16",
+  elliptical: "#a78bfa",
+  stairmaster: "#f97316",
+  sauna: "#fb7185",
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
+
+export default function CalendarPage() {
+  const today = new Date()
+  const [year, setYear] = useState(today.getFullYear())
+  const [month, setMonth] = useState(today.getMonth() + 1)
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const calendarRef = useRef<FullCalendar>(null)
+
+  const { data, isLoading } = useQuery<CalendarData>({
+    queryKey: ["calendar", year, month],
+    queryFn: async () => {
+      const r = await fetch(`${API}/api/calendar?year=${year}&month=${month}`)
+      if (!r.ok) throw new Error("Failed to load calendar")
+      return r.json()
+    },
+    staleTime: 60_000,
+  })
+
+  // Build FullCalendar events from day data
+  const events = data
+    ? Object.entries(data.days).flatMap(([date, day]) => {
+        const evts: object[] = []
+        day.runs.forEach((run) => {
+          evts.push({
+            id: `run-${run.id}`,
+            title: `${run.distanceMiles.toFixed(1)} mi • ${run.type}`,
+            date,
+            backgroundColor: getRunTypeColor(run.type),
+            borderColor: "transparent",
+            extendedProps: { kind: "run", date, runId: run.id },
+          })
+        })
+        day.lifts.forEach((lift) => {
+          evts.push({
+            id: `lift-${lift.id}`,
+            title: lift.exerciseNames.length ? lift.exerciseNames[0]! + (lift.exerciseNames.length > 1 ? ` +${lift.exerciseNames.length - 1}` : "") : "Lift",
+            date,
+            backgroundColor: "#f97316",
+            borderColor: "transparent",
+            extendedProps: { kind: "lift", date, liftId: lift.id },
+          })
+        })
+        day.activities.forEach((activity) => {
+          const label = activityLabels[activity.activityType] ?? activity.activityType
+          evts.push({
+            id: `activity-${activity.id}`,
+            title: `${label} · ${activity.durationMinutes}m`,
+            date,
+            backgroundColor: activityColors[activity.activityType] ?? "#64748b",
+            borderColor: "transparent",
+            extendedProps: { kind: "activity", date, activityId: activity.id },
+          })
+        })
+        return evts
+      })
+    : []
+
+  const handleDatesSet = useCallback((arg: DatesSetArg) => {
+    // FullCalendar fires this on navigation — detect which month is being shown
+    const mid = new Date((arg.start.getTime() + arg.end.getTime()) / 2)
+    setYear(mid.getFullYear())
+    setMonth(mid.getMonth() + 1)
+  }, [])
+
+  const handleEventClick = useCallback((arg: EventClickArg) => {
+    const date = arg.event.extendedProps["date"] as string
+    setSelectedDate(date)
+  }, [])
+
+  const handleDateClick = useCallback((arg: { dateStr: string }) => {
+    if (data?.days[arg.dateStr]) {
+      setSelectedDate(arg.dateStr)
+    }
+  }, [data])
+
+  const selectedDay = selectedDate ? data?.days[selectedDate] : null
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      <div className="flex items-center gap-4">
+        <div className="size-10 rounded-full bg-primary/15 flex items-center justify-center">
+          <CalIcon className="size-5 text-primary" />
+        </div>
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Training Calendar</h1>
+          <p className="text-muted-foreground mt-1">Runs, lifts, cross-training, and recovery at a glance.</p>
+        </div>
+      </div>
+
+      {/* Legend */}
+      <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+        {[
+          { label: "Easy", color: "#22c55e" }, { label: "Tempo", color: "#f59e0b" },
+          { label: "Long", color: "#3b82f6" }, { label: "Race", color: "#ef4444" },
+          { label: "Trail", color: "#8b5cf6" }, { label: "Interval", color: "#ec4899" },
+          { label: "Lift", color: "#f97316" },
+          { label: "Swim", color: "#06b6d4" }, { label: "Bike", color: "#84cc16" },
+          { label: "Elliptical", color: "#a78bfa" }, { label: "StairMaster", color: "#f97316" },
+          { label: "Sauna", color: "#fb7185" },
+        ].map(({ label, color }) => (
+          <span key={label} className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-sm shrink-0" style={{ backgroundColor: color }} />
+            {label}
+          </span>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        {/* Calendar */}
+        <div className="lg:col-span-2">
+          {isLoading ? (
+            <Skeleton className="h-[540px] rounded-xl" />
+          ) : (
+            <div className="uft-calendar rounded-xl border border-border/60 overflow-hidden bg-card">
+              <FullCalendar
+                ref={calendarRef}
+                plugins={[dayGridPlugin, interactionPlugin]}
+                initialView="dayGridMonth"
+                events={events}
+                datesSet={handleDatesSet}
+                eventClick={handleEventClick}
+                dateClick={handleDateClick}
+                headerToolbar={{
+                  left: "prev",
+                  center: "title",
+                  right: "next",
+                }}
+                eventContent={renderEventContent}
+                height="auto"
+                fixedWeekCount={false}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Day detail panel */}
+        <div className="lg:col-span-1">
+          {selectedDate && selectedDay ? (
+            <DayDetailPanel
+              date={selectedDate}
+              day={selectedDay}
+              onClose={() => setSelectedDate(null)}
+            />
+          ) : (
+            <Card className="border-dashed border-border/40">
+              <CardContent className="p-8 flex flex-col items-center justify-center text-center gap-3 text-muted-foreground">
+                <CalIcon className="size-10 opacity-20" />
+                <p className="text-sm">Click any highlighted day to see details.</p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── Event content renderer ───────────────────────────────────────────────────
+
+function renderEventContent(arg: EventContentArg) {
+  return (
+    <div
+      className="px-1.5 py-0.5 rounded text-[11px] font-medium truncate cursor-pointer"
+      style={{ backgroundColor: arg.event.backgroundColor, color: "#fff" }}
+    >
+      {arg.event.title}
+    </div>
+  )
+}
+
+// ─── Day detail panel ─────────────────────────────────────────────────────────
+
+function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; onClose: () => void }) {
+  const d = new Date(date + "T12:00:00")
+  const label = d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })
+
+  return (
+    <Card className="border-border/60 animate-in slide-in-from-right-4 duration-200">
+      <CardContent className="p-5 space-y-5">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {d.toLocaleDateString(undefined, { weekday: "long" })}
+            </p>
+            <h3 className="font-bold text-lg leading-tight">
+              {d.toLocaleDateString(undefined, { month: "long", day: "numeric" })}
+            </h3>
+          </div>
+          <Button variant="ghost" size="icon" className="size-7 shrink-0" onClick={onClose}>
+            <X className="size-4" />
+          </Button>
+        </div>
+
+        {/* Summary badges */}
+        <div className="flex flex-wrap gap-2">
+          {day.totalMiles > 0 && (
+            <Badge variant="outline" className="font-mono">
+              <Activity className="size-3 mr-1" />
+              {day.totalMiles.toFixed(1)} mi
+            </Badge>
+          )}
+          {day.totalTonnage > 0 && (
+            <Badge variant="outline" className="font-mono">
+              <Dumbbell className="size-3 mr-1" />
+              {day.totalTonnage >= 1000 ? `${(day.totalTonnage / 1000).toFixed(1)}k` : day.totalTonnage} lbs
+            </Badge>
+          )}
+          {day.totalActivityMinutes > 0 && (
+            <Badge variant="outline" className="font-mono">
+              {day.totalActivityMinutes} min cross-training / recovery
+            </Badge>
+          )}
+        </div>
+
+        {/* Runs */}
+        {day.runs.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <Activity className="size-3" /> Runs
+            </p>
+            {day.runs.map((run) => (
+              <div key={run.id} className="bg-muted/30 rounded-lg p-3 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-xs font-bold px-2 py-0.5 rounded-full"
+                    style={{ backgroundColor: getRunTypeColor(run.type) + "33", color: getRunTypeColor(run.type) }}
+                  >
+                    {run.type}
+                  </span>
+                  <Link href={`/runs`}>
+                    <span className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-0.5">
+                      View <ArrowRight className="size-3" />
+                    </span>
+                  </Link>
+                </div>
+                <div className="grid grid-cols-2 gap-1 text-sm">
+                  <span className="font-mono font-bold">{run.distanceMiles.toFixed(2)} mi</span>
+                  <span className="text-muted-foreground text-right">{formatDuration(run.durationSeconds)}</span>
+                  <span className="text-xs text-muted-foreground col-span-2">
+                    {formatPace(run.durationSeconds, run.distanceMiles)}
+                    {run.avgHr ? ` • ${run.avgHr} bpm avg` : ""}
+                    {run.rpe ? ` • RPE ${run.rpe}` : ""}
+                    {run.treadmill ? ` • treadmill${run.inclinePercent != null ? ` at ${run.inclinePercent}% incline` : ""}` : ""}
+                  </span>
+                </div>
+                {run.notes && (
+                  <p className="text-xs text-muted-foreground italic border-t border-border/40 pt-1 mt-1 leading-relaxed">
+                    {run.notes}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Lifts */}
+        {day.lifts.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <Dumbbell className="size-3" /> Lifts
+            </p>
+            {day.lifts.map((lift) => (
+              <div key={lift.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-mono text-orange-400 font-bold">
+                    {lift.tonnage >= 1000 ? `${(lift.tonnage / 1000).toFixed(1)}k` : lift.tonnage} lbs volume
+                  </span>
+                  <Link href={`/lifts/${lift.id}`}>
+                    <span className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-0.5">
+                      View <ArrowRight className="size-3" />
+                    </span>
+                  </Link>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {lift.exerciseNames.map((name) => (
+                    <span key={name} className="text-xs bg-orange-500/10 text-orange-300 px-1.5 py-0.5 rounded">
+                      {name}
+                    </span>
+                  ))}
+                </div>
+                {lift.notes && (
+                  <p className="text-xs text-muted-foreground italic border-t border-border/40 pt-1 leading-relaxed">
+                    {lift.notes}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {day.activities.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <Activity className="size-3" /> Cross-training & recovery
+            </p>
+            {day.activities.map((activity) => {
+              const label = activityLabels[activity.activityType] ?? activity.activityType
+              const color = activityColors[activity.activityType] ?? "#64748b"
+              return (
+                <div key={activity.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ color, backgroundColor: `${color}22` }}>
+                      {label}
+                    </span>
+                    <span className="text-xs font-mono font-semibold">{activity.durationMinutes} min</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3">
+                    {activity.distanceMiles != null && <span>{activity.distanceMiles.toFixed(2)} mi</span>}
+                    {activity.rpe != null && <span>RPE {activity.rpe}</span>}
+                  </div>
+                  {activity.notes && (
+                    <p className="text-xs text-muted-foreground italic border-t border-border/40 pt-1 leading-relaxed">
+                      {activity.notes}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

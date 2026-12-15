@@ -1,0 +1,28 @@
+import { Router, type IRouter } from "express";
+import healthRouter from "./health";
+import runsRouter from "./runs";
+import liftSessionsRouter from "./lift-sessions";
+import dashboardRouter from "./dashboard";
+import stravaRouter from "./strava";
+import templatesRouter from "./templates";
+import prsRouter from "./prs";
+import calendarRouter from "./calendar";
+import plansRouter from "./plans";
+import profileRouter from "./profile";
+import trainingActivitiesRouter from "./training-activities";
+
+const router: IRouter = Router();
+
+router.use(healthRouter);
+router.use(runsRouter);
+router.use(liftSessionsRouter);
+router.use(dashboardRouter);
+router.use(stravaRouter);
+router.use(templatesRouter);
+router.use(prsRouter);
+router.use(calendarRouter);
+router.use(plansRouter);
+router.use(profileRouter);
+router.use(trainingActivitiesRouter);
+
+export default router;
