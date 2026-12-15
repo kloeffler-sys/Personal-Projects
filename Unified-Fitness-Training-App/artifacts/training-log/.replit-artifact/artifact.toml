@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "Training Log"
+version = "1.0.0"
+id = "artifacts/training-log"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25439
+
+[services.development]
+run = "pnpm --filter @workspace/training-log run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/training-log", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/training-log/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25439"
+BASE_PATH = "/"

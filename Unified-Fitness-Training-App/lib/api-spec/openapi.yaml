@@ -1,0 +1,968 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Training Log API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: runs
+    description: Run log operations
+  - name: lifts
+    description: Lift session operations
+  - name: exercises
+    description: Exercises within a lift session
+  - name: sets
+    description: Sets within an exercise
+  - name: dashboard
+    description: Dashboard and stats
+  - name: export
+    description: Data export
+
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  # ─── RUNS ────────────────────────────────────────────────────────────────────
+
+  /runs:
+    get:
+      operationId: listRuns
+      tags: [runs]
+      summary: List runs with optional filters
+      parameters:
+        - name: dateFrom
+          in: query
+          schema: { type: string }
+        - name: dateTo
+          in: query
+          schema: { type: string }
+        - name: type
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: List of runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Run"
+    post:
+      operationId: createRun
+      tags: [runs]
+      summary: Create a run entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Run"
+
+  /runs/{id}:
+    get:
+      operationId: getRun
+      tags: [runs]
+      summary: Get a run by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Run"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateRun
+      tags: [runs]
+      summary: Update a run entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunUpdate"
+      responses:
+        "200":
+          description: Updated run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Run"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteRun
+      tags: [runs]
+      summary: Delete a run entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── LIFT SESSIONS ───────────────────────────────────────────────────────────
+
+  /lift-sessions:
+    get:
+      operationId: listLiftSessions
+      tags: [lifts]
+      summary: List lift sessions with optional filters
+      parameters:
+        - name: dateFrom
+          in: query
+          schema: { type: string }
+        - name: dateTo
+          in: query
+          schema: { type: string }
+        - name: exerciseName
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: List of lift sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LiftSession"
+    post:
+      operationId: createLiftSession
+      tags: [lifts]
+      summary: Create a lift session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiftSessionInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiftSessionDetail"
+
+  /lift-sessions/{id}:
+    get:
+      operationId: getLiftSession
+      tags: [lifts]
+      summary: Get a lift session with exercises and sets
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Lift session with exercises and sets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiftSessionDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateLiftSession
+      tags: [lifts]
+      summary: Update a lift session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiftSessionUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiftSession"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteLiftSession
+      tags: [lifts]
+      summary: Delete a lift session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── EXERCISES ───────────────────────────────────────────────────────────────
+
+  /lift-sessions/{sessionId}/exercises:
+    post:
+      operationId: createExercise
+      tags: [exercises]
+      summary: Add an exercise to a lift session
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExerciseInput"
+      responses:
+        "201":
+          description: Created exercise with sets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExerciseDetail"
+        "404":
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /exercises/{id}:
+    patch:
+      operationId: updateExercise
+      tags: [exercises]
+      summary: Update an exercise
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExerciseUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Exercise"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteExercise
+      tags: [exercises]
+      summary: Delete an exercise and its sets
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── SETS ────────────────────────────────────────────────────────────────────
+
+  /exercises/{exerciseId}/sets:
+    post:
+      operationId: createSet
+      tags: [sets]
+      summary: Add a set to an exercise
+      parameters:
+        - name: exerciseId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiftSet"
+        "404":
+          description: Exercise not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /sets/{id}:
+    patch:
+      operationId: updateSet
+      tags: [sets]
+      summary: Update a set
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiftSet"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteSet
+      tags: [sets]
+      summary: Delete a set
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── DASHBOARD & STATS ───────────────────────────────────────────────────────
+
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [dashboard]
+      summary: Get dashboard summary stats and recent activity
+      responses:
+        "200":
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+
+  /stats/runs:
+    get:
+      operationId: getRunStats
+      tags: [dashboard]
+      summary: Weekly running mileage trend and aggregates
+      parameters:
+        - name: weeks
+          in: query
+          schema: { type: integer }
+          description: Number of weeks to include (default 12)
+      responses:
+        "200":
+          description: Run stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunStats"
+
+  /stats/lifts:
+    get:
+      operationId: getLiftStats
+      tags: [dashboard]
+      summary: Weekly lifting tonnage trend and per-exercise bests
+      parameters:
+        - name: weeks
+          in: query
+          schema: { type: integer }
+          description: Number of weeks to include (default 12)
+        - name: exerciseName
+          in: query
+          schema: { type: string }
+          description: Filter tonnage trend by exercise name
+      responses:
+        "200":
+          description: Lift stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiftStats"
+
+  /exercise-names:
+    get:
+      operationId: getExerciseNames
+      tags: [exercises]
+      summary: Get list of common exercise names plus any user-created names
+      responses:
+        "200":
+          description: Exercise names
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+
+  /profile:
+    get:
+      operationId: getTrainingProfile
+      tags: [profile]
+      summary: Get training preferences
+      responses:
+        "200":
+          description: Training profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainingProfile"
+    put:
+      operationId: updateTrainingProfile
+      tags: [profile]
+      summary: Save training preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrainingProfileInput"
+      responses:
+        "200":
+          description: Updated training profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainingProfile"
+
+  /training-activities:
+    get:
+      operationId: listTrainingActivities
+      tags: [activities]
+      summary: List cross-training and heat sessions
+      parameters:
+        - name: dateFrom
+          in: query
+          schema: { type: string }
+        - name: dateTo
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Training activities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TrainingActivity"
+    post:
+      operationId: createTrainingActivity
+      tags: [activities]
+      summary: Log a cross-training or heat session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrainingActivityInput"
+      responses:
+        "201":
+          description: Created training activity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainingActivity"
+
+  /training-activities/{id}:
+    delete:
+      operationId: deleteTrainingActivity
+      tags: [activities]
+      summary: Delete a training activity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── EXPORT ──────────────────────────────────────────────────────────────────
+
+  /export/runs:
+    get:
+      operationId: exportRuns
+      tags: [export]
+      summary: Export runs as CSV
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /export/lifts:
+    get:
+      operationId: exportLifts
+      tags: [export]
+      summary: Export lift sessions as CSV
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+    # ─── RUN SCHEMAS ─────────────────────────────────────────────────────────
+
+    Run:
+      type: object
+      required: [id, date, distanceMiles, durationSeconds, type, treadmill, inclinePercent, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        date: { type: string, description: "YYYY-MM-DD" }
+        distanceMiles: { type: number }
+        durationSeconds: { type: integer }
+        paceMinsPerMile: { type: ["number", "null"] }
+        avgHr: { type: ["integer", "null"] }
+        maxHr: { type: ["integer", "null"] }
+        type: { type: string }
+        treadmill: { type: boolean }
+        inclinePercent: { type: ["number", "null"] }
+        elevationGainFeet: { type: ["integer", "null"] }
+        notes: { type: ["string", "null"] }
+        rpe: { type: ["integer", "null"] }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    RunInput:
+      type: object
+      required: [date, distanceMiles, durationSeconds, type]
+      properties:
+        date: { type: string }
+        distanceMiles: { type: number }
+        durationSeconds: { type: integer }
+        avgHr: { type: ["integer", "null"] }
+        maxHr: { type: ["integer", "null"] }
+        type: { type: string }
+        treadmill: { type: boolean }
+        inclinePercent: { type: ["number", "null"] }
+        elevationGainFeet: { type: ["integer", "null"] }
+        notes: { type: ["string", "null"] }
+        rpe: { type: ["integer", "null"] }
+
+    RunUpdate:
+      type: object
+      properties:
+        date: { type: string }
+        distanceMiles: { type: number }
+        durationSeconds: { type: integer }
+        avgHr: { type: ["integer", "null"] }
+        maxHr: { type: ["integer", "null"] }
+        type: { type: string }
+        treadmill: { type: boolean }
+        inclinePercent: { type: ["number", "null"] }
+        elevationGainFeet: { type: ["integer", "null"] }
+        notes: { type: ["string", "null"] }
+        rpe: { type: ["integer", "null"] }
+
+    TrainingActivity:
+      type: object
+      required: [id, date, activityType, durationMinutes, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        date: { type: string, description: "YYYY-MM-DD" }
+        activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sauna] }
+        durationMinutes: { type: integer }
+        distanceMiles: { type: ["number", "null"] }
+        rpe: { type: ["integer", "null"] }
+        notes: { type: ["string", "null"] }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    TrainingActivityInput:
+      type: object
+      required: [date, activityType, durationMinutes]
+      properties:
+        date: { type: string }
+        activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sauna] }
+        durationMinutes: { type: integer, minimum: 1 }
+        distanceMiles: { type: ["number", "null"], minimum: 0 }
+        rpe: { type: ["integer", "null"], minimum: 1, maximum: 10 }
+        notes: { type: ["string", "null"] }
+
+    TrainingProfile:
+      type: object
+      required: [id, primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek, updatedAt]
+      properties:
+        id: { type: integer }
+        primarySport: { type: string, enum: [running, strength, hybrid, general] }
+        focusAreas: { type: array, items: { type: string, enum: [Endurance, Strength, Speed, Power, Hypertrophy] } }
+        favoriteModalities: { type: array, items: { type: string, enum: [running, strength, swimming, cycling, elliptical, stairmaster, sauna] } }
+        trainingDaysPerWeek: { type: integer, minimum: 1, maximum: 7 }
+        goalDescription: { type: ["string", "null"] }
+        updatedAt: { type: string }
+
+    TrainingProfileInput:
+      type: object
+      required: [primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek]
+      properties:
+        primarySport: { type: string, enum: [running, strength, hybrid, general] }
+        focusAreas: { type: array, items: { type: string, enum: [Endurance, Strength, Speed, Power, Hypertrophy] } }
+        favoriteModalities: { type: array, items: { type: string, enum: [running, strength, swimming, cycling, elliptical, stairmaster, sauna] } }
+        trainingDaysPerWeek: { type: integer, minimum: 1, maximum: 7 }
+        goalDescription: { type: ["string", "null"] }
+
+    # ─── LIFT SESSION SCHEMAS ────────────────────────────────────────────────
+
+    LiftSession:
+      type: object
+      required: [id, date, totalTonnage, exerciseCount, setCount, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        date: { type: string, description: "YYYY-MM-DD" }
+        notes: { type: ["string", "null"] }
+        totalTonnage: { type: number }
+        exerciseCount: { type: integer }
+        setCount: { type: integer }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    LiftSessionDetail:
+      type: object
+      required: [id, date, exercises, totalTonnage, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        date: { type: string }
+        notes: { type: ["string", "null"] }
+        totalTonnage: { type: number }
+        exercises:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExerciseDetail"
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    LiftSessionInput:
+      type: object
+      required: [date]
+      properties:
+        date: { type: string }
+        notes: { type: ["string", "null"] }
+        exercises:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExerciseInputWithSets"
+
+    LiftSessionUpdate:
+      type: object
+      properties:
+        date: { type: string }
+        notes: { type: ["string", "null"] }
+
+    # ─── EXERCISE SCHEMAS ────────────────────────────────────────────────────
+
+    Exercise:
+      type: object
+      required: [id, sessionId, exerciseName, orderIndex, createdAt]
+      properties:
+        id: { type: integer }
+        sessionId: { type: integer }
+        exerciseName: { type: string }
+        orderIndex: { type: integer }
+        notes: { type: ["string", "null"] }
+        createdAt: { type: string }
+
+    ExerciseDetail:
+      type: object
+      required: [id, sessionId, exerciseName, orderIndex, sets, tonnage, createdAt]
+      properties:
+        id: { type: integer }
+        sessionId: { type: integer }
+        exerciseName: { type: string }
+        orderIndex: { type: integer }
+        notes: { type: ["string", "null"] }
+        tonnage: { type: number }
+        sets:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiftSet"
+        createdAt: { type: string }
+
+    ExerciseInput:
+      type: object
+      required: [exerciseName]
+      properties:
+        exerciseName: { type: string }
+        notes: { type: ["string", "null"] }
+        orderIndex: { type: integer }
+        sets:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetInput"
+
+    ExerciseInputWithSets:
+      type: object
+      required: [exerciseName]
+      properties:
+        exerciseName: { type: string }
+        notes: { type: ["string", "null"] }
+        orderIndex: { type: integer }
+        sets:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetInput"
+
+    ExerciseUpdate:
+      type: object
+      properties:
+        exerciseName: { type: string }
+        notes: { type: ["string", "null"] }
+        orderIndex: { type: integer }
+
+    # ─── SET SCHEMAS ─────────────────────────────────────────────────────────
+
+    LiftSet:
+      type: object
+      required: [id, exerciseId, setNumber, weightLbs, reps, tonnage, createdAt]
+      properties:
+        id: { type: integer }
+        exerciseId: { type: integer }
+        setNumber: { type: integer }
+        weightLbs: { type: number }
+        reps: { type: integer }
+        rpe: { type: ["integer", "null"] }
+        tonnage: { type: number }
+        createdAt: { type: string }
+
+    SetInput:
+      type: object
+      required: [weightLbs, reps]
+      properties:
+        weightLbs: { type: number }
+        reps: { type: integer }
+        rpe: { type: ["integer", "null"] }
+        setNumber: { type: integer }
+
+    SetUpdate:
+      type: object
+      properties:
+        weightLbs: { type: number }
+        reps: { type: integer }
+        rpe: { type: ["integer", "null"] }
+        setNumber: { type: integer }
+
+    # ─── DASHBOARD & STATS SCHEMAS ───────────────────────────────────────────
+
+    Dashboard:
+      type: object
+      required: [runMileageThisWeek, runMileageThisMonth, runMileageThisYear, tonnageThisWeek, tonnageThisMonth, workoutsThisWeek, workoutsThisMonth, recentActivity]
+      properties:
+        runMileageThisWeek: { type: number }
+        runMileageThisMonth: { type: number }
+        runMileageThisYear: { type: number }
+        tonnageThisWeek: { type: number }
+        tonnageThisMonth: { type: number }
+        workoutsThisWeek: { type: integer }
+        workoutsThisMonth: { type: integer }
+        longestRunEver: { type: ["number", "null"] }
+        avgPaceThisMonth: { type: ["number", "null"] }
+        recentActivity:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityItem"
+
+    ActivityItem:
+      type: object
+      required: [id, type, date, summary]
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [run, lift, activity] }
+        date: { type: string }
+        summary: { type: string }
+        detail: { type: ["string", "null"] }
+
+    WeeklyMileage:
+      type: object
+      required: [week, mileage, runCount]
+      properties:
+        week: { type: string, description: "Week start date YYYY-MM-DD" }
+        mileage: { type: number }
+        runCount: { type: integer }
+
+    RunStats:
+      type: object
+      required: [weeklyMileage, totalRuns, totalMiles, longestRun, avgPace, typeBreakdown]
+      properties:
+        weeklyMileage:
+          type: array
+          items:
+            $ref: "#/components/schemas/WeeklyMileage"
+        totalRuns: { type: integer }
+        totalMiles: { type: number }
+        longestRun: { type: ["number", "null"] }
+        avgPace: { type: ["number", "null"] }
+        typeBreakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunTypeCount"
+
+    RunTypeCount:
+      type: object
+      required: [type, count, totalMiles]
+      properties:
+        type: { type: string }
+        count: { type: integer }
+        totalMiles: { type: number }
+
+    WeeklyTonnage:
+      type: object
+      required: [week, tonnage, sessionCount]
+      properties:
+        week: { type: string }
+        tonnage: { type: number }
+        sessionCount: { type: integer }
+
+    ExerciseBest:
+      type: object
+      required: [exerciseName, bestWeightLbs, bestReps, estimatedOneRepMax, totalVolume]
+      properties:
+        exerciseName: { type: string }
+        bestWeightLbs: { type: number }
+        bestReps: { type: integer }
+        estimatedOneRepMax: { type: number }
+        totalVolume: { type: number }
+
+    LiftStats:
+      type: object
+      required: [weeklyTonnage, totalSessions, totalTonnage, exerciseBests]
+      properties:
+        weeklyTonnage:
+          type: array
+          items:
+            $ref: "#/components/schemas/WeeklyTonnage"
+        totalSessions: { type: integer }
+        totalTonnage: { type: number }
+        exerciseBests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExerciseBest"

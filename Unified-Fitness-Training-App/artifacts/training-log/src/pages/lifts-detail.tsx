@@ -1,0 +1,202 @@
+import { useGetLiftSession, useDeleteLiftSession, useDeleteExercise, useDeleteSet, getGetLiftSessionQueryKey } from "@workspace/api-client-react"
+import { useRoute, useLocation, Link } from "wouter"
+import { formatTonnage } from "@/lib/utils"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { ArrowLeft, Trash2, Dumbbell, Calendar, Info } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
+
+export default function LiftDetail() {
+  const [, params] = useRoute("/lifts/:id")
+  const id = params?.id ? parseInt(params.id, 10) : 0
+  const [, setLocation] = useLocation()
+  const { toast } = useToast()
+
+  const { data: session, isLoading, refetch } = useGetLiftSession(id, { 
+    query: { enabled: !!id, queryKey: getGetLiftSessionQueryKey(id) } 
+  })
+  
+  const deleteSession = useDeleteLiftSession()
+  const deleteExercise = useDeleteExercise()
+  const deleteSet = useDeleteSet()
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  if (!session) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[50vh] space-y-4">
+        <div className="p-4 bg-muted rounded-full">
+          <Info className="size-8 text-muted-foreground" />
+        </div>
+        <h2 className="text-xl font-bold">Session not found</h2>
+        <Button onClick={() => setLocation("/lifts")} variant="outline">Back to Lifts</Button>
+      </div>
+    )
+  }
+
+  const handleDeleteSession = () => {
+    if (window.confirm("Are you sure you want to delete this entire session? This cannot be undone.")) {
+      deleteSession.mutate({ id }, {
+        onSuccess: () => {
+          toast({ title: "Session deleted" })
+          setLocation("/lifts")
+        },
+        onError: () => toast({ title: "Error deleting session", variant: "destructive" })
+      })
+    }
+  }
+
+  const handleDeleteExercise = (exId: number) => {
+    if (window.confirm("Delete this exercise and all its sets?")) {
+      deleteExercise.mutate({ id: exId }, {
+        onSuccess: () => {
+          toast({ title: "Exercise deleted" })
+          refetch()
+        },
+        onError: () => toast({ title: "Error deleting exercise", variant: "destructive" })
+      })
+    }
+  }
+
+  const handleDeleteSet = (setId: number) => {
+    if (window.confirm("Delete this set?")) {
+      deleteSet.mutate({ id: setId }, {
+        onSuccess: () => {
+          toast({ title: "Set deleted" })
+          refetch()
+        },
+        onError: () => toast({ title: "Error deleting set", variant: "destructive" })
+      })
+    }
+  }
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-300 max-w-4xl mx-auto">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <Button variant="ghost" size="icon" onClick={() => setLocation("/lifts")} className="shrink-0">
+            <ArrowLeft className="size-5" />
+          </Button>
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight font-sans text-accent flex items-center gap-2">
+              <Dumbbell className="size-6" /> Session Detail
+            </h1>
+          </div>
+        </div>
+        <div className="flex gap-2 w-full sm:w-auto">
+          <Button variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive/10 w-full sm:w-auto" onClick={handleDeleteSession}>
+            <Trash2 className="size-4 mr-2" /> Delete Session
+          </Button>
+        </div>
+      </div>
+
+      <Card className="bg-card border-border shadow-sm">
+        <CardContent className="p-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-muted rounded-lg text-muted-foreground">
+                <Calendar className="size-5" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Date</p>
+                <p className="font-bold text-lg">
+                  {new Date(session.date).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-accent/10 rounded-lg text-accent">
+                <Dumbbell className="size-5" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-accent/80 uppercase tracking-wider">Total Volume</p>
+                <p className="font-bold font-mono text-2xl text-accent">
+                  {formatTonnage(session.totalTonnage)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-center">
+              <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-1">Notes</p>
+              <p className="text-sm italic text-foreground/80 break-words">
+                {session.notes ? `"${session.notes}"` : "No notes recorded."}
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="space-y-6">
+        <h2 className="text-xl font-bold border-b border-border/50 pb-2">Exercises</h2>
+        
+        {session.exercises.length === 0 ? (
+          <div className="text-center p-8 text-muted-foreground bg-muted/20 rounded-lg border border-dashed border-border">
+            No exercises found in this session.
+          </div>
+        ) : (
+          session.exercises.map((ex) => (
+            <Card key={ex.id} className="overflow-hidden border-border/50 shadow-sm group">
+              <div className="bg-muted/30 p-4 border-b border-border/50 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <Badge variant="outline" className="font-mono text-muted-foreground w-8 h-8 rounded-full flex items-center justify-center p-0">
+                    {ex.orderIndex + 1}
+                  </Badge>
+                  <h3 className="text-lg font-bold">{ex.exerciseName}</h3>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-sm font-mono text-muted-foreground hidden sm:inline-block">
+                    Vol: <span className="font-bold text-foreground">{formatTonnage(ex.tonnage)}</span>
+                  </span>
+                  <Button variant="ghost" size="icon" onClick={() => handleDeleteExercise(ex.id)} className="text-muted-foreground hover:text-destructive opacity-50 group-hover:opacity-100 transition-opacity">
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </div>
+              <div className="p-0">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/10 text-muted-foreground font-semibold">
+                    <tr>
+                      <th className="px-4 py-2 text-center w-16">Set</th>
+                      <th className="px-4 py-2 text-right">Weight</th>
+                      <th className="px-4 py-2 text-center">Reps</th>
+                      <th className="px-4 py-2 text-center">RPE</th>
+                      <th className="px-4 py-2 text-right">Vol</th>
+                      <th className="px-4 py-2 w-12"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/30">
+                    {ex.sets.map((set, setIndex) => (
+                      <tr key={set.id} className="hover:bg-muted/10 group/row">
+                        <td className="px-4 py-3 text-center text-muted-foreground font-mono">{setIndex + 1}</td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-foreground">{set.weightLbs} <span className="text-xs text-muted-foreground font-sans font-normal">lbs</span></td>
+                        <td className="px-4 py-3 text-center font-mono font-bold text-foreground">{set.reps}</td>
+                        <td className="px-4 py-3 text-center font-mono text-muted-foreground">{set.rpe || '-'}</td>
+                        <td className="px-4 py-3 text-right font-mono text-muted-foreground text-xs">{formatTonnage(set.tonnage)}</td>
+                        <td className="px-4 py-3 text-center">
+                          <Button variant="ghost" size="icon" className="size-6 text-muted-foreground hover:text-destructive opacity-0 group-hover/row:opacity-100 transition-opacity" onClick={() => handleDeleteSet(set.id)}>
+                            <Trash2 className="size-3" />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ))
+        )}
+      </div>
+    </div>
+  )
+}
