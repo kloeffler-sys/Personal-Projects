@@ -8,6 +8,10 @@
 import type { TrainingActivityActivityType } from './trainingActivityActivityType';
 
 export interface TrainingActivity {
+  /** @nullable */
+  clientSessionId: string | null;
+  /** @nullable */
+  durationSeconds: number | null;
   id: number;
   /** YYYY-MM-DD */
   date: string;

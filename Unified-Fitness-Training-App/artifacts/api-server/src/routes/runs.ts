@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { workoutDate } from "../lib/workout-date";
 import { eq, and, gte, lte, desc, sql } from "drizzle-orm";
 import { db, runsTable } from "@workspace/db";
 import {
@@ -11,6 +12,7 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const createBody = CreateRunBody.extend({ date: workoutDate });
 
 function computePace(distanceMiles: string | number, durationSeconds: number): number | null {
   const d = typeof distanceMiles === "string" ? parseFloat(distanceMiles) : distanceMiles;
@@ -21,6 +23,7 @@ function computePace(distanceMiles: string | number, durationSeconds: number): n
 function serializeRun(run: typeof runsTable.$inferSelect) {
   return {
     id: run.id,
+    clientSessionId: run.clientSessionId,
     date: run.date,
     distanceMiles: parseFloat(run.distanceMiles as string),
     durationSeconds: run.durationSeconds,
@@ -56,7 +59,7 @@ router.get("/runs", async (req, res): Promise<void> => {
     .select()
     .from(runsTable)
     .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(runsTable.date));
+    .orderBy(desc(runsTable.date), desc(runsTable.id));
 
   const runs = limit
     ? await query.limit(limit)
@@ -66,7 +69,7 @@ router.get("/runs", async (req, res): Promise<void> => {
 });
 
 router.post("/runs", async (req, res): Promise<void> => {
-  const parsed = CreateRunBody.safeParse(req.body);
+  const parsed = createBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
@@ -80,8 +83,21 @@ router.post("/runs", async (req, res): Promise<void> => {
       durationSeconds,
       inclinePercent: inclinePercent != null ? String(inclinePercent) : null,
     })
+    .onConflictDoNothing({ target: runsTable.clientSessionId })
     .returning();
-  res.status(201).json(serializeRun(run));
+  if (run) {
+    res.status(201).json(serializeRun(run));
+    return;
+  }
+
+  // The first POST may have committed even if the client lost the response.
+  const [existing] = await db.select().from(runsTable)
+    .where(eq(runsTable.clientSessionId, rest.clientSessionId!));
+  if (!existing) {
+    res.status(409).json({ error: "Run removed during retry" });
+    return;
+  }
+  res.json(serializeRun(existing));
 });
 
 router.get("/runs/:id", async (req, res): Promise<void> => {

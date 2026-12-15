@@ -43,12 +43,12 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
   const monthStart = toDateStr(startOfMonth(now));
   const yearStart = toDateStr(startOfYear(now));
 
-  const allRuns = await db.select().from(runsTable).orderBy(desc(runsTable.date));
-  const allSessions = await db.select().from(liftSessionsTable).orderBy(desc(liftSessionsTable.date));
+  const allRuns = await db.select().from(runsTable).orderBy(desc(runsTable.date), desc(runsTable.id));
+  const allSessions = await db.select().from(liftSessionsTable).orderBy(desc(liftSessionsTable.date), desc(liftSessionsTable.id));
   const allTrainingActivities = await db
     .select()
     .from(trainingActivitiesTable)
-    .orderBy(desc(trainingActivitiesTable.date));
+    .orderBy(desc(trainingActivitiesTable.date), desc(trainingActivitiesTable.id));
 
   const runsThisWeek = allRuns.filter(r => r.date >= weekStart);
   const runsThisMonth = allRuns.filter(r => r.date >= monthStart);
@@ -99,6 +99,8 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
     id: r.id,
     type: "run" as const,
     date: r.date,
+    createdAt: r.createdAt,
+    durationSeconds: r.durationSeconds,
     summary: `${parseFloat(String(r.distanceMiles)).toFixed(2)} mi ${r.type} run`,
     detail: r.notes ?? null,
   }));
@@ -107,7 +109,10 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
     id: s.id,
     type: "lift" as const,
     date: s.date,
-    summary: `Strength session — ${(exBySession.get(s.id) ?? []).length} exercises`,
+    createdAt: s.createdAt,
+    name: s.name,
+    durationSeconds: s.durationSeconds,
+    summary: `${s.name ?? "Strength session"} — ${(exBySession.get(s.id) ?? []).length} exercise${exBySession.get(s.id)?.length === 1 ? "" : "s"}`,
     detail: s.notes ?? null,
   }));
 
@@ -115,13 +120,17 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
     id: activity.id,
     type: "activity" as const,
     date: activity.date,
-    summary: `${activity.activityType.charAt(0).toUpperCase()}${activity.activityType.slice(1)} — ${activity.durationMinutes} min`,
+    createdAt: activity.createdAt,
+    durationSeconds: activity.durationSeconds,
+    summary: activity.activityType.charAt(0).toUpperCase() + activity.activityType.slice(1)
+      + (activity.durationSeconds == null ? ` — ${activity.durationMinutes} min` : ""),
     detail: activity.notes ?? null,
   }));
 
   const recentActivity = [...runItems, ...liftItems, ...trainingActivityItems]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 10);
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.getTime() - a.createdAt.getTime())
+    .slice(0, 10)
+    .map(({ createdAt, ...item }) => item);
 
   res.json({
     runMileageThisWeek: Math.round(sum(runsThisWeek) * 100) / 100,

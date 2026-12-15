@@ -54,6 +54,7 @@ Thumbs.db
 !.env.example
 *.dump
 *.sql
+!lib/db/migrations/*.sql
 *.sql.gz
 *.csv
 *.fit

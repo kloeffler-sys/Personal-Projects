@@ -7,6 +7,8 @@
  */
 
 export interface Run {
+  /** @nullable */
+  clientSessionId: string | null;
   id: number;
   /** YYYY-MM-DD */
   date: string;

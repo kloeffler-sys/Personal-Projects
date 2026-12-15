@@ -1,8 +1,11 @@
 import { Router, type IRouter } from "express";
+import { workoutDate } from "../lib/workout-date";
 import { eq, and, gte, lte, desc, sql, inArray } from "drizzle-orm";
 import { db, liftSessionsTable, exercisesTable, liftSetsTable } from "@workspace/db";
 import {
   ListLiftSessionsQueryParams,
+  GetPreviousLiftSetsQueryParams,
+  GetPreviousLiftSetsResponse,
   CreateLiftSessionBody,
   GetLiftSessionParams,
   UpdateLiftSessionParams,
@@ -21,12 +24,9 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const createBody = CreateLiftSessionBody.extend({ date: workoutDate });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function computeTonnage(weightLbs: string | number, reps: number): number {
-  return parseFloat(String(weightLbs)) * reps;
-}
 
 function serializeSet(s: typeof liftSetsTable.$inferSelect) {
   const weight = parseFloat(String(s.weightLbs));
@@ -42,22 +42,22 @@ function serializeSet(s: typeof liftSetsTable.$inferSelect) {
   };
 }
 
-async function getSessionDetail(sessionId: number) {
-  const [session] = await db.select().from(liftSessionsTable).where(eq(liftSessionsTable.id, sessionId));
+async function getSessionDetail(sessionId: number, reader: Pick<typeof db, "select"> = db) {
+  const [session] = await reader.select().from(liftSessionsTable).where(eq(liftSessionsTable.id, sessionId));
   if (!session) return null;
 
-  const exercises = await db
+  const exercises = await reader
     .select()
     .from(exercisesTable)
     .where(eq(exercisesTable.sessionId, sessionId))
-    .orderBy(exercisesTable.orderIndex);
+    .orderBy(exercisesTable.orderIndex, exercisesTable.id);
 
   const sets = exercises.length
-    ? await db
+    ? await reader
         .select()
         .from(liftSetsTable)
         .where(inArray(liftSetsTable.exerciseId, exercises.map(e => e.id)))
-        .orderBy(liftSetsTable.exerciseId, liftSetsTable.setNumber)
+        .orderBy(liftSetsTable.exerciseId, liftSetsTable.setNumber, liftSetsTable.id)
     : [];
 
   const setsByExercise = new Map<number, typeof sets>();
@@ -85,6 +85,9 @@ async function getSessionDetail(sessionId: number) {
 
   return {
     id: session.id,
+    name: session.name,
+    durationSeconds: session.durationSeconds,
+    clientSessionId: session.clientSessionId,
     date: session.date,
     notes: session.notes,
     totalTonnage,
@@ -94,22 +97,44 @@ async function getSessionDetail(sessionId: number) {
   };
 }
 
-async function getSessionSummary(s: typeof liftSessionsTable.$inferSelect) {
-  const exercises = await db.select().from(exercisesTable).where(eq(exercisesTable.sessionId, s.id));
-  const sets = exercises.length
-    ? await db.select().from(liftSetsTable).where(inArray(liftSetsTable.exerciseId, exercises.map(e => e.id)))
-    : [];
-  const totalTonnage = sets.reduce((sum, set) => sum + computeTonnage(set.weightLbs, set.reps), 0);
-  return {
-    id: s.id,
-    date: s.date,
-    notes: s.notes,
-    totalTonnage,
-    exerciseCount: exercises.length,
-    setCount: sets.length,
-    createdAt: s.createdAt.toISOString(),
-    updatedAt: s.updatedAt.toISOString(),
-  };
+async function getSessionSummaries(sessions: (typeof liftSessionsTable.$inferSelect)[]) {
+  if (!sessions.length) return [];
+  // Aggregate once for the whole page, including exercises that have no sets yet.
+  const exercises = await db.select({
+    sessionId: exercisesTable.sessionId,
+    name: exercisesTable.exerciseName,
+    setCount: sql<number>`count(${liftSetsTable.id})`.mapWith(Number),
+    tonnage: sql<number>`coalesce(sum(${liftSetsTable.weightLbs} * ${liftSetsTable.reps}), 0)`.mapWith(Number),
+  })
+    .from(exercisesTable)
+    .leftJoin(liftSetsTable, eq(liftSetsTable.exerciseId, exercisesTable.id))
+    .where(inArray(exercisesTable.sessionId, sessions.map((s) => s.id)))
+    .groupBy(exercisesTable.id)
+    .orderBy(exercisesTable.sessionId, exercisesTable.orderIndex, exercisesTable.id);
+
+  const bySession = new Map<number, typeof exercises>();
+  for (const exercise of exercises) {
+    if (!bySession.has(exercise.sessionId)) bySession.set(exercise.sessionId, []);
+    bySession.get(exercise.sessionId)!.push(exercise);
+  }
+
+  return sessions.map((session) => {
+    const rows = bySession.get(session.id) ?? [];
+    return {
+      id: session.id,
+      date: session.date,
+      name: session.name,
+      durationSeconds: session.durationSeconds,
+      clientSessionId: session.clientSessionId,
+      notes: session.notes,
+      totalTonnage: rows.reduce((sum, row) => sum + row.tonnage, 0),
+      exerciseCount: rows.length,
+      exerciseNames: rows.map((row) => row.name),
+      setCount: rows.reduce((sum, row) => sum + row.setCount, 0),
+      createdAt: session.createdAt.toISOString(),
+      updatedAt: session.updatedAt.toISOString(),
+    };
+  });
 }
 
 // ─── Lift Sessions ────────────────────────────────────────────────────────────
@@ -126,65 +151,109 @@ router.get("/lift-sessions", async (req, res): Promise<void> => {
   if (dateFrom) conditions.push(gte(liftSessionsTable.date, dateFrom));
   if (dateTo) conditions.push(lte(liftSessionsTable.date, dateTo));
 
-  let sessions = await db
-    .select()
-    .from(liftSessionsTable)
-    .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(liftSessionsTable.date));
-
   if (exerciseName) {
-    const filtered: typeof sessions = [];
-    for (const s of sessions) {
-      const exs = await db.select().from(exercisesTable).where(
-        and(eq(exercisesTable.sessionId, s.id), eq(exercisesTable.exerciseName, exerciseName))
-      );
-      if (exs.length) filtered.push(s);
-    }
-    sessions = filtered;
+    const matchingIds = db.select({ id: exercisesTable.sessionId })
+      .from(exercisesTable).where(eq(exercisesTable.exerciseName, exerciseName));
+    conditions.push(inArray(liftSessionsTable.id, matchingIds));
   }
 
-  if (limit) sessions = sessions.slice(0, limit);
-
-  const summaries = await Promise.all(sessions.map(getSessionSummary));
-  res.json(summaries);
+  const query = db.select().from(liftSessionsTable)
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(liftSessionsTable.date), desc(liftSessionsTable.id));
+  const sessions = limit ? await query.limit(limit) : await query;
+  res.json(await getSessionSummaries(sessions));
 });
 
 router.post("/lift-sessions", async (req, res): Promise<void> => {
-  const parsed = CreateLiftSessionBody.safeParse(req.body);
+  const parsed = createBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
   const { exercises: exercisesInput, ...sessionData } = parsed.data;
 
-  const [session] = await db.insert(liftSessionsTable).values(sessionData).returning();
+  const result = await db.transaction(async (tx) => {
+    const [session] = await tx.insert(liftSessionsTable)
+      .values({ ...sessionData, name: sessionData.name?.trim() ?? null })
+      .onConflictDoNothing({ target: liftSessionsTable.clientSessionId })
+      .returning();
 
-  if (exercisesInput && exercisesInput.length > 0) {
-    for (let i = 0; i < exercisesInput.length; i++) {
-      const exIn = exercisesInput[i];
-      const [exercise] = await db.insert(exercisesTable).values({
+    // A concurrent retry waits for the first transaction and reads its complete session.
+    if (!session) {
+      const [saved] = await tx.select({ id: liftSessionsTable.id }).from(liftSessionsTable)
+        .where(eq(liftSessionsTable.clientSessionId, sessionData.clientSessionId!));
+      return { created: false, detail: saved ? await getSessionDetail(saved.id, tx) : null };
+    }
+
+    for (const [i, exIn] of (exercisesInput ?? []).entries()) {
+      const [exercise] = await tx.insert(exercisesTable).values({
         sessionId: session.id,
         exerciseName: exIn.exerciseName,
         orderIndex: exIn.orderIndex ?? i,
         notes: exIn.notes,
       }).returning();
 
-      if (exIn.sets && exIn.sets.length > 0) {
-        await db.insert(liftSetsTable).values(
-          exIn.sets.map((s, j) => ({
+      if (exIn.sets?.length) {
+        await tx.insert(liftSetsTable).values(
+          exIn.sets.map((set, j) => ({
             exerciseId: exercise.id,
-            setNumber: s.setNumber ?? j + 1,
-            weightLbs: String(s.weightLbs),
-            reps: s.reps,
-            rpe: s.rpe,
+            setNumber: set.setNumber ?? j + 1,
+            weightLbs: String(set.weightLbs),
+            reps: set.reps,
+            rpe: set.rpe,
           }))
         );
       }
     }
+    return { created: true, detail: await getSessionDetail(session.id, tx) };
+  });
+
+  if (!result.detail) {
+    res.status(409).json({ error: "Session removed during retry" });
+    return;
+  }
+  res.status(result.created ? 201 : 200).json(result.detail);
+});
+
+const previousQuery = GetPreviousLiftSetsQueryParams.extend({
+  date: workoutDate,
+});
+
+router.get("/lift-sessions/previous", async (req, res): Promise<void> => {
+  const parsed = previousQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Supply a valid date in YYYY-MM-DD format" });
+    return;
   }
 
-  const detail = await getSessionDetail(session.id);
-  res.status(201).json(detail);
+  // Rank sessions before joining their sets. Repeated blocks of the same exercise
+  // in one session share a rank, and an empty block cannot hide an earlier workout.
+  const result = await db.execute(sql`
+    WITH candidates AS (
+      SELECT e.id, e.order_index, e.session_id, l.date,
+             trim(regexp_replace(e.exercise_name, '[[:space:]]+', ' ', 'g')) AS name
+      FROM exercises e
+      JOIN lift_sessions l ON l.id = e.session_id
+      WHERE l.date <= ${parsed.data.date}::date
+        AND EXISTS (SELECT 1 FROM lift_sets s WHERE s.exercise_id = e.id)
+    ), ranked AS (
+      SELECT *, dense_rank() OVER (
+        PARTITION BY lower(name) ORDER BY date DESC, session_id DESC
+      ) AS recency
+      FROM candidates WHERE name <> ''
+    )
+    SELECT (array_agg(r.name ORDER BY r.order_index, r.id))[1] AS "exerciseName",
+           r.date::text AS date, r.session_id AS "sessionId",
+           json_agg(json_build_object(
+             'weightLbs', s.weight_lbs, 'reps', s.reps, 'rpe', s.rpe
+           ) ORDER BY r.order_index, r.id, s.set_number, s.id) AS sets
+    FROM ranked r
+    JOIN lift_sets s ON s.exercise_id = r.id
+    WHERE r.recency = 1
+    GROUP BY lower(r.name), r.date, r.session_id
+    ORDER BY lower(r.name)
+  `);
+  res.json(GetPreviousLiftSetsResponse.parse(result.rows));
 });
 
 router.get("/lift-sessions/:id", async (req, res): Promise<void> => {
@@ -214,14 +283,14 @@ router.patch("/lift-sessions/:id", async (req, res): Promise<void> => {
   }
   const [session] = await db
     .update(liftSessionsTable)
-    .set(body.data)
+    .set({ ...body.data, name: body.data.name?.trim() ?? body.data.name })
     .where(eq(liftSessionsTable.id, params.data.id))
     .returning();
   if (!session) {
     res.status(404).json({ error: "Lift session not found" });
     return;
   }
-  const summary = await getSessionSummary(session);
+  const [summary] = await getSessionSummaries([session]);
   res.json(summary);
 });
 

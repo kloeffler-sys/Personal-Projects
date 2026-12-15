@@ -7,21 +7,51 @@
  */
 
 export interface RunInput {
+  /** Reuse the same UUID when retrying a workout save. */
+  clientSessionId?: string;
   date: string;
+  /**
+     * @minimum 0.001
+     * @maximum 99999.999
+     */
   distanceMiles: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   durationSeconds: number;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
   avgHr?: number | null;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
   maxHr?: number | null;
   type: string;
   treadmill?: boolean;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 30
+     * @nullable
+     */
   inclinePercent?: number | null;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
   elevationGainFeet?: number | null;
   /** @nullable */
   notes?: string | null;
-  /** @nullable */
+  /**
+     * @minimum 1
+     * @maximum 10
+     * @nullable
+     */
   rpe?: number | null;
 }

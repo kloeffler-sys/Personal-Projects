@@ -7,6 +7,19 @@
  */
 
 export interface LiftSessionUpdate {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  durationSeconds?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     * @nullable
+     * @pattern \S
+     */
+  name?: string | null;
   date?: string;
   /** @nullable */
   notes?: string | null;

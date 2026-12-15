@@ -36,6 +36,7 @@ router.get("/calendar", async (req, res): Promise<void> => {
       FROM exercises e
       LEFT JOIN lift_sets s ON s.exercise_id = e.id
       WHERE e.session_id = ANY(ARRAY[${sql.join(sessionIds.map((id) => sql`${id}`), sql`, `)}]::int[])
+      ORDER BY e.session_id, e.order_index, e.id, s.set_number, s.id
     `) as { rows: { session_id: number; exercise_name: string; weight_lbs: string | null; reps: number }[] };
 
     for (const row of rows.rows) {
@@ -90,6 +91,8 @@ router.get("/calendar", async (req, res): Promise<void> => {
     const names = [...new Set(exRows.map((r) => r.exerciseName))];
     dayMap[d]!.lifts.push({
       id: session.id,
+      name: session.name,
+      durationSeconds: session.durationSeconds,
       notes: session.notes,
       exerciseNames: names,
       tonnage: Math.round(tonnage),
@@ -102,6 +105,7 @@ router.get("/calendar", async (req, res): Promise<void> => {
     dayMap[d]!.totalActivityMinutes += activity.durationMinutes;
     dayMap[d]!.activities.push({
       id: activity.id,
+      durationSeconds: activity.durationSeconds,
       activityType: activity.activityType,
       durationMinutes: activity.durationMinutes,
       distanceMiles: activity.distanceMiles != null ? parseFloat(String(activity.distanceMiles)) : null,

@@ -27,6 +27,7 @@ import type {
   ExerciseInput,
   ExerciseUpdate,
   GetLiftStatsParams,
+  GetPreviousLiftSetsParams,
   GetRunStatsParams,
   HealthStatus,
   LiftSession,
@@ -38,6 +39,7 @@ import type {
   ListLiftSessionsParams,
   ListRunsParams,
   ListTrainingActivitiesParams,
+  PreviousLiftExercise,
   Run,
   RunInput,
   RunStats,
@@ -683,6 +685,90 @@ export const useCreateLiftSession = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getCreateLiftSessionMutationOptions(options));
     }
+
+export const getGetPreviousLiftSetsUrl = (params: GetPreviousLiftSetsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/lift-sessions/previous?${stringifiedParams}` : `/api/lift-sessions/previous`
+}
+
+/**
+ * @summary Most recent completed sets for each exercise on or before the given date
+ */
+export const getPreviousLiftSets = async (params: GetPreviousLiftSetsParams, options?: RequestInit): Promise<PreviousLiftExercise[]> => {
+
+  return customFetch<PreviousLiftExercise[]>(getGetPreviousLiftSetsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPreviousLiftSetsQueryKey = (params?: GetPreviousLiftSetsParams,) => {
+    return [
+    `/api/lift-sessions/previous`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetPreviousLiftSetsQueryOptions = <TData = Awaited<ReturnType<typeof getPreviousLiftSets>>, TError = ErrorType<ErrorResponse>>(params: GetPreviousLiftSetsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPreviousLiftSets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPreviousLiftSetsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPreviousLiftSets>>> = ({ signal }) => getPreviousLiftSets(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPreviousLiftSets>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPreviousLiftSetsQueryResult = NonNullable<Awaited<ReturnType<typeof getPreviousLiftSets>>>
+export type GetPreviousLiftSetsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Most recent completed sets for each exercise on or before the given date
+ */
+
+export function useGetPreviousLiftSets<TData = Awaited<ReturnType<typeof getPreviousLiftSets>>, TError = ErrorType<ErrorResponse>>(
+ params: GetPreviousLiftSetsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPreviousLiftSets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPreviousLiftSetsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetLiftSessionUrl = (id: number,) => {
 

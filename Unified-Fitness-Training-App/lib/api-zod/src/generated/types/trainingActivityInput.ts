@@ -8,12 +8,24 @@
 import type { TrainingActivityInputActivityType } from './trainingActivityInputActivityType';
 
 export interface TrainingActivityInput {
+  /** Reuse the same UUID when retrying a workout save. */
+  clientSessionId?: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  durationSeconds?: number | null;
   date: string;
   activityType: TrainingActivityInputActivityType;
-  /** @minimum 1 */
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   durationMinutes: number;
   /**
      * @minimum 0
+     * @maximum 999999.99
      * @nullable
      */
   distanceMiles?: number | null;

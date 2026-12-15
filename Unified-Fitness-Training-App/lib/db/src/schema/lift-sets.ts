@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, numeric, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, numeric, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { exercisesTable } from "./exercises";
@@ -11,7 +11,9 @@ export const liftSetsTable = pgTable("lift_sets", {
   reps: integer("reps").notNull(),
   rpe: integer("rpe"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("lift_sets_exercise_number_idx").on(table.exerciseId, table.setNumber),
+]);
 
 export const insertLiftSetSchema = createInsertSchema(liftSetsTable).omit({ id: true, createdAt: true });
 export type InsertLiftSet = z.infer<typeof insertLiftSetSchema>;

@@ -8,6 +8,10 @@
 import type { ActivityItemType } from './activityItemType';
 
 export interface ActivityItem {
+  /** @nullable */
+  durationSeconds?: number | null;
+  /** @nullable */
+  name?: string | null;
   id: number;
   type: ActivityItemType;
   date: string;

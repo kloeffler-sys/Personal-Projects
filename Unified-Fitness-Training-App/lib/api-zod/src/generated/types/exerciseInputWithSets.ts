@@ -8,9 +8,14 @@
 import type { SetInput } from './setInput';
 
 export interface ExerciseInputWithSets {
+  /** @pattern \S */
   exerciseName: string;
   /** @nullable */
   notes?: string | null;
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     */
   orderIndex?: number;
   sets?: SetInput[];
 }
