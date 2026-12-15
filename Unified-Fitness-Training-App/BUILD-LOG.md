@@ -49,3 +49,35 @@ The checks used synthetic records in an isolated PostgreSQL 16.16 database on an
 - **Planning accuracy.** A dated log already counts toward totals, even if it is in the future. Create a separate scheduled session and link it to the result. The plan API currently caps the week number at the final week, so the Progress view cannot detect completion using its current comparison.
 - **Plan quality.** The existing endurance presets use a common 35-mile peak. Profile-based ordering changes which preset appears first. It does not establish that the workload fits the athlete. Review progression and recovery before recommending daily workouts.
 - **Shared use.** The prototype has a single profile and shared training records. Keep it private until account isolation and integration handling have been tested.
+
+## December 15, 2026 · Active workout log
+
+A workout can start from a template, a saved session or one of seven quick starts. The session timer uses elapsed time and excludes pauses. One browser draft holds the timer state, notes, exercise order and unfinished sets. Returning to the dashboard shows a link back to the session. A second start cannot silently replace an active workout.
+
+Strength sessions now have names, a checklist and a progress bar. Each exercise shows the last saved weights and reps independently of the selected template. A previous set can be copied with one tap. Completing the workout records only checked sets, renumbers them within each exercise and excludes skipped exercises. Earlier workouts and template defaults stay unchanged.
+
+The API writes the strength session and its sets in a single transaction. The client reuses one ID when retrying a save. Runs and the other activities use the same retry approach. [The first migration](lib/db/migrations/0001_active_workouts.sql) adds optional names, precise durations, retry identifiers and lookup indexes. Existing minute-only records remain readable.
+
+### Workout checks
+
+- In Chrome, started a nine-set template, copied a previous bench set, changed it to 155 lb × 8 and checked just that set. Pausing, reloading and returning through the dashboard preserved the entries. Review warned that eight sets would be skipped.
+- Simulated a lost response after the database committed, then retried. History showed one workout with one set and 1,240 lb of volume. A custom movement saved at 212.5 lb × 5 could be repeated with those numbers and fresh checkboxes.
+- Tested all seven quick starts, required run distance, an interrupted running timer, cross-tab draft updates, an unreadable draft and discard confirmation. Checked the launcher, template and sticky timer at seven widths from 320 to 1440 px.
+- Applied the workout migration twice to a temporary database created from the baseline schema. A 675 lb lift, a 1,350-second run and a 35-minute ride kept their original values.
+
+## December 15, 2026 · Profile and dashboard settings
+
+The sidebar and mobile header now give access to **Settings** and **Profile**. The profile stores an optional name used for the dashboard greeting and initials. **At a glance** supports any nonempty combination of running, lifting, cycling, swimming, elliptical, StairMaster and sauna. Running and lifting remain the defaults.
+
+The summary and charts share the same selection. The five time-based charts use one request for 26 weeks of activity, convert legacy minutes as needed and exclude future days. Total workout count and recent history remain visible across all sports. Dashboard changes update only the selection. Profile favorites can be copied into Settings without creating a permanent link between the two lists.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Browser and API | Saved cycling alone, reloaded, canceled a change, edited a sample profile, applied swimming and cycling favorites, selected all seven categories and restored defaults. A simulated failed settings save retained the previous selection and allowed a retry. |
+| Profile upgrade | Applied [the profile migration](lib/db/migrations/0002_profile_settings.sql) twice in temporary databases. Original goals and favorites stayed intact. |
+| Automated tests | All 19 frontend tests passed in America/Chicago, UTC and Pacific/Auckland. The eight API checks passed against an isolated PostgreSQL database, including simultaneous save retries, rollback, exercise history and independent profile edits. |
+| Build | Type checks and production builds passed. Vite still reports the existing tooltip source-map warning and large frontend bundle. |
+
+The browser checks used synthetic data and simulated viewport widths. Physical phone lock and recovery, GPS recording and cross-device draft synchronization remain unverified or unavailable. This is still a single-athlete prototype. The next milestone is to separate scheduled sessions from completed training.
