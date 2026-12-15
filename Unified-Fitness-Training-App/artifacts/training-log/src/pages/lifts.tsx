@@ -1,3 +1,4 @@
+import { trainingDate } from "@/lib/training"
 import { useListLiftSessions } from "@workspace/api-client-react"
 import { formatTonnage } from "@/lib/utils"
 import { Card, CardContent } from "@/components/ui/card"
@@ -93,7 +94,7 @@ export default function LiftsList() {
                       </div>
                       <div>
                         <p className="font-bold text-lg">
-                          {new Date(session.date).toLocaleDateString(undefined, {
+                          {trainingDate(session.date).toLocaleDateString(undefined, {
                             weekday: "short",
                             month: "long",
                             day: "numeric",

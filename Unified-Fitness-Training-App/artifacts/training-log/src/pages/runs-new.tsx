@@ -1,3 +1,4 @@
+import { localDateInput } from "@/lib/training"
 import { useState } from "react"
 import { useLocation } from "wouter"
 import { useForm } from "react-hook-form"
@@ -42,7 +43,7 @@ export default function LogRunForm() {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      date: new Date().toISOString().split('T')[0],
+      date: localDateInput(),
       distanceMiles: 0,
       durationMinutes: 0,
       durationSecondsPart: 0,

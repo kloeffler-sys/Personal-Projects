@@ -1,10 +1,11 @@
-import { useState, useMemo, useRef } from "react"
+import { liftingVolume, localDateInput } from "@/lib/training"
+import { useState, useRef } from "react"
 import { useLocation } from "wouter"
 import { useForm, useFieldArray } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { getGetDashboardQueryKey, getGetLiftStatsQueryKey, useCreateLiftSession, useGetExerciseNames } from "@workspace/api-client-react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { getGetDashboardQueryKey, getGetLiftStatsQueryKey, getListLiftSessionsQueryKey, useCreateLiftSession, useGetExerciseNames } from "@workspace/api-client-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -13,7 +14,6 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { ArrowLeft, Plus, Trash2, Dumbbell, ClipboardList, CheckCircle2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { formatTonnage } from "@/lib/utils"
-import type { WorkoutTemplate } from "./templates"
 import { fetchTemplates } from "./templates"
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "")
@@ -64,7 +64,7 @@ export default function LogLiftForm() {
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      date: new Date().toISOString().split("T")[0],
+      date: localDateInput(),
       notes: "",
       exercises: [{ exerciseName: "", sets: [{ weightLbs: 0, reps: 0, rpe: "" }] }],
     },
@@ -75,15 +75,8 @@ export default function LogLiftForm() {
     name: "exercises",
   })
 
-  const watchExercises = form.watch("exercises")
-
-  const totalTonnage = useMemo(() => {
-    return watchExercises.reduce((total, ex) => {
-      return total + (ex.sets?.reduce((setTotal, set) => {
-        return setTotal + ((Number(set.weightLbs) || 0) * (Number(set.reps) || 0))
-      }, 0) || 0)
-    }, 0)
-  }, [watchExercises])
+  // Editing a nested field can preserve the exercises array identity.
+  const totalTonnage = liftingVolume(form.watch("exercises"))
 
   // ─── Load template ─────────────────────────────────────────────────────────
 
@@ -92,7 +85,7 @@ export default function LogLiftForm() {
     if (!tmpl) return
     setLoadedTemplate({ id: tmpl.id, name: tmpl.name })
 
-    const newExercises = tmpl.exercises
+    const newExercises = [...tmpl.exercises]
       .sort((a, b) => a.orderIndex - b.orderIndex)
       .map((ex) => ({
         exerciseName: ex.exerciseName,
@@ -104,7 +97,6 @@ export default function LogLiftForm() {
       }))
 
     replaceExercises(newExercises)
-    toast({ title: `Loaded "${tmpl.name}"`, description: `${tmpl.exercises.length} exercises pre-filled.` })
   }
 
   // ─── Submit ────────────────────────────────────────────────────────────────
@@ -132,6 +124,7 @@ export default function LogLiftForm() {
         onSuccess: (data) => {
           queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() })
           queryClient.invalidateQueries({ queryKey: getGetLiftStatsQueryKey() })
+          queryClient.invalidateQueries({ queryKey: getListLiftSessionsQueryKey() })
           queryClient.invalidateQueries({ queryKey: ["calendar"] })
           if (loadedTemplate) {
             setSavedSessionId(data.id)
@@ -166,15 +159,16 @@ export default function LogLiftForm() {
     })
 
     try {
-      await fetch(`${API}/api/templates/${loadedTemplate.id}`, {
+      const response = await fetch(`${API}/api/templates/${loadedTemplate.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: loadedTemplate.name, exercises }),
       })
+      if (!response.ok) throw new Error("Template update failed")
       queryClient.invalidateQueries({ queryKey: ["templates"] })
       toast({ title: `"${loadedTemplate.name}" updated`, description: "Defaults updated with today's working sets." })
     } catch {
-      toast({ title: "Couldn't update template", variant: "destructive" })
+      toast({ title: "Session saved, but template defaults could not be updated", variant: "destructive" })
     }
 
     setShowUpdateModal(false)
@@ -240,7 +234,7 @@ export default function LogLiftForm() {
                   </Button>
                 </div>
                 {loadedTemplate && (
-                  <div className="flex items-center gap-1.5 text-xs text-emerald-400 shrink-0">
+                  <div role="status" className="flex items-center gap-1.5 text-xs text-emerald-400 shrink-0">
                     <CheckCircle2 className="size-3.5" />
                     Using "{loadedTemplate.name}"
                   </div>

@@ -1,3 +1,4 @@
+import { localDateInput } from "@/lib/training"
 import { useState, type FormEvent } from "react"
 import { Link, useLocation } from "wouter"
 import { ArrowLeft, Bike, Check, Waves } from "lucide-react"
@@ -22,7 +23,7 @@ export default function NewActivity() {
   const create = useCreateTrainingActivity()
   const queryClient = useQueryClient()
   const [activityType, setActivityType] = useState<TrainingActivityInput["activityType"]>("cycling")
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(localDateInput())
   const [duration, setDuration] = useState("")
   const [distance, setDistance] = useState("")
   const [rpe, setRpe] = useState("")

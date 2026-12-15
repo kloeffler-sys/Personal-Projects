@@ -1,3 +1,4 @@
+import { localDateInput } from "@/lib/training"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useForm, Controller } from "react-hook-form"
@@ -156,7 +157,7 @@ function NewPlanForm({ onClose, prebuiltTemplates }: { onClose: () => void; preb
       name: "",
       eventName: "",
       targetDate: "",
-      startDate: new Date().toISOString().split("T")[0],
+      startDate: localDateInput(),
       totalWeeks: 12,
       focusAreas: [],
       mode: "custom",

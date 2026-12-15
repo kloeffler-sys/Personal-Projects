@@ -1,3 +1,4 @@
+import { trainingDate } from "@/lib/training"
 import { useQuery } from "@tanstack/react-query"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -64,7 +65,7 @@ function formatPace(seconds: number, miles: number): string {
 }
 
 function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+  return trainingDate(dateStr).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
 }
 
 function formatTonnage(lbs: number): string {

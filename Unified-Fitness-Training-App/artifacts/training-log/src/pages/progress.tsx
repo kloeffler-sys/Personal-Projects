@@ -1,3 +1,4 @@
+import { localDateInput, trainingDate } from "@/lib/training"
 import { useState, useMemo } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useForm, Controller } from "react-hook-form"
@@ -110,7 +111,7 @@ function getProjectedForWeek(
 
 function ChartTooltip({ active, payload, label, unit }: any) {
   if (!active || !payload?.length) return null
-  const dateLabel = new Date(label).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  const dateLabel = trainingDate(label).toLocaleDateString(undefined, { month: "short", day: "numeric" })
   return (
     <div className="bg-popover border border-border p-3 rounded-md shadow-md text-sm space-y-1">
       <p className="font-bold mb-1">{dateLabel}</p>
@@ -350,7 +351,7 @@ function NewPlanForm({ onClose, prebuiltTemplates }: { onClose: () => void; preb
     resolver: zodResolver(planFormSchema),
     defaultValues: {
       name: "", eventName: "", targetDate: "",
-      startDate: new Date().toISOString().split("T")[0],
+      startDate: localDateInput(),
       totalWeeks: 12, focusAreas: [], mode: "custom", prebuiltKey: "", notes: "",
     },
   })
@@ -717,7 +718,7 @@ export default function Progress() {
                       <LineChart data={runChartData} margin={{ top: 5, right: 20, bottom: 5, left: -20 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                         <XAxis dataKey="week" stroke="hsl(var(--muted-foreground))" fontSize={12}
-                          tickFormatter={(v) => new Date(v).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                          tickFormatter={(v) => trainingDate(v).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                           tickMargin={10} />
                         <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12}
                           tickFormatter={(v) => `${v} mi`} />
@@ -813,7 +814,7 @@ export default function Progress() {
                       <ComposedChart data={liftChartData} margin={{ top: 5, right: 20, bottom: 5, left: -20 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                         <XAxis dataKey="week" stroke="hsl(var(--muted-foreground))" fontSize={12}
-                          tickFormatter={(v) => new Date(v).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                          tickFormatter={(v) => trainingDate(v).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                           tickMargin={10} />
                         <YAxis yAxisId="tonnage" stroke="hsl(var(--muted-foreground))" fontSize={12}
                           tickFormatter={(v) => `${(v / 1000).toFixed(1)}k`} />

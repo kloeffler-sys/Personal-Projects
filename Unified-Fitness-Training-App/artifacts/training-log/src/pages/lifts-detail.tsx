@@ -1,3 +1,4 @@
+import { trainingDate } from "@/lib/training"
 import { useGetLiftSession, useDeleteLiftSession, useDeleteExercise, useDeleteSet, getGetLiftSessionQueryKey } from "@workspace/api-client-react"
 import { useRoute, useLocation, Link } from "wouter"
 import { formatTonnage } from "@/lib/utils"
@@ -110,7 +111,7 @@ export default function LiftDetail() {
               <div>
                 <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Date</p>
                 <p className="font-bold text-lg">
-                  {new Date(session.date).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}
+                  {trainingDate(session.date).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}
                 </p>
               </div>
             </div>
