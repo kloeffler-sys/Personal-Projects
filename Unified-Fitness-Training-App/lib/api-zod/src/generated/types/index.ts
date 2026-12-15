@@ -32,6 +32,7 @@ export * from './liftStats';
 export * from './listLiftSessionsParams';
 export * from './listRunsParams';
 export * from './listTrainingActivitiesParams';
+export * from './notificationPreferences';
 export * from './previousLiftExercise';
 export * from './previousLiftSet';
 export * from './run';

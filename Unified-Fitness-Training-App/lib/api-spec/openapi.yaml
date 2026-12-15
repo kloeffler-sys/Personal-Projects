@@ -592,6 +592,31 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /profile/notifications:
+    patch:
+      operationId: updateNotificationPreferences
+      tags: [profile]
+      summary: Save preferences for future mobile notifications
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationPreferences"
+      responses:
+        "200":
+          description: Updated training profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainingProfile"
+        "400":
+          description: Missing or invalid notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /training-activities:
     get:
       operationId: listTrainingActivities
@@ -804,14 +829,26 @@ components:
         dashboardModalities:
           $ref: "#/components/schemas/DashboardModalities"
 
+    NotificationPreferences:
+      type: object
+      description: All three preferences start off. Saving preferences does not send notifications.
+      required: [workoutReminders, activityImports, weeklySummary]
+      additionalProperties: false
+      properties:
+        workoutReminders: { type: boolean }
+        activityImports: { type: boolean }
+        weeklySummary: { type: boolean }
+
     TrainingProfile:
       type: object
-      required: [id, displayName, dashboardModalities, primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek, updatedAt]
+      required: [id, displayName, dashboardModalities, notificationPreferences, primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek, updatedAt]
       properties:
         id: { type: integer }
         displayName: { type: ["string", "null"], maxLength: 60 }
         dashboardModalities:
           $ref: "#/components/schemas/DashboardModalities"
+        notificationPreferences:
+          $ref: "#/components/schemas/NotificationPreferences"
         primarySport: { type: string, enum: [running, strength, hybrid, general] }
         focusAreas: { type: array, items: { type: string, enum: [Endurance, Strength, Speed, Power, Hypertrophy] } }
         favoriteModalities: { type: array, items: { type: string, enum: [running, strength, swimming, cycling, elliptical, stairmaster, sauna] } }
