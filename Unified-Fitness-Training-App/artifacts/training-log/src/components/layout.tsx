@@ -1,12 +1,15 @@
 import { Link, useLocation } from "wouter"
-import { Activity, Dumbbell, LayoutDashboard, LineChart, Plus, Calendar, Trophy, UserRound, Timer, ArrowRight } from "lucide-react"
+import { Activity, Dumbbell, LayoutDashboard, LineChart, Plus, Calendar, Trophy, Timer, ArrowRight } from "lucide-react"
 
+import { getGetTrainingProfileQueryKey, useGetTrainingProfile } from "@workspace/api-client-react"
+import { DashboardSettings, ProfileIcon } from "@/components/dashboard-settings"
 import { Stopwatch } from "@/workout/store"
 import { useWorkout } from "@/workout/context"
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation()
   const { workout } = useWorkout()
+  const { data: profile } = useGetTrainingProfile({ query: { queryKey: getGetTrainingProfileQueryKey(), staleTime: 60_000 } })
   const onWorkout = location === "/workout"
 
   // Desktop sidebar nav — ordered for visual grouping
@@ -53,6 +56,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-label={item.label} title={item.label}
                 className={`flex items-center gap-3 px-2 py-2 rounded-md transition-colors ${
                   isActive(item.href)
                     ? "bg-primary/10 text-primary"
@@ -63,6 +67,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <span className="hidden md:block font-medium">{item.label}</span>
               </Link>
             ))}
+            <DashboardSettings location="sidebar" />
           </div>
         </div>
 
@@ -82,6 +87,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Plus className="size-5 shrink-0" />
             <span className="hidden md:block">Log Lift</span>
           </Link>
+          <div className="mt-2 border-t border-border/70 pt-3">
+            <Link href="/profile" aria-label="Profile" title="Profile"
+              className={`flex items-center gap-3 rounded-xl py-2 md:px-2 hover:bg-muted ${isActive("/profile") ? "bg-primary/10" : ""}`}>
+              <ProfileIcon name={profile?.displayName} />
+              <div className="hidden min-w-0 md:block">
+                <div className="truncate text-sm font-semibold">{profile?.displayName || "Profile"}</div>
+                <div className="truncate text-xs text-muted-foreground">{profile?.displayName ? "Profile" : "Goals & preferences"}</div>
+              </div>
+            </Link>
+          </div>
         </div>
       </nav>
 
@@ -108,9 +123,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {workout || location === "/" ? <span /> : <Link href="/workout" className="flex items-center gap-2 text-sm font-semibold text-primary">
               <Timer className="size-4" />Start workout
             </Link>}
-            <Link href="/profile" data-testid="link-profile-header" className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card px-3 py-2 text-xs font-semibold text-muted-foreground">
-              <UserRound className="size-4 text-primary" /> Profile
-            </Link>
+            <div className="flex items-center gap-2">
+              <DashboardSettings location="header" />
+              <Link href="/profile" aria-label="Profile" data-testid="link-profile-header" className="inline-flex h-10 items-center gap-2 rounded-full border border-border/70 bg-card pl-1 pr-3 text-xs font-semibold">
+                <ProfileIcon name={profile?.displayName} /> Profile
+              </Link>
+            </div>
           </div>}
           {workout && !onWorkout && <Link href="/workout" className="mb-5 flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-400/[.07] px-4 py-3 text-emerald-300">
             <Timer className="size-5 shrink-0" />

@@ -653,12 +653,18 @@ export const GetExerciseNamesResponse = zod.array(GetExerciseNamesResponseItem)
 /**
  * @summary Get training preferences
  */
+export const getTrainingProfileResponseDisplayNameMax = 60;
+
+export const getTrainingProfileResponseDashboardModalitiesMax = 7;
+
 export const getTrainingProfileResponseTrainingDaysPerWeekMax = 7;
 
 
 
 export const GetTrainingProfileResponse = zod.object({
   "id": zod.number(),
+  "displayName": zod.string().max(getTrainingProfileResponseDisplayNameMax).nullable(),
+  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sauna'])).min(1).max(getTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
   "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna'])),
@@ -671,11 +677,17 @@ export const GetTrainingProfileResponse = zod.object({
 /**
  * @summary Save training preferences
  */
+export const updateTrainingProfileBodyDisplayNameMax = 60;
+
+export const updateTrainingProfileBodyDashboardModalitiesMax = 7;
+
 export const updateTrainingProfileBodyTrainingDaysPerWeekMax = 7;
 
 
 
 export const UpdateTrainingProfileBody = zod.object({
+  "displayName": zod.string().max(updateTrainingProfileBodyDisplayNameMax).nullish().describe('Trimmed on save. A blank or null name clears the display name.'),
+  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sauna'])).min(1).max(updateTrainingProfileBodyDashboardModalitiesMax).optional().describe('Ordered dashboard selection. New profiles start with running and strength.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
   "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna'])),
@@ -683,16 +695,54 @@ export const UpdateTrainingProfileBody = zod.object({
   "goalDescription": zod.string().nullish()
 })
 
+export const updateTrainingProfileResponseDisplayNameMax = 60;
+
+export const updateTrainingProfileResponseDashboardModalitiesMax = 7;
+
 export const updateTrainingProfileResponseTrainingDaysPerWeekMax = 7;
 
 
 
 export const UpdateTrainingProfileResponse = zod.object({
   "id": zod.number(),
+  "displayName": zod.string().max(updateTrainingProfileResponseDisplayNameMax).nullable(),
+  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sauna'])).min(1).max(updateTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
   "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna'])),
   "trainingDaysPerWeek": zod.number().min(1).max(updateTrainingProfileResponseTrainingDaysPerWeekMax),
+  "goalDescription": zod.string().nullish(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Save dashboard modalities without changing training preferences
+ */
+export const updateDashboardSettingsBodyDashboardModalitiesMax = 7;
+
+
+
+export const UpdateDashboardSettingsBody = zod.object({
+  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sauna'])).min(1).max(updateDashboardSettingsBodyDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.')
+})
+
+export const updateDashboardSettingsResponseDisplayNameMax = 60;
+
+export const updateDashboardSettingsResponseDashboardModalitiesMax = 7;
+
+export const updateDashboardSettingsResponseTrainingDaysPerWeekMax = 7;
+
+
+
+export const UpdateDashboardSettingsResponse = zod.object({
+  "id": zod.number(),
+  "displayName": zod.string().max(updateDashboardSettingsResponseDisplayNameMax).nullable(),
+  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sauna'])).min(1).max(updateDashboardSettingsResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
+  "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
+  "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna'])),
+  "trainingDaysPerWeek": zod.number().min(1).max(updateDashboardSettingsResponseTrainingDaysPerWeekMax),
   "goalDescription": zod.string().nullish(),
   "updatedAt": zod.string()
 })

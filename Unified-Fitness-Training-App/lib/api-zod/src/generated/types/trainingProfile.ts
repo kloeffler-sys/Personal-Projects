@@ -5,12 +5,19 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { DashboardModalities } from './dashboardModalities';
 import type { TrainingProfileFavoriteModalitiesItem } from './trainingProfileFavoriteModalitiesItem';
 import type { TrainingProfileFocusAreasItem } from './trainingProfileFocusAreasItem';
 import type { TrainingProfilePrimarySport } from './trainingProfilePrimarySport';
 
 export interface TrainingProfile {
   id: number;
+  /**
+     * @maxLength 60
+     * @nullable
+     */
+  displayName: string | null;
+  dashboardModalities: DashboardModalities;
   primarySport: TrainingProfilePrimarySport;
   focusAreas: TrainingProfileFocusAreasItem[];
   favoriteModalities: TrainingProfileFavoriteModalitiesItem[];

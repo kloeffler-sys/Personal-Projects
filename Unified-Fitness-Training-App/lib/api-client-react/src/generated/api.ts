@@ -21,6 +21,7 @@ import type {
 
 import type {
   Dashboard,
+  DashboardSettingsInput,
   ErrorResponse,
   Exercise,
   ExerciseDetail,
@@ -1888,6 +1889,77 @@ export const useUpdateTrainingProfile = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUpdateTrainingProfileMutationOptions(options));
+    }
+
+export const getUpdateDashboardSettingsUrl = () => {
+
+
+
+
+  return `/api/profile`
+}
+
+/**
+ * @summary Save dashboard modalities without changing training preferences
+ */
+export const updateDashboardSettings = async (dashboardSettingsInput: DashboardSettingsInput, options?: RequestInit): Promise<TrainingProfile> => {
+
+  return customFetch<TrainingProfile>(getUpdateDashboardSettingsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(dashboardSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateDashboardSettingsMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDashboardSettings>>, TError,{data: BodyType<DashboardSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDashboardSettings>>, TError,{data: BodyType<DashboardSettingsInput>}, TContext> => {
+
+const mutationKey = ['updateDashboardSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDashboardSettings>>, {data: BodyType<DashboardSettingsInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateDashboardSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateDashboardSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateDashboardSettings>>>
+    export type UpdateDashboardSettingsMutationBody = BodyType<DashboardSettingsInput>
+    export type UpdateDashboardSettingsMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Save dashboard modalities without changing training preferences
+ */
+export const useUpdateDashboardSettings = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDashboardSettings>>, TError,{data: BodyType<DashboardSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateDashboardSettings>>,
+        TError,
+        {data: BodyType<DashboardSettingsInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateDashboardSettingsMutationOptions(options));
     }
 
 export const getListTrainingActivitiesUrl = (params?: ListTrainingActivitiesParams,) => {

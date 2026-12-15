@@ -1,14 +1,32 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { db, trainingProfileTable } from "@workspace/db";
 import {
   GetTrainingProfileResponse,
   UpdateTrainingProfileBody,
   UpdateTrainingProfileResponse,
+  UpdateDashboardSettingsBody,
+  UpdateDashboardSettingsResponse,
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
 const PROFILE_ID = 1;
+
+// Orval's Zod generator covers allowed values and length, but not uniqueItems.
+const dashboardModalities = UpdateDashboardSettingsBody.shape.dashboardModalities.refine(
+  (modalities) => new Set(modalities).size === modalities.length,
+  "Select each dashboard modality only once",
+);
+const dashboardUpdate = UpdateDashboardSettingsBody.extend({ dashboardModalities }).strict();
+const profileUpdate = UpdateTrainingProfileBody.extend({
+  displayName: z.preprocess(
+    (value) => typeof value === "string" ? value.trim() || null : value,
+    UpdateTrainingProfileBody.shape.displayName,
+  ),
+  dashboardModalities: dashboardModalities.optional(),
+  trainingDaysPerWeek: UpdateTrainingProfileBody.shape.trainingDaysPerWeek.int(),
+});
 
 async function ensureProfile() {
   const [existing] = await db
@@ -35,6 +53,8 @@ async function ensureProfile() {
 function serializeProfile(profile: typeof trainingProfileTable.$inferSelect) {
   return {
     id: profile.id,
+    displayName: profile.displayName,
+    dashboardModalities: profile.dashboardModalities,
     primarySport: profile.primarySport,
     focusAreas: profile.focusAreas,
     favoriteModalities: profile.favoriteModalities,
@@ -49,26 +69,34 @@ router.get("/profile", async (_req, res): Promise<void> => {
   res.json(GetTrainingProfileResponse.parse(serializeProfile(profile)));
 });
 
+async function saveProfile(changes: z.infer<typeof profileUpdate> | z.infer<typeof dashboardUpdate>) {
+  // Update only supplied fields so a profile edit and a dashboard edit can safely overlap.
+  const [profile] = await db.insert(trainingProfileTable)
+    .values({ id: PROFILE_ID, ...changes })
+    .onConflictDoUpdate({
+      target: trainingProfileTable.id,
+      set: { ...changes, updatedAt: new Date() },
+    })
+    .returning();
+  return serializeProfile(profile!);
+}
+
 router.put("/profile", async (req, res): Promise<void> => {
-  const parsed = UpdateTrainingProfileBody.safeParse(req.body);
+  const parsed = profileUpdate.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+  res.json(UpdateTrainingProfileResponse.parse(await saveProfile(parsed.data)));
+});
 
-  const [profile] = await db
-    .insert(trainingProfileTable)
-    .values({ id: PROFILE_ID, ...parsed.data, updatedAt: new Date() })
-    .onConflictDoUpdate({
-      target: trainingProfileTable.id,
-      set: {
-        ...parsed.data,
-        updatedAt: new Date(),
-      },
-    })
-    .returning();
-
-  res.json(UpdateTrainingProfileResponse.parse(serializeProfile(profile!)));
+router.patch("/profile", async (req, res): Promise<void> => {
+  const parsed = dashboardUpdate.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  res.json(UpdateDashboardSettingsResponse.parse(await saveProfile(parsed.data)));
 });
 
 export default router;

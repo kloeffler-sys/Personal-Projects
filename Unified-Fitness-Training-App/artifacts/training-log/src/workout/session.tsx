@@ -117,7 +117,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
       void client.invalidateQueries()
       update(null)
       navigate(path, { replace: true })
-      toast({ title: "Workout saved", description: `${workout.name.trim() || sportNames[workout.sport]} added to your training history.` })
+      toast({ duration: 2500, title: "Workout saved", description: `${workout.name.trim() || sportNames[workout.sport]} added to your training history.` })
     } catch {
       setError("Couldn’t confirm the save. Your session is still here. Check your connection and try again.")
       setSaving(false)

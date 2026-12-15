@@ -185,6 +185,30 @@ export interface TrainingActivityInput {
   notes?: string | null;
 }
 
+export type DashboardModality = typeof DashboardModality[keyof typeof DashboardModality];
+
+
+export const DashboardModality = {
+  running: 'running',
+  strength: 'strength',
+  cycling: 'cycling',
+  swimming: 'swimming',
+  elliptical: 'elliptical',
+  stairmaster: 'stairmaster',
+  sauna: 'sauna',
+} as const;
+
+/**
+ * Ordered dashboard selection. New profiles start with running and strength.
+ * @minItems 1
+ * @maxItems 7
+ */
+export type DashboardModalities = DashboardModality[];
+
+export interface DashboardSettingsInput {
+  dashboardModalities: DashboardModalities;
+}
+
 export type TrainingProfilePrimarySport = typeof TrainingProfilePrimarySport[keyof typeof TrainingProfilePrimarySport];
 
 
@@ -221,6 +245,12 @@ export const TrainingProfileFavoriteModalitiesItem = {
 
 export interface TrainingProfile {
   id: number;
+  /**
+     * @maxLength 60
+     * @nullable
+     */
+  displayName: string | null;
+  dashboardModalities: DashboardModalities;
   primarySport: TrainingProfilePrimarySport;
   focusAreas: TrainingProfileFocusAreasItem[];
   favoriteModalities: TrainingProfileFavoriteModalitiesItem[];
@@ -269,6 +299,13 @@ export const TrainingProfileInputFavoriteModalitiesItem = {
 } as const;
 
 export interface TrainingProfileInput {
+  /**
+     * Trimmed on save. A blank or null name clears the display name.
+     * @maxLength 60
+     * @nullable
+     */
+  displayName?: string | null;
+  dashboardModalities?: DashboardModalities;
   primarySport: TrainingProfileInputPrimarySport;
   focusAreas: TrainingProfileInputFocusAreasItem[];
   favoriteModalities: TrainingProfileInputFavoriteModalitiesItem[];

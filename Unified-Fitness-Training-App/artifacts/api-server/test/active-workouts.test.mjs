@@ -14,7 +14,7 @@ import { build } from "esbuild";
 const adminUrl = process.env.UFT_TEST_POSTGRES_URL;
 const skip = !adminUrl && "Set UFT_TEST_POSTGRES_URL to a local PostgreSQL template1 URL";
 
-test("active workout API", { skip }, async (t) => {
+test("workout and profile API", { skip }, async (t) => {
   const url = new URL(adminUrl);
   assert.ok(["postgres:", "postgresql:"].includes(url.protocol) &&
     url.hostname === "127.0.0.1" && url.pathname === "/template1" && !url.search && !url.hash,
@@ -124,5 +124,54 @@ test("active workout API", { skip }, async (t) => {
     assert.equal((await post(lifts, payload)).status, 500);
     assert.ok(!(await get(lifts)).some(row => row.clientSessionId === payload.clientSessionId));
     assert.equal((await post(lifts, { ...payload, exercises: [first] })).status, 201);
+  });
+
+  const writeProfile = async (method, body, expected = 200) => {
+    const response = await fetch(base + "profile", {
+      method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    assert.equal(response.status, expected, method + " /profile");
+    return response.json();
+  };
+  const preferences = {
+    primarySport: "hybrid", focusAreas: ["Endurance", "Power"], trainingDaysPerWeek: 4,
+    favoriteModalities: ["running", "sauna"], goalDescription: "A summer trail race",
+  };
+
+  await t.test("profile edits and dashboard changes preserve each other's fields", async () => {
+    const initial = await get("profile");
+    assert.equal(initial.displayName, null);
+    assert.deepEqual(initial.dashboardModalities, ["running", "strength"]);
+    const name = "A".repeat(60);
+    const saved = await writeProfile("PUT", { ...preferences, displayName: "  " + name + " ", dashboardModalities: ["sauna"] });
+    assert.equal(saved.displayName, name);
+    assert.deepEqual(saved.dashboardModalities, ["sauna"]);
+    const selection = ["cycling", "swimming", "elliptical", "stairmaster", "strength", "sauna", "running"];
+    const patched = await writeProfile("PATCH", { dashboardModalities: selection });
+    assert.deepEqual(patched, { ...saved, dashboardModalities: selection, updatedAt: patched.updatedAt });
+    const legacy = await writeProfile("PUT", { ...preferences, trainingDaysPerWeek: 5 });
+    assert.equal(legacy.displayName, name);
+    assert.deepEqual(legacy.dashboardModalities, selection);
+    assert.deepEqual(await get("profile"), legacy);
+    await Promise.all([
+      writeProfile("PUT", { ...preferences, displayName: "  " }),
+      writeProfile("PATCH", { dashboardModalities: ["swimming"] }),
+    ]);
+    const after = await get("profile");
+    assert.equal(after.displayName, null);
+    assert.deepEqual(after.dashboardModalities, ["swimming"]);
+    assert.equal(after.trainingDaysPerWeek, 4);
+  });
+
+  await t.test("invalid or unrelated dashboard settings cannot change a profile", async () => {
+    const before = await get("profile");
+    for (const dashboardModalities of [[], ["running", "running"], ["bike"], null]) {
+      await writeProfile("PATCH", { dashboardModalities }, 400);
+      await writeProfile("PUT", { ...preferences, dashboardModalities }, 400);
+    }
+    await writeProfile("PATCH", {}, 400);
+    await writeProfile("PATCH", { dashboardModalities: ["strength"], goalDescription: "overwrite" }, 400);
+    await writeProfile("PUT", { ...preferences, displayName: "x".repeat(61) }, 400);
+    assert.deepEqual(await get("profile"), before);
   });
 });
