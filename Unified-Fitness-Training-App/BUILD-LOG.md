@@ -95,3 +95,19 @@ The browser checks used synthetic data and simulated viewport widths. Physical p
 The production build and all 19 frontend and 10 API checks passed. The API suite used a disposable PostgreSQL database. It checked independent notification updates and simulated a Strava connection, import, repeat import and disconnect. The sample feed contained a run, trail run, virtual run, generic workout, bike ride and swim. Exactly the three runs were added. A second import added none. The saved runs survived disconnecting.
 
 Browser checks covered all four sections at six widths from 320 to 1440 pixels, changes through both dashboard controls, failed saves and retries, theme changes after a reload, live system appearance changes, and returning to an active ride after switching themes. The notification preferences survived reloads without changing dashboard or training choices. The local preview has no live Strava credentials. No external authorization, real activity import or mobile delivery was tested. The existing Vite bundle-size and tooltip source-map warnings remain.
+
+## December 15, 2026 · One activity log and shared history
+
+[Log Activity](artifacts/training-log/src/pages/activities-new.tsx) replaces the two manual logging buttons. All seven Quick start activities are available. The strength form keeps templates and set entry and adds an optional name and duration. Runs keep run type, heart rate, elevation, treadmill settings and pace. Other timed entries now accept seconds as well as minutes. Manual entries and the active timer remain separate.
+
+**Workout → History** replaces the Runs and Lifts screens. It combines the three existing sources, sorts by workout date and creation time, and supports activity filters, text search, expandable details, confirmed deletion and repeat previews. The dashboard, calendar and saved workouts open the corresponding entries. Old run and lift bookmarks redirect to the matching history filter or manual form. No records were moved and no new database migration is required.
+
+**Progress → Trends** and **PRs** use the same activity dropdown. Plans has its own tab. For cross-training, weekly summaries and records use exact elapsed seconds where available and fall back to legacy minutes. Missing distances stay unknown. Swim pace shows time per 100 yards. Sauna reports attendance without a longest-exposure record. Strength records fit the phone layout with a date and a link to the saved session.
+
+### Verification
+
+- The production build and type checks passed. All 26 frontend tests passed in America/Chicago, UTC and Pacific/Auckland. All 10 API checks passed with an isolated PostgreSQL database. The existing Vite source-map and bundle-size warnings remain.
+- In a separate test database, logged all seven activity types in Chrome. Checked strength volume and duration, template entry without a duration, treadmill incline, exact time, history search, filters, repeat previews and deletion. A timed ride kept its distance when browsing history and returning to the timer.
+- A new cycling distance record updated both Progress and PRs. Deleting the test entry removed the record. Checked the seven dropdown choices, independent Plans tab, old bookmarks and layouts from 320 to 1440 pixels. These checks used simulated browser widths. Physical devices remain untested.
+
+Manual entries still need to be submitted before leaving the page. The next history improvement is editing saved sessions and exporting the combined log.

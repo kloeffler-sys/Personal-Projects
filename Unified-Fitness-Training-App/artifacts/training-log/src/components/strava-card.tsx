@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { getGetDashboardQueryKey, getGetRunStatsQueryKey, getListRunsQueryKey } from "@workspace/api-client-react"
+import { invalidateTraining } from "@/lib/invalidate-training"
 import { ArrowUpRight, CheckCircle2, Download, Loader2, RefreshCw } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -64,10 +64,7 @@ export function StravaCard() {
     mutationFn: importStravaRuns,
     onSuccess: data => {
       toast({ title: data.imported ? "Run import complete" : "No new runs", description: data.message })
-      if (!data.imported) return
-      for (const queryKey of [getListRunsQueryKey(), getGetDashboardQueryKey(), getGetRunStatsQueryKey(), ["calendar"], ["prsRuns"]]) {
-        void queryClient.invalidateQueries({ queryKey })
-      }
+      if (data.imported) invalidateTraining(queryClient)
     },
     onError: error => toast({ title: "Import failed", description: error.message, variant: "destructive" }),
   })

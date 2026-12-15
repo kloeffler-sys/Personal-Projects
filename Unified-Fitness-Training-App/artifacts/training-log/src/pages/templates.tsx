@@ -65,7 +65,7 @@ export default function Templates() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <Button asChild variant="ghost" size="icon" className="shrink-0">
-            <Link href="/lifts" aria-label="Back to lifts"><ArrowLeft className="size-5" /></Link>
+            <Link href="/workout" aria-label="Back to workout"><ArrowLeft className="size-5" /></Link>
           </Button>
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Workout Templates</h1>

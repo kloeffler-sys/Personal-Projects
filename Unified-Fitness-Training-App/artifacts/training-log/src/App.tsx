@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { Route, Switch, Router as WouterRouter } from 'wouter';
+import { Redirect, Route, Switch, Router as WouterRouter } from 'wouter';
 import { ThemeProvider } from 'next-themes';
 import { Layout } from '@/components/layout';
 
@@ -9,10 +9,6 @@ import WorkoutPage from '@/pages/workout';
 import { WorkoutProvider } from '@/workout/store';
 import NotFound from '@/pages/not-found';
 import Dashboard from '@/pages/dashboard';
-import RunsList from '@/pages/runs';
-import LogRunForm from '@/pages/runs-new';
-import LiftsList from '@/pages/lifts';
-import LogLiftForm from '@/pages/lifts-new';
 import LiftDetail from '@/pages/lifts-detail';
 import Progress from '@/pages/progress';
 import CalendarPage from '@/pages/calendar';
@@ -33,14 +29,17 @@ function Router() {
         <Route path="/" component={Dashboard} />
         <Route path="/workout" component={WorkoutPage} />
         
-        <Route path="/runs" component={RunsList} />
-        <Route path="/runs/new" component={LogRunForm} />
+        {/* Bookmarks from before the unified training log. */}
+        <Route path="/runs">
+          <Redirect replace to={window.location.hash === "#activities" ? "/workout?tab=history" : "/workout?tab=history&sport=run"} />
+        </Route>
+        <Route path="/runs/new"><Redirect replace to="/activities/new?type=run" /></Route>
         <Route path="/activities/new" component={NewActivity} />
         <Route path="/profile" component={Profile} />
         <Route path="/settings/:section?" component={SettingsPage} />
         
-        <Route path="/lifts" component={LiftsList} />
-        <Route path="/lifts/new" component={LogLiftForm} />
+        <Route path="/lifts"><Redirect replace to="/workout?tab=history&sport=strength" /></Route>
+        <Route path="/lifts/new"><Redirect replace to="/activities/new?type=strength" /></Route>
         <Route path="/lifts/:id" component={LiftDetail} />
         
         <Route path="/progress" component={Progress} />

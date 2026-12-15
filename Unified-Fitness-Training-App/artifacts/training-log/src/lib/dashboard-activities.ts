@@ -6,14 +6,14 @@ export type ActivityType = TrainingActivity["activityType"]
 type Activity = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes">
 
 // Advance by calendar days, including when the clocks change during the week.
-function mondayOf(day: string, weeksAgo = 0) {
+export function mondayOf(day: string, weeksAgo = 0) {
   const date = trainingDate(day)
   date.setDate(date.getDate() - (date.getDay() + 6) % 7 - weeksAgo * 7)
   return localDateInput(date)
 }
 
-export function activityRange(today = localDateInput()) {
-  return { dateFrom: mondayOf(today, dashboardWeeks - 1), dateTo: today }
+export function activityRange(today = localDateInput(), weeks = dashboardWeeks) {
+  return { dateFrom: mondayOf(today, weeks - 1), dateTo: today }
 }
 
 export function activityProgress(activities: Activity[], today = localDateInput()) {

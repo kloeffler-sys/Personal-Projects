@@ -1,19 +1,18 @@
 import { localDateInput } from "@/lib/training"
-import { useState } from "react"
 import { useLocation } from "wouter"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useCreateRun } from "@workspace/api-client-react"
-import { getGetDashboardQueryKey, getGetRunStatsQueryKey, getListRunsQueryKey } from "@workspace/api-client-react"
+import { invalidateTraining } from "@/lib/invalidate-training"
 import { useQueryClient } from "@tanstack/react-query"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
-import { ArrowLeft, Activity, Info } from "lucide-react"
+import { Activity } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { formatPace } from "@/lib/utils"
 
@@ -22,16 +21,18 @@ const runTypes = ["Easy", "Tempo", "Interval", "Long Run", "Race", "Trail", "Oth
 const formSchema = z.object({
   date: z.string().min(1, "Date is required"),
   distanceMiles: z.coerce.number().positive("Distance must be positive"),
-  durationMinutes: z.coerce.number().positive("Duration must be positive"),
-  durationSecondsPart: z.coerce.number().min(0).max(59).default(0),
+  durationMinutes: z.coerce.number().int().nonnegative(),
+  durationSecondsPart: z.coerce.number().int().min(0).max(59).default(0),
   type: z.string().min(1, "Type is required"),
   avgHr: z.coerce.number().min(30).max(250).optional().or(z.literal('')),
   maxHr: z.coerce.number().min(30).max(250).optional().or(z.literal('')),
   elevationGainFeet: z.coerce.number().min(0).optional().or(z.literal('')),
   rpe: z.coerce.number().min(1).max(10).optional().or(z.literal('')),
   treadmill: z.boolean().default(false),
-  inclinePercent: z.coerce.number().min(0).max(30).optional().or(z.literal('')),
+  inclinePercent: z.literal("").or(z.coerce.number().min(0).max(30)),
   notes: z.string().optional(),
+}).refine(values => values.durationMinutes > 0 || values.durationSecondsPart > 0, {
+  path: ["durationMinutes"], message: "Enter a duration of at least one second.",
 })
 
 export default function LogRunForm() {
@@ -84,13 +85,10 @@ export default function LogRunForm() {
         notes: values.notes || undefined,
       }
     }, {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListRunsQueryKey() })
-        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() })
-        queryClient.invalidateQueries({ queryKey: getGetRunStatsQueryKey() })
-        queryClient.invalidateQueries({ queryKey: ["calendar"] })
-        toast({ title: "Run logged successfully", description: "Your training log has been updated." })
-        setLocation("/runs")
+      onSuccess: saved => {
+        invalidateTraining(queryClient)
+        toast({ duration: 2200, title: "Run saved", description: "Added to workout history." })
+        setLocation(`/workout?tab=history&run=${saved.id}`, { replace: true })
       },
       onError: () => {
         toast({ title: "Error", description: "Failed to log run. Please try again.", variant: "destructive" })
@@ -100,18 +98,8 @@ export default function LogRunForm() {
 
   return (
     <div className="space-y-6 max-w-3xl mx-auto animate-in fade-in duration-300">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={() => setLocation("/runs")} className="shrink-0">
-          <ArrowLeft className="size-5" />
-        </Button>
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight font-sans">Log a Run</h1>
-          <p className="text-muted-foreground mt-1">Record your mileage and metrics.</p>
-        </div>
-      </div>
-
-      <Card className="border-border bg-card">
-        <CardContent className="p-6">
+      <Card className="rounded-2xl border-border bg-card">
+        <CardContent className="p-4 sm:p-6">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               
@@ -185,8 +173,8 @@ export default function LogRunForm() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-6 p-4 bg-muted/30 rounded-lg border border-border/50">
-                <div className="md:col-span-4">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 p-4 bg-muted/30 rounded-lg border border-border/50">
+                <div className="lg:col-span-4">
                   <FormField
                     control={form.control}
                     name="distanceMiles"
@@ -201,7 +189,7 @@ export default function LogRunForm() {
                     )}
                   />
                 </div>
-                <div className="md:col-span-5 grid grid-cols-2 gap-2">
+                <div className="lg:col-span-5 grid grid-cols-2 gap-2">
                   <FormField
                     control={form.control}
                     name="durationMinutes"
@@ -220,7 +208,7 @@ export default function LogRunForm() {
                     name="durationSecondsPart"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>(sec)</FormLabel>
+                        <FormLabel>Seconds</FormLabel>
                         <FormControl>
                           <Input type="number" min="0" max="59" placeholder="SS" {...field} className="font-mono text-lg" />
                         </FormControl>
@@ -229,7 +217,7 @@ export default function LogRunForm() {
                     )}
                   />
                 </div>
-                <div className="md:col-span-3 flex flex-col justify-center">
+                <div className="lg:col-span-3 flex flex-col justify-center">
                   <FormLabel className="mb-2">Avg Pace</FormLabel>
                   <div className="flex items-center gap-2 h-10 px-3 rounded-md bg-primary/10 text-primary border border-primary/20 font-mono font-bold">
                     <Activity className="size-4 shrink-0" />
@@ -238,7 +226,7 @@ export default function LogRunForm() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 <FormField
                   control={form.control}
                   name="avgHr"
@@ -308,9 +296,9 @@ export default function LogRunForm() {
               />
 
               <div className="flex justify-end gap-4 pt-4 border-t border-border/50">
-                <Button type="button" variant="ghost" onClick={() => setLocation("/runs")}>Cancel</Button>
+                <Button type="button" variant="ghost" onClick={() => setLocation("/activities/new")}>Cancel</Button>
                 <Button type="submit" disabled={createRun.isPending} className="font-bold">
-                  {createRun.isPending ? "Saving..." : "Save Run"}
+                  {createRun.isPending ? "Saving..." : "Save run"}
                 </Button>
               </div>
             </form>

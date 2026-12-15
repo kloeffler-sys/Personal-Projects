@@ -14,8 +14,7 @@ import { DashboardProgress, useActivityProgress } from "@/components/dashboard-p
 
 function activityHref(type: string, id: number) {
   if (type === "lift") return `/lifts/${id}`
-  if (type === "activity") return "/runs#activities"
-  return "/runs"
+  return `/workout?tab=history&${type}=${id}`
 }
 
 export default function Dashboard() {
@@ -136,8 +135,8 @@ export default function Dashboard() {
               <CardTitle className="text-base font-semibold">Recent activity</CardTitle>
               <p className="mt-0.5 text-xs text-muted-foreground">Your latest training sessions</p>
             </div>
-            <Link href={workout ? "/runs" : "/workout?tab=history"} data-testid="link-dashboard-all-activity" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary hover:underline">
-              {workout ? "Runs & activities" : "View all"} <ArrowRight className="size-3" />
+            <Link href="/workout?tab=history" data-testid="link-dashboard-all-activity" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary hover:underline">
+              View all <ArrowRight className="size-3" />
             </Link>
           </CardHeader>
           <CardContent className="p-0">
@@ -145,10 +144,7 @@ export default function Dashboard() {
               <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
                 <Dumbbell className="size-6 text-muted-foreground/50" />
                 <p className="text-sm text-muted-foreground">No workouts logged yet.</p>
-                <div className="flex gap-3">
-                  <Link href="/runs/new" data-testid="link-dashboard-log-run" className="text-xs font-semibold text-primary hover:underline">Log a run</Link>
-                  <Link href="/lifts/new" data-testid="link-dashboard-log-lift" className="text-xs font-semibold text-accent hover:underline">Log a lift</Link>
-                </div>
+                <Link href="/activities/new" data-testid="link-dashboard-log-activity" className="text-sm font-semibold text-primary hover:underline">Log Activity</Link>
               </div>
             ) : (
               <div className="divide-y divide-border/40">

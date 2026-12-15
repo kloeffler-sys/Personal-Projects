@@ -4,7 +4,13 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useForm, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { useGetRunStats, useGetLiftStats, useGetExerciseNames, useGetTrainingProfile } from "@workspace/api-client-react"
+import {
+  getGetExerciseNamesQueryKey, getGetLiftStatsQueryKey, getGetRunStatsQueryKey,
+  useGetRunStats, useGetLiftStats, useGetExerciseNames, useGetTrainingProfile,
+} from "@workspace/api-client-react"
+import { ActivitySelect } from "@/components/activity-select"
+import { ActivityTrends, StatsError } from "@/components/activity-stats"
+import type { Sport } from "@/workout/model"
 import { formatDistance, formatPace, formatTonnage, getRunTypeColor, cn } from "@/lib/utils"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,7 +29,7 @@ import {
   CheckCircle2, X, Brain,
 } from "lucide-react"
 import {
-  LineChart, Line, BarChart, ComposedChart, Bar, XAxis, YAxis, CartesianGrid,
+  LineChart, Line, ComposedChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Legend,
 } from "recharts"
 import { useToast } from "@/hooks/use-toast"
@@ -561,19 +567,29 @@ function PlansTab() {
 // ─── Main Progress page ───────────────────────────────────────────────────────
 
 export default function Progress() {
-  const [runWeeks, setRunWeeks] = useState("12")
-  const [liftWeeks, setLiftWeeks] = useState("12")
+  const [sport, setSport] = useState<Sport>("run")
+  const [weeks, setWeeks] = useState("12")
   const [liftExerciseFilter, setLiftExerciseFilter] = useState("all")
 
-  const { data: runStats, isLoading: runsLoading } = useGetRunStats({ weeks: parseInt(runWeeks) })
+  const runParams = { weeks: Number(weeks) }
+  const liftParams = liftExerciseFilter === "all" ? runParams : { ...runParams, exerciseName: liftExerciseFilter }
+  const runs = useGetRunStats(runParams, {
+    query: { queryKey: getGetRunStatsQueryKey(runParams), enabled: sport === "run" },
+  })
+  const lifts = useGetLiftStats(liftParams, {
+    query: { queryKey: getGetLiftStatsQueryKey(liftParams), enabled: sport === "strength" },
+  })
+  const runStats = runs.data
+  const mostFrequent = [...(runStats?.typeBreakdown ?? [])].sort((a, b) => b.count - a.count)[0]
+  const liftStats = lifts.data
+  const { data: exerciseNames } = useGetExerciseNames({
+    query: { queryKey: getGetExerciseNamesQueryKey(), enabled: sport === "strength" },
+  })
 
-  const liftStatsParams: { weeks: number; exerciseName?: string } = { weeks: parseInt(liftWeeks) }
-  if (liftExerciseFilter !== "all") liftStatsParams.exerciseName = liftExerciseFilter
-  const { data: liftStats, isLoading: liftsLoading } = useGetLiftStats(liftStatsParams)
-  const { data: exerciseNames } = useGetExerciseNames()
-
-  // Fetch plans for projected overlays
-  const { data: plans } = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 60_000 })
+  // Plans remain independent. Only running and strength have plan overlays.
+  const { data: plans } = useQuery({
+    queryKey: ["plans"], queryFn: fetchPlans, staleTime: 60_000, enabled: sport === "run" || sport === "strength",
+  })
 
   // Pick the best active plan for each chart overlay
   const activePlanWithMileage = useMemo(() =>
@@ -631,28 +647,36 @@ export default function Progress() {
             <ChartIcon className="size-8 text-primary" />
             Progress
           </h1>
-          <p className="text-muted-foreground mt-1">Training trends, records, and goals.</p>
+          <p className="text-muted-foreground mt-1">Track your training and manage your plans.</p>
         </div>
       </div>
 
-      <Tabs defaultValue="runs" className="w-full">
-        <TabsList className="grid w-full max-w-md grid-cols-3 bg-muted/50 p-1">
-          <TabsTrigger value="runs" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-bold">
-            <Activity className="size-4 mr-1.5" /> Runs
+      <Tabs defaultValue="trends" className="w-full">
+        <TabsList aria-label="Progress" className="grid w-full max-w-sm grid-cols-2 bg-muted/50 p-1">
+          <TabsTrigger value="trends" className="font-bold data-[state=active]:bg-card">
+            <ChartIcon className="mr-1.5 size-4" /> Trends
           </TabsTrigger>
-          <TabsTrigger value="lifts" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground font-bold">
-            <Dumbbell className="size-4 mr-1.5" /> Lifts
-          </TabsTrigger>
-          <TabsTrigger value="plans" className="data-[state=active]:bg-card data-[state=active]:text-foreground font-bold">
-            <Target className="size-4 mr-1.5" /> Plans
+          <TabsTrigger value="plans" className="font-bold data-[state=active]:bg-card">
+            <Target className="mr-1.5 size-4" /> Plans
           </TabsTrigger>
         </TabsList>
 
-        {/* ── RUNS TAB ────────────────────────────────────────────────────── */}
-        <TabsContent value="runs" className="space-y-6 mt-6">
-          <div className="flex justify-end">
-            <Select value={runWeeks} onValueChange={setRunWeeks}>
-              <SelectTrigger className="w-[180px]"><SelectValue placeholder="Timeframe" /></SelectTrigger>
+        <TabsContent value="trends" className="mt-6 space-y-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <ActivitySelect value={sport} onValueChange={setSport} className="w-full sm:mr-auto sm:w-52" />
+            {sport === "strength" && (
+              <Select value={liftExerciseFilter} onValueChange={setLiftExerciseFilter}>
+                <SelectTrigger aria-label="Exercise" className="h-11 w-full sm:w-[220px]">
+                  <SelectValue placeholder="All Exercises" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Exercises</SelectItem>
+                  {exerciseNames?.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
+            <Select value={weeks} onValueChange={setWeeks}>
+              <SelectTrigger aria-label="Timeframe" className="h-11 w-full sm:w-[180px]"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="4">Last 4 Weeks</SelectItem>
                 <SelectItem value="12">Last 12 Weeks</SelectItem>
@@ -662,32 +686,35 @@ export default function Progress() {
             </Select>
           </div>
 
-          {runsLoading ? <Skeleton className="h-[400px] w-full" /> : runStats ? (
+          {sport === "run" && (runs.isError ? <StatsError retry={() => runs.refetch()} /> : !runStats ? (
+            <Skeleton className="h-[400px] w-full" />
+          ) : (
             <>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Miles</CardTitle></CardHeader>
+              <p className="text-xs text-muted-foreground">Totals are all-time. The timeframe applies to weekly mileage.</p>
+              <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                <Card className="min-w-0"><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Miles</CardTitle></CardHeader>
                   <CardContent className="p-4 pt-0">
-                    <div className="text-3xl font-bold font-mono text-primary">{formatDistance(runStats.totalMiles)}</div>
+                    <div className="break-words font-mono text-xl font-bold sm:text-2xl text-primary">{formatDistance(runStats.totalMiles)}</div>
                     <p className="text-xs text-muted-foreground mt-1">across {runStats.totalRuns} runs</p>
                   </CardContent>
                 </Card>
-                <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Longest Run</CardTitle></CardHeader>
+                <Card className="min-w-0"><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Longest Run</CardTitle></CardHeader>
                   <CardContent className="p-4 pt-0">
-                    <div className="text-3xl font-bold font-mono">{formatDistance(runStats.longestRun)} <span className="text-sm font-sans font-normal text-muted-foreground">mi</span></div>
+                    <div className="break-words font-mono text-xl font-bold sm:text-2xl">{formatDistance(runStats.longestRun)} <span className="text-sm font-sans font-normal text-muted-foreground">mi</span></div>
                     <p className="text-xs text-muted-foreground mt-1">max distance</p>
                   </CardContent>
                 </Card>
-                <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Avg Pace</CardTitle></CardHeader>
+                <Card className="min-w-0"><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Avg Pace</CardTitle></CardHeader>
                   <CardContent className="p-4 pt-0">
-                    <div className="text-3xl font-bold font-mono">{formatPace(runStats.avgPace)}</div>
+                    <div className="break-words font-mono text-xl font-bold sm:text-2xl">{formatPace(runStats.avgPace)}</div>
                     <p className="text-xs text-muted-foreground mt-1">across all runs</p>
                   </CardContent>
                 </Card>
-                <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Most Frequent</CardTitle></CardHeader>
+                <Card className="min-w-0"><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Most Frequent</CardTitle></CardHeader>
                   <CardContent className="p-4 pt-0 flex flex-col justify-center">
-                    {runStats.typeBreakdown.length > 0 ? (
-                      <Badge variant="outline" className={cn("w-fit uppercase font-bold text-sm", getRunTypeColor(runStats.typeBreakdown[0].type))}>
-                        {runStats.typeBreakdown[0].type}
+                    {mostFrequent ? (
+                      <Badge variant="outline" className={cn("w-fit max-w-full whitespace-normal break-words uppercase font-bold text-sm", getRunTypeColor(mostFrequent.type))}>
+                        {mostFrequent.type}
                       </Badge>
                     ) : <span className="text-muted-foreground">--</span>}
                   </CardContent>
@@ -743,37 +770,18 @@ export default function Progress() {
                 </CardContent>
               </Card>
             </>
-          ) : null}
-        </TabsContent>
+          ))}
 
-        {/* ── LIFTS TAB ───────────────────────────────────────────────────── */}
-        <TabsContent value="lifts" className="space-y-6 mt-6">
-          <div className="flex flex-col sm:flex-row justify-end gap-2">
-            <Select value={liftExerciseFilter} onValueChange={setLiftExerciseFilter}>
-              <SelectTrigger className="w-full sm:w-[220px]"><SelectValue placeholder="All Exercises" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Exercises</SelectItem>
-                {exerciseNames?.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={liftWeeks} onValueChange={setLiftWeeks}>
-              <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="Timeframe" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="4">Last 4 Weeks</SelectItem>
-                <SelectItem value="12">Last 12 Weeks</SelectItem>
-                <SelectItem value="26">Last 6 Months</SelectItem>
-                <SelectItem value="52">Last Year</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {liftsLoading ? <Skeleton className="h-[400px] w-full" /> : liftStats ? (
+          {sport === "strength" && (lifts.isError ? <StatsError retry={() => lifts.refetch()} /> : !liftStats ? (
+            <Skeleton className="h-[400px] w-full" />
+          ) : (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <p className="text-xs text-muted-foreground">Totals and records are all-time. Filters apply to weekly tonnage.</p>
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
                 <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Volume</CardTitle></CardHeader>
                   <CardContent className="p-4 pt-0">
                     <div className="text-3xl font-bold font-mono text-accent">{formatTonnage(liftStats.totalTonnage)}</div>
-                    <p className="text-xs text-muted-foreground mt-1">tons moved</p>
+                    <p className="text-xs text-muted-foreground mt-1">pounds moved</p>
                   </CardContent>
                 </Card>
                 <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Sessions</CardTitle></CardHeader>
@@ -858,7 +866,7 @@ export default function Progress() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {liftStats.exerciseBests
+                        {[...liftStats.exerciseBests]
                           .sort((a, b) => b.estimatedOneRepMax - a.estimatedOneRepMax)
                           .map((best) => (
                             <TableRow key={best.exerciseName} className="border-border/50">
@@ -880,7 +888,9 @@ export default function Progress() {
                 </Card>
               )}
             </>
-          ) : null}
+          ))}
+
+          {sport !== "run" && sport !== "strength" && <ActivityTrends sport={sport} weeks={Number(weeks)} />}
         </TabsContent>
 
         {/* ── PLANS TAB ───────────────────────────────────────────────────── */}

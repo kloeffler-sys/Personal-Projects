@@ -5,13 +5,14 @@ import { useForm, useFieldArray } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { getGetDashboardQueryKey, getGetLiftStatsQueryKey, getListLiftSessionsQueryKey, useCreateLiftSession, useGetExerciseNames } from "@workspace/api-client-react"
+import { useCreateLiftSession, useGetExerciseNames } from "@workspace/api-client-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
-import { ArrowLeft, Plus, Trash2, Dumbbell, ClipboardList, CheckCircle2 } from "lucide-react"
+import { invalidateTraining } from "@/lib/invalidate-training"
+import { Plus, Trash2, Dumbbell, ClipboardList, CheckCircle2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { formatTonnage } from "@/lib/utils"
 import { fetchTemplates } from "./templates"
@@ -27,12 +28,14 @@ const setSchema = z.object({
 })
 
 const exerciseSchema = z.object({
-  exerciseName: z.string().min(1, "Exercise name required"),
+  exerciseName: z.string().trim().min(1, "Exercise name required").max(100),
   sets: z.array(setSchema).min(1, "At least one set required"),
 })
 
 const formSchema = z.object({
   date: z.string().min(1, "Date is required"),
+  name: z.string().trim().max(120),
+  minutes: z.literal("").or(z.coerce.number().int().positive().max(35791394)),
   notes: z.string().optional(),
   exercises: z.array(exerciseSchema).min(1, "Add at least one exercise"),
 })
@@ -65,6 +68,8 @@ export default function LogLiftForm() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       date: localDateInput(),
+      name: "",
+      minutes: "",
       notes: "",
       exercises: [{ exerciseName: "", sets: [{ weightLbs: 0, reps: 0, rpe: "" }] }],
     },
@@ -96,6 +101,7 @@ export default function LogLiftForm() {
         })),
       }))
 
+    form.setValue("name", tmpl.name.slice(0, 120))
     replaceExercises(newExercises)
   }
 
@@ -107,6 +113,8 @@ export default function LogLiftForm() {
       {
         data: {
           date: values.date,
+          name: values.name || null,
+          durationSeconds: values.minutes ? values.minutes * 60 : null,
           notes: values.notes || undefined,
           exercises: values.exercises.map((ex, exIdx) => ({
             exerciseName: ex.exerciseName,
@@ -122,15 +130,12 @@ export default function LogLiftForm() {
       },
       {
         onSuccess: (data) => {
-          queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() })
-          queryClient.invalidateQueries({ queryKey: getGetLiftStatsQueryKey() })
-          queryClient.invalidateQueries({ queryKey: getListLiftSessionsQueryKey() })
-          queryClient.invalidateQueries({ queryKey: ["calendar"] })
+          invalidateTraining(queryClient)
           if (loadedTemplate) {
             setSavedSessionId(data.id)
             setShowUpdateModal(true)
           } else {
-            toast({ title: "Session logged successfully" })
+            toast({ duration: 2200, title: "Strength workout saved" })
             setLocation(`/lifts/${data.id}`)
           }
         },
@@ -185,37 +190,21 @@ export default function LogLiftForm() {
   return (
     <>
       <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in duration-300">
-        {/* Page header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Button type="button" variant="ghost" size="icon" onClick={() => setLocation("/lifts")} className="shrink-0">
-              <ArrowLeft className="size-5" />
-            </Button>
-            <div>
-              <h1 className="text-3xl font-bold tracking-tight font-sans text-accent">Log a Lift</h1>
-              <p className="text-muted-foreground mt-1">Record your strength session.</p>
-            </div>
-          </div>
-          <div className="px-4 py-2 bg-accent/10 border border-accent/20 rounded-md flex flex-col items-end">
-            <span className="text-[10px] uppercase font-bold text-accent tracking-wider">Session Volume</span>
-            <span className="font-mono text-xl font-bold text-accent">{formatTonnage(totalTonnage)}</span>
-          </div>
-        </div>
-
         {/* Template loader */}
         {templates && templates.length > 0 && (
           <Card className="border-border/50 bg-muted/20">
             <CardContent className="p-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground shrink-0">
                   <ClipboardList className="size-4" />
                   Load Template
                 </div>
-                <div className="flex flex-1 items-center gap-2 w-full sm:w-auto">
+                <div className="flex min-w-0 basis-full items-center gap-2 sm:flex-1">
                   <select
+                    aria-label="Load template"
                     value={selectedTemplateId}
                     onChange={(e) => setSelectedTemplateId(e.target.value)}
-                    className="flex-1 h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="min-w-0 flex-1 h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   >
                     <option value="">Select a template…</option>
                     {templates.map((t) => (
@@ -247,9 +236,16 @@ export default function LogLiftForm() {
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
             {/* Session metadata */}
-            <Card className="border-border bg-card">
-              <CardContent className="p-6 space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Card className="rounded-2xl border-border bg-card">
+              <CardContent className="space-y-4 p-4 sm:p-6">
+                <FormField control={form.control} name="name" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Workout name</FormLabel>
+                    <FormControl><Input {...field} maxLength={120} placeholder="Optional" /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
                     name="date"
@@ -263,6 +259,13 @@ export default function LogLiftForm() {
                       </FormItem>
                     )}
                   />
+                  <FormField control={form.control} name="minutes" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Duration (min)</FormLabel>
+                      <FormControl><Input {...field} type="number" min="1" placeholder="Optional" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
                 </div>
 
                 <FormField
@@ -285,8 +288,12 @@ export default function LogLiftForm() {
               </CardContent>
             </Card>
 
-            {/* Exercises */}
-            <div className="space-y-6">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold">Exercises</h2>
+                <p className="text-sm text-muted-foreground">Volume <span className="ml-1 font-mono font-bold text-accent">{formatTonnage(totalTonnage)}</span></p>
+              </div>
+              {form.formState.errors.exercises?.message && <p role="alert" className="text-sm text-destructive">{form.formState.errors.exercises.message}</p>}
               {exercises.map((exercise, exIndex) => (
                 <ExerciseFieldset
                   key={exercise.id}
@@ -310,7 +317,7 @@ export default function LogLiftForm() {
               </Button>
 
               <div className="flex gap-4 w-full sm:w-auto">
-                <Button type="button" variant="ghost" onClick={() => setLocation("/lifts")} className="flex-1 sm:flex-none">
+                <Button type="button" variant="ghost" onClick={() => setLocation("/activities/new")} className="flex-1 sm:flex-none">
                   Cancel
                 </Button>
                 <Button
@@ -318,7 +325,7 @@ export default function LogLiftForm() {
                   disabled={createLiftSession.isPending}
                   className="flex-1 sm:flex-none font-bold bg-accent text-accent-foreground hover:bg-accent/90"
                 >
-                  {createLiftSession.isPending ? "Saving…" : "Save Session"}
+                  {createLiftSession.isPending ? "Saving…" : "Save workout"}
                 </Button>
               </div>
             </div>
@@ -394,7 +401,7 @@ function ExerciseFieldset({
   return (
     <Card className="border-border/50 bg-card overflow-hidden">
       <div className="bg-muted/30 p-4 border-b border-border/50 flex items-start justify-between gap-4">
-        <div className="flex-1 relative">
+        <div className="min-w-0 flex-1 relative">
           <FormField
             control={form.control}
             name={`exercises.${exIndex}.exerciseName`}
@@ -405,7 +412,8 @@ function ExerciseFieldset({
                     <Dumbbell className="absolute left-3 top-3 size-4 text-muted-foreground" />
                     <Input
                       {...field}
-                      placeholder="Exercise Name (e.g. Back Squat)"
+                      aria-label={`Exercise ${exIndex + 1} name`}
+                      placeholder="Exercise name"
                       className="pl-9 font-bold text-lg bg-background"
                       onFocus={() => setShowSuggestions(true)}
                       onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
@@ -438,6 +446,7 @@ function ExerciseFieldset({
           type="button"
           variant="ghost"
           size="icon"
+          aria-label={`Remove exercise ${exIndex + 1}`}
           onClick={removeExercise}
           className="text-muted-foreground hover:text-destructive shrink-0"
         >
@@ -445,8 +454,8 @@ function ExerciseFieldset({
         </Button>
       </div>
 
-      <div className="p-4 space-y-4">
-        <div className="grid grid-cols-12 gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider px-2">
+      <div className="p-2 sm:p-4 space-y-4">
+        <div className="grid grid-cols-12 gap-1 sm:gap-2 text-[10px] sm:text-xs font-semibold text-muted-foreground uppercase tracking-wide sm:px-2">
           <div className="col-span-1 text-center">Set</div>
           <div className="col-span-4">Weight (lbs)</div>
           <div className="col-span-3">Reps</div>
@@ -455,7 +464,7 @@ function ExerciseFieldset({
         </div>
 
         {sets.map((set, setIndex) => (
-          <div key={set.id} className="grid grid-cols-12 gap-2 items-start px-2 group">
+          <div key={set.id} className="grid grid-cols-12 gap-1 sm:gap-2 items-start sm:px-2 group">
             <div className="col-span-1 flex items-center justify-center h-10 font-mono text-muted-foreground">
               {setIndex + 1}
             </div>
@@ -466,8 +475,9 @@ function ExerciseFieldset({
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Input type="number" step="0.5" min="0" placeholder="0" className="font-mono text-right bg-background" {...field} />
+                      <Input aria-label={`Weight, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" step="0.5" min="0" placeholder="0" className="px-1 sm:px-3 font-mono text-right bg-background" {...field} />
                     </FormControl>
+                    <FormMessage />
                   </FormItem>
                 )}
               />
@@ -479,8 +489,9 @@ function ExerciseFieldset({
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Input type="number" min="0" placeholder="0" className="font-mono text-center bg-background" {...field} />
+                      <Input aria-label={`Reps, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" min="1" placeholder="0" className="px-1 sm:px-3 font-mono text-center bg-background" {...field} />
                     </FormControl>
+                    <FormMessage />
                   </FormItem>
                 )}
               />
@@ -492,8 +503,9 @@ function ExerciseFieldset({
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Input type="number" min="1" max="10" placeholder="-" className="font-mono text-center bg-background" {...field} />
+                      <Input aria-label={`Effort, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" min="1" max="10" placeholder="-" className="px-1 sm:px-3 font-mono text-center bg-background" {...field} />
                     </FormControl>
+                    <FormMessage />
                   </FormItem>
                 )}
               />
@@ -504,7 +516,9 @@ function ExerciseFieldset({
                 variant="ghost"
                 size="icon"
                 onClick={() => removeSet(setIndex)}
-                className="size-8 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity hover:text-destructive"
+                aria-label={`Remove set ${setIndex + 1}`}
+                disabled={sets.length === 1}
+                className="size-8 text-muted-foreground hover:text-destructive"
               >
                 <Trash2 className="size-3" />
               </Button>

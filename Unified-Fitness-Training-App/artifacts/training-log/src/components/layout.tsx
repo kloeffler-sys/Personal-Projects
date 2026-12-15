@@ -1,5 +1,5 @@
-import { Link, useLocation } from "wouter"
-import { Activity, Dumbbell, LayoutDashboard, LineChart, Plus, Calendar, Trophy, Timer, ArrowRight, Settings } from "lucide-react"
+import { Link, useLocation, useSearch } from "wouter"
+import { LayoutDashboard, LineChart, Plus, Calendar, Trophy, Timer, ArrowRight, Settings } from "lucide-react"
 
 import { getGetTrainingProfileQueryKey, useGetTrainingProfile } from "@workspace/api-client-react"
 import { ProfileIcon } from "@/components/dashboard-settings"
@@ -10,31 +10,22 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation()
   const { workout } = useWorkout()
   const { data: profile } = useGetTrainingProfile({ query: { queryKey: getGetTrainingProfileQueryKey(), staleTime: 60_000 } })
-  const onWorkout = location === "/workout"
+  const history = new URLSearchParams(useSearch()).get("tab") === "history"
+  const onWorkout = location === "/workout" && !history
+  const logging = location === "/activities/new"
 
-  // Desktop sidebar nav — ordered for visual grouping
-  const desktopNav = [
+  const mobileNav = [
     { icon: LayoutDashboard, label: "Dashboard", href: "/" },
     { icon: Timer,           label: "Workout",   href: "/workout" },
-    { icon: Activity,        label: "Runs",      href: "/runs" },
-    { icon: Dumbbell,        label: "Lifts",     href: "/lifts" },
     { icon: LineChart,       label: "Progress",  href: "/progress" },
     { icon: Trophy,          label: "PRs",       href: "/prs" },
     { icon: Calendar,        label: "Calendar",  href: "/calendar" },
-    { icon: Settings,        label: "Settings",  href: "/settings" },
   ]
-
-  // Mobile bottom nav — exactly 5 tabs as specified
-  const mobileNav = [
-    { icon: LayoutDashboard, label: "Dashboard", href: "/" },
-    { icon: Activity,        label: "Run",       href: "/runs" },
-    { icon: Dumbbell,        label: "Lift",      href: "/lifts" },
-    { icon: LineChart,       label: "Progress",  href: "/progress" },
-    { icon: Calendar,        label: "Calendar",  href: "/calendar" },
-  ]
+  const desktopNav = [...mobileNav, { icon: Settings, label: "Settings", href: "/settings" }]
 
   const isActive = (href: string) =>
-    location === href || (href !== "/" && location.startsWith(href))
+    location === href || (href !== "/" && location.startsWith(href + "/")) ||
+    (href === "/workout" && (location.startsWith("/lifts/") || location.startsWith("/templates")))
 
   return (
     <div className="flex h-[100dvh] w-full bg-background dark:bg-background">
@@ -72,21 +63,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Quick-log buttons */}
         <div className="p-4 flex flex-col gap-2">
-          <Link
-            href="/runs/new"
-            className="flex items-center justify-center md:justify-start gap-2 bg-primary text-primary-foreground hover:bg-primary/90 p-2 md:px-4 md:py-2 rounded-md transition-colors font-medium"
-          >
+          <Link href="/activities/new" title="Log Activity" aria-label="Log Activity" aria-current={logging ? "page" : undefined}
+            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-2 font-semibold text-primary-foreground transition-colors hover:bg-primary/90">
             <Plus className="size-5 shrink-0" />
-            <span className="hidden md:block">Log Run</span>
-          </Link>
-          <Link
-            href="/lifts/new"
-            className="flex items-center justify-center md:justify-start gap-2 bg-accent text-accent-foreground hover:bg-accent/90 p-2 md:px-4 md:py-2 rounded-md transition-colors font-medium"
-          >
-            <Plus className="size-5 shrink-0" />
-            <span className="hidden md:block">Log Lift</span>
+            <span className="hidden md:block">Log Activity</span>
           </Link>
           <div className="mt-2 border-t border-border/70 pt-3">
             <Link href="/profile" aria-label="Profile" title="Profile"
@@ -107,6 +88,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <Link
             key={item.href}
             href={item.href}
+            aria-current={isActive(item.href) ? "page" : undefined}
             className={`flex flex-col items-center justify-center gap-0.5 flex-1 h-full transition-colors ${
               isActive(item.href) ? "text-primary" : "text-muted-foreground"
             }`}
@@ -120,10 +102,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
       {/* ── Page content ─────────────────────────────────────────────────── */}
       <main key={location} className="min-w-0 flex-1 overflow-auto pb-20 sm:pb-0 relative">
         <div className="max-w-6xl mx-auto p-4 md:p-8 min-h-full">
-          {!onWorkout && <div className="mb-4 flex items-center justify-between gap-2 sm:hidden">
-            {workout || location === "/" ? <span /> : <Link href="/workout" className="flex items-center gap-2 text-sm font-semibold text-primary">
-              <Timer className="size-4" />Start workout
-            </Link>}
+          {!(onWorkout && workout) && <div className="mb-4 flex items-center justify-between gap-2 sm:hidden">
+            {logging ? <span /> : (
+              <Link href="/activities/new" className="flex min-h-10 items-center gap-1 rounded-lg text-sm font-semibold text-primary">
+                <Plus className="size-4" />Log Activity
+              </Link>
+            )}
             <div className="flex items-center gap-2">
               <Link href="/settings" title="Settings" aria-label="Settings" aria-current={isActive("/settings") ? "page" : undefined}
                 className="grid size-10 place-items-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted aria-[current=page]:text-primary">

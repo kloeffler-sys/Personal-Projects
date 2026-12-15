@@ -7,8 +7,9 @@ export function cn(...inputs: ClassValue[]) {
 
 export function formatPace(paceMinsPerMile: number | null | undefined): string {
   if (!paceMinsPerMile) return "-- /mi"
-  const mins = Math.floor(paceMinsPerMile)
-  const secs = Math.round((paceMinsPerMile - mins) * 60)
+  const totalSeconds = Math.round(paceMinsPerMile * 60)
+  const mins = Math.floor(totalSeconds / 60)
+  const secs = totalSeconds % 60
   return `${mins}:${secs.toString().padStart(2, '0')} /mi`
 }
 
