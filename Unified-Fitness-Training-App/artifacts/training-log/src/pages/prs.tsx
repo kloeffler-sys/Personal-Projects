@@ -1,9 +1,13 @@
+import { useState } from "react"
 import { trainingDate } from "@/lib/training"
 import { useQuery } from "@tanstack/react-query"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ActivitySelect } from "@/components/activity-select"
+import { ActivityRecords, StatsError } from "@/components/activity-stats"
+import type { Sport } from "@/workout/model"
+import { formatWorkoutDuration as formatDuration } from "@/lib/workout-duration"
 import { Link } from "wouter"
 import { Trophy, Activity, Dumbbell, Calendar, ArrowRight } from "lucide-react"
 
@@ -47,20 +51,11 @@ async function fetchLiftPRs(): Promise<LiftPR[]> {
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
 
-function formatDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = seconds % 60
-  const mm = String(m).padStart(2, "0")
-  const ss = String(s).padStart(2, "0")
-  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`
-}
-
 function formatPace(seconds: number, miles: number): string {
   if (!miles) return "—"
-  const paceSeconds = seconds / miles
+  const paceSeconds = Math.round(seconds / miles)
   const pm = Math.floor(paceSeconds / 60)
-  const ps = Math.round(paceSeconds % 60)
+  const ps = paceSeconds % 60
   return `${pm}:${String(ps).padStart(2, "0")} /mi`
 }
 
@@ -83,7 +78,7 @@ function EmptyState({ icon: Icon, message }: { icon: React.ElementType; message:
   )
 }
 
-function RunPRsTab({ data }: { data: RunPRs }) {
+function RunRecords({ data }: { data: RunPRs }) {
   if (!data.longestRun && data.fastestDistances.every((d) => !d.run)) {
     return <EmptyState icon={Activity} message="Log some runs to see your personal records here." />
   }
@@ -93,17 +88,17 @@ function RunPRsTab({ data }: { data: RunPRs }) {
       {/* Longest run hero */}
       {data.longestRun && (
         <Card className="border-primary/30 bg-primary/5">
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between gap-4">
+          <CardContent className="p-4 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-center gap-4">
-                <div className="size-12 rounded-full bg-primary/15 flex items-center justify-center">
+                <div className="hidden size-12 shrink-0 items-center justify-center rounded-full bg-primary/15 sm:flex">
                   <Trophy className="size-6 text-primary" />
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-widest text-primary mb-1">
                     Longest Run Ever
                   </p>
-                  <p className="text-4xl font-bold font-mono text-primary">
+                  <p className="break-words text-3xl font-bold font-mono text-primary sm:text-4xl">
                     {data.longestRun.distanceMiles.toFixed(2)}
                     <span className="text-lg font-sans font-normal text-muted-foreground ml-1">mi</span>
                   </p>
@@ -161,7 +156,7 @@ function RunPRsTab({ data }: { data: RunPRs }) {
   )
 }
 
-function LiftPRsTab({ data }: { data: LiftPR[] }) {
+function LiftRecords({ data }: { data: LiftPR[] }) {
   if (!data.length) {
     return <EmptyState icon={Dumbbell} message="Log some lifts to see your personal records here." />
   }
@@ -169,58 +164,45 @@ function LiftPRsTab({ data }: { data: LiftPR[] }) {
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
-        1RM estimated using Epley formula: weight × (1 + reps ÷ 30)
+        Estimated one-rep max (1RM) uses the Epley formula of weight × (1 + reps ÷ 30).
       </p>
-      <div className="overflow-x-auto rounded-lg border border-border/60">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border/60 bg-muted/30">
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Exercise</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Max Weight</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Est. 1RM</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Best Volume</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Date</th>
-              <th className="px-4 py-3"></th>
+      <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
+        <table className="block w-full text-sm lg:table">
+          <thead className="sr-only lg:not-sr-only">
+            <tr className="border-b border-border/60 bg-muted/30 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <th className="px-4 py-3 text-left">Exercise</th>
+              <th className="px-4 py-3">Max Weight</th>
+              <th className="px-4 py-3">Est. 1RM</th>
+              <th className="px-4 py-3">Best Volume</th>
+              <th className="px-4 py-3">1RM date</th>
+              <th className="px-4 py-3"><span className="sr-only">Session</span></th>
             </tr>
           </thead>
-          <tbody>
-            {data.map((pr, i) => (
-              <tr
-                key={pr.exerciseName}
-                className={`border-b border-border/40 hover:bg-muted/20 transition-colors ${i % 2 === 0 ? "" : "bg-muted/10"}`}
-              >
-                <td className="px-4 py-3 font-semibold">{pr.exerciseName}</td>
-
-                {/* Max weight */}
-                <td className="px-4 py-3 text-right">
-                  <span className="font-mono font-bold text-primary">{pr.maxWeight.weightLbs} lbs</span>
-                  <span className="text-xs text-muted-foreground block">× {pr.maxWeight.reps} reps</span>
+          <tbody className="block divide-y divide-border/60 lg:table-row-group">
+            {data.map(pr => (
+              <tr key={pr.exerciseName}
+                className="grid grid-cols-3 items-start gap-x-2 gap-y-3 p-3 sm:p-4 lg:table-row lg:text-right lg:hover:bg-muted/20 lg:[&>td]:px-4 lg:[&>td]:py-3">
+                <th scope="row" className="col-span-3 break-words text-left text-base font-semibold lg:max-w-52 lg:px-4 lg:py-3 lg:text-sm">{pr.exerciseName}</th>
+                <td className="min-w-0">
+                  <span aria-hidden className="mb-1 block text-xs text-muted-foreground lg:hidden">Max weight</span>
+                  <span className="break-words font-mono font-bold text-primary">{pr.maxWeight.weightLbs} lbs</span>
+                  <span className="block text-xs text-muted-foreground">× {pr.maxWeight.reps} reps</span>
                 </td>
-
-                {/* Best 1RM */}
-                <td className="px-4 py-3 text-right">
-                  <span className="font-mono font-bold text-accent">{pr.best1RM.estimated} lbs</span>
-                  <span className="text-xs text-muted-foreground block">
-                    {pr.best1RM.weightLbs} × {pr.best1RM.reps}
-                  </span>
+                <td className="min-w-0">
+                  <span aria-hidden className="mb-1 block text-xs text-muted-foreground lg:hidden">Est. 1RM</span>
+                  <span className="break-words font-mono font-bold text-accent">{pr.best1RM.estimated} lbs</span>
+                  <span className="block text-xs text-muted-foreground">{pr.best1RM.weightLbs} × {pr.best1RM.reps}</span>
                 </td>
-
-                {/* Best session volume */}
-                <td className="px-4 py-3 text-right">
-                  <span className="font-mono">{formatTonnage(pr.maxSessionTonnage.tonnage)}</span>
+                <td className="min-w-0">
+                  <span aria-hidden className="mb-1 block text-xs text-muted-foreground lg:hidden">Best volume</span>
+                  <span className="break-words font-mono">{formatTonnage(pr.maxSessionTonnage.tonnage)}</span>
                 </td>
-
-                {/* Date (of best 1RM) */}
-                <td className="px-4 py-3 text-right text-muted-foreground text-xs">
-                  {formatDate(pr.best1RM.date)}
+                <td className="col-span-2 self-center text-xs text-muted-foreground">
+                  <span aria-hidden className="lg:hidden">Best 1RM · </span>{formatDate(pr.best1RM.date)}
                 </td>
-
-                {/* Link to session */}
-                <td className="px-4 py-3 text-right">
-                  <Link
-                    href={`/lifts/${pr.best1RM.sessionId}`}
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors"
-                  >
+                <td className="text-right">
+                  <Link href={`/lifts/${pr.best1RM.sessionId}`} aria-label={`View ${pr.exerciseName} session`}
+                    className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-primary hover:underline">
                     View <ArrowRight className="size-3" />
                   </Link>
                 </td>
@@ -236,61 +218,30 @@ function LiftPRsTab({ data }: { data: LiftPR[] }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PRs() {
-  const { data: runPRs, isLoading: runLoading } = useQuery({
-    queryKey: ["prsRuns"],
-    queryFn: fetchRunPRs,
-    staleTime: 60_000,
-  })
-
-  const { data: liftPRs, isLoading: liftLoading } = useQuery({
-    queryKey: ["prsLifts"],
-    queryFn: fetchLiftPRs,
-    staleTime: 60_000,
-  })
+  const [sport, setSport] = useState<Sport>("run")
+  const runs = useQuery({ queryKey: ["prsRuns"], queryFn: fetchRunPRs, staleTime: 60_000, enabled: sport === "run" })
+  const lifts = useQuery({ queryKey: ["prsLifts"], queryFn: fetchLiftPRs, staleTime: 60_000, enabled: sport === "strength" })
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex items-center gap-4">
-        <div className="size-10 rounded-full bg-primary/15 flex items-center justify-center">
-          <Trophy className="size-5 text-primary" />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15">
+            <Trophy className="size-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Personal Records</h1>
+            <p className="mt-1 text-muted-foreground">Your all-time stats by activity.</p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Personal Records</h1>
-          <p className="text-muted-foreground mt-1">Your all-time bests across running and lifting.</p>
-        </div>
+        <ActivitySelect value={sport} onValueChange={setSport} className="w-full sm:w-52" />
       </div>
 
-      <Tabs defaultValue="runs">
-        <TabsList className="mb-4">
-          <TabsTrigger value="runs" className="flex items-center gap-2">
-            <Activity className="size-4" /> Running
-          </TabsTrigger>
-          <TabsTrigger value="lifts" className="flex items-center gap-2">
-            <Dumbbell className="size-4" /> Lifting
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="runs">
-          {runLoading ? (
-            <div className="space-y-4">
-              <Skeleton className="h-32" />
-              <div className="grid grid-cols-3 gap-3">
-                {[1,2,3,4,5,6].map(i => <Skeleton key={i} className="h-24" />)}
-              </div>
-            </div>
-          ) : runPRs ? (
-            <RunPRsTab data={runPRs} />
-          ) : null}
-        </TabsContent>
-
-        <TabsContent value="lifts">
-          {liftLoading ? (
-            <Skeleton className="h-64" />
-          ) : liftPRs ? (
-            <LiftPRsTab data={liftPRs} />
-          ) : null}
-        </TabsContent>
-      </Tabs>
+      {sport === "run" && (runs.isError ? <StatsError retry={() => runs.refetch()} /> :
+        runs.data ? <RunRecords data={runs.data} /> : <Skeleton className="h-64" />)}
+      {sport === "strength" && (lifts.isError ? <StatsError retry={() => lifts.refetch()} /> :
+        lifts.data ? <LiftRecords data={lifts.data} /> : <Skeleton className="h-64" />)}
+      {sport !== "run" && sport !== "strength" && <ActivityRecords sport={sport} />}
     </div>
   )
 }
