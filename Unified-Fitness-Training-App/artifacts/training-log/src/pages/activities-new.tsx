@@ -1,66 +1,152 @@
-import { localDateInput } from "@/lib/training"
-import { useState, type FormEvent } from "react"
-import { Link, useLocation } from "wouter"
-import { ArrowLeft, Bike, Check, Waves } from "lucide-react"
-import { useCreateTrainingActivity } from "@workspace/api-client-react"
-import { getGetDashboardQueryKey, getListTrainingActivitiesQueryKey } from "@workspace/api-client-react"
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { Link, useLocation, useSearch } from "wouter"
+import { ArrowLeft, ChevronRight, History, Timer } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
-import type { TrainingActivityInput } from "@workspace/api-client-react"
+import { useCreateTrainingActivity, type TrainingActivityInput } from "@workspace/api-client-react"
+import { ActivitySelect } from "@/components/activity-select"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
+import { invalidateTraining } from "@/lib/invalidate-training"
+import { localDateInput } from "@/lib/training"
+import { cn } from "@/lib/utils"
+import { useWorkout } from "@/workout/context"
+import { sportNames, types, type Sport } from "@/workout/model"
+import { panel, SportIcon } from "@/workout/shared"
+import LogLiftForm from "./lifts-new"
+import LogRunForm from "./runs-new"
 
-const kinds: { value: TrainingActivityInput["activityType"]; title: string; hint: string }[] = [
-  { value: "swimming", title: "Swimming", hint: "Pool or open water" }, { value: "cycling", title: "Cycling", hint: "Road, trail, or spin" },
-  { value: "elliptical", title: "Elliptical", hint: "Low-impact cardio" }, { value: "stairmaster", title: "StairMaster", hint: "Climbing session" },
-  { value: "sauna", title: "Sauna / heat", hint: "Recovery exposure" },
-]
+const hints: Record<Sport, string> = {
+  strength: "Exercises, sets and reps", run: "Distance, pace and heart rate",
+  cycling: "Road, trail or indoor ride", swimming: "Pool or open water",
+  elliptical: "Time, distance and effort", stairmaster: "Time and climbing effort",
+  sauna: "Recovery time and notes",
+}
+
+function ActivityPicker() {
+  const { workout } = useWorkout()
+  return <>
+    <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
+      {types.map(sport => <Link key={sport} href={`/activities/new?type=${sport}`}
+        data-testid={`activity-type-${sport}`} aria-label={sportNames[sport]}
+        className={cn(panel, "group flex items-center gap-3 p-3 transition hover:border-primary/60 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary sm:p-5", sport === "sauna" && "sm:col-span-2")}>
+        <SportIcon sport={sport} className="sm:size-12" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{sportNames[sport]}</span>
+          <span className="block text-sm text-muted-foreground">{hints[sport]}</span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+      </Link>)}
+    </div>
+    <div className="flex flex-wrap items-center justify-between gap-4 text-sm font-semibold text-primary">
+      <Link href="/workout?tab=history" className="flex items-center gap-2 hover:underline"><History className="size-4" />Workout history</Link>
+      {!workout && <Link href="/workout" className="flex items-center gap-2 hover:underline"><Timer className="size-4" />Start a timed workout</Link>}
+    </div>
+  </>
+}
+
 export default function NewActivity() {
-  const [, setLocation] = useLocation()
+  const [, navigate] = useLocation()
+  const type = new URLSearchParams(useSearch()).get("type")
+  const sport = types.find(value => value === type)
+  const page = useRef<HTMLDivElement>(null)
+  const edited = useRef(false)
+  useLayoutEffect(() => {
+    edited.current = false
+    page.current?.closest("main")?.scrollTo(0, 0)
+  }, [sport])
+
+  function canChangeActivity() {
+    return !edited.current || window.confirm("Discard your unsaved entry and change activity?")
+  }
+
+  return <div ref={page} className="mx-auto max-w-3xl space-y-5 pb-5 animate-in fade-in duration-300">
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex items-center gap-3">
+        {sport && <Button asChild variant="outline" size="icon" className="rounded-xl">
+          <Link href="/activities/new" aria-label="Back to activity choices"
+            onClick={event => { if (!canChangeActivity()) event.preventDefault() }}><ArrowLeft className="size-5" /></Link>
+        </Button>}
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Log Activity</h1>
+          {!sport && <p className="mt-1 text-muted-foreground">Choose the activity you completed.</p>}
+        </div>
+      </div>
+      {sport && <ActivitySelect value={sport} className="w-full sm:w-48"
+        onValueChange={value => { if (canChangeActivity()) navigate(`/activities/new?type=${value}`, { replace: true }) }} />}
+    </header>
+    {!sport ? <ActivityPicker /> : <div onChangeCapture={() => { edited.current = true }}>
+      {sport === "strength" ? <LogLiftForm /> : sport === "run" ? <LogRunForm /> :
+        <ActivityForm key={sport} activityType={sport} />}
+    </div>}
+  </div>
+}
+
+function ActivityForm({ activityType }: { activityType: TrainingActivityInput["activityType"] }) {
+  const [, navigate] = useLocation()
   const { toast } = useToast()
   const create = useCreateTrainingActivity()
   const queryClient = useQueryClient()
-  const [activityType, setActivityType] = useState<TrainingActivityInput["activityType"]>("cycling")
-  const [date, setDate] = useState(localDateInput())
-  const [duration, setDuration] = useState("")
-  const [distance, setDistance] = useState("")
-  const [rpe, setRpe] = useState("")
-  const [notes, setNotes] = useState("")
   const [error, setError] = useState("")
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!duration || Number(duration) < 1) { setError("Add a duration of at least one minute."); return }
+    const fields = new FormData(event.currentTarget)
+    const seconds = Number(fields.get("minutes")) * 60 + Number(fields.get("seconds"))
+    if (!seconds) {
+      setError("Enter a duration of at least one second.")
+      return
+    }
     setError("")
-    create.mutate({ data: { date, activityType, durationMinutes: Number(duration), distanceMiles: activityType !== "sauna" && distance ? Number(distance) : null, rpe: rpe ? Number(rpe) : null, notes: notes || null } }, {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListTrainingActivitiesQueryKey() })
-        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() })
-        queryClient.invalidateQueries({ queryKey: ["calendar"] })
-        toast({ title: "Session added", description: "Your training history is up to date." })
-        setLocation("/runs")
+    create.mutate({ data: {
+      date: String(fields.get("date")), activityType,
+      durationMinutes: Math.max(1, Math.round(seconds / 60)), durationSeconds: seconds,
+      distanceMiles: activityType !== "sauna" && fields.get("distance") ? Number(fields.get("distance")) : null,
+      rpe: fields.get("rpe") ? Number(fields.get("rpe")) : null,
+      notes: String(fields.get("notes")).trim() || null,
+    } }, {
+      onSuccess: saved => {
+        invalidateTraining(queryClient)
+        toast({ duration: 2200, title: `${sportNames[activityType]} saved`, description: "Added to workout history." })
+        navigate(`/workout?tab=history&activity=${saved.id}`, { replace: true })
       },
       onError: () => setError("Your session could not be saved. Check your connection and try again."),
     })
   }
-  return <div className="max-w-3xl mx-auto space-y-6 animate-in fade-in duration-300">
-    <div className="flex items-center gap-4"><Link href="/runs" data-testid="link-activity-back" className="p-2 rounded-full border border-border text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /></Link><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Training log</p><h1 className="text-3xl font-bold tracking-tight">Log a session</h1></div></div>
-    <p className="text-muted-foreground -mt-3">Every kind of work counts. Capture the effort, then get on with your day.</p>
-    <form onSubmit={submit} className="space-y-5">
-      <Card><CardHeader><CardTitle>Choose a modality</CardTitle></CardHeader><CardContent className="grid grid-cols-2 sm:grid-cols-3 gap-3">{kinds.map((item, index) => <button type="button" key={item.value} data-testid={`activity-type-${item.value}`} onClick={() => setActivityType(item.value)} className={`relative min-h-24 rounded-xl border p-3 text-left transition ${activityType === item.value ? "border-primary/60 bg-primary/10" : "border-border/60 bg-background/30 hover:border-primary/40"}`}><span className={`mb-3 grid size-8 place-items-center rounded-lg ${activityType === item.value ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>{index === 0 ? <Waves className="size-4" /> : index === 1 ? <Bike className="size-4" /> : <span className="text-xs font-bold">{index === 4 ? "H" : index + 1}</span>}</span><span className="block font-semibold">{item.title}</span><span className="text-xs text-muted-foreground">{item.hint}</span>{activityType === item.value && <Check className="absolute right-3 top-3 size-4 text-primary" />}</button>)}</CardContent></Card>
-      <Card><CardHeader><CardTitle>Session details</CardTitle></CardHeader><CardContent className="space-y-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <label className="space-y-2 text-sm font-medium block">Date<Input data-testid="input-activity-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></label>
-          <label className="space-y-2 text-sm font-medium block">Duration (minutes)<Input data-testid="input-activity-duration" type="number" min="1" required value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="45" /></label>
-          {activityType !== "sauna" && <label className="space-y-2 text-sm font-medium block">Distance (miles) <span className="text-muted-foreground font-normal">optional</span><Input data-testid="input-activity-distance" type="number" min="0" step="0.01" value={distance} onChange={(e) => setDistance(e.target.value)} placeholder="0.00" /></label>}
-          <label className="space-y-2 text-sm font-medium block">Effort (RPE 1–10) <span className="text-muted-foreground font-normal">optional</span><Input data-testid="input-activity-rpe" type="number" min="1" max="10" value={rpe} onChange={(e) => setRpe(e.target.value)} placeholder="Easy to all-out" /></label>
+
+  return <Card className="rounded-2xl">
+    <CardContent className="p-4 sm:p-6">
+      <form onSubmit={submit} onChange={() => setError("")} className="space-y-5">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="block min-w-0 space-y-2 text-sm font-medium">Date
+            <Input data-testid="input-activity-date" name="date" type="date" required defaultValue={localDateInput()} />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="min-w-0 space-y-2 text-sm font-medium">Duration (min)
+              <Input data-testid="input-activity-duration" name="minutes" type="number" min="0" placeholder="0" />
+            </label>
+            <label className="min-w-0 space-y-2 text-sm font-medium">Seconds
+              <Input name="seconds" type="number" min="0" max="59" placeholder="0" />
+            </label>
+          </div>
+          {activityType !== "sauna" && <label className="block space-y-2 text-sm font-medium">Distance (miles)
+            <Input data-testid="input-activity-distance" name="distance" type="number" min="0" max="999999.99" step="0.01" placeholder="Optional" />
+          </label>}
+          <label className="block space-y-2 text-sm font-medium">Effort (RPE 1–10)
+            <Input data-testid="input-activity-rpe" name="rpe" type="number" min="1" max="10" placeholder="Optional" />
+          </label>
         </div>
-        <label className="space-y-2 text-sm font-medium block">Notes <span className="text-muted-foreground font-normal">optional</span><Textarea data-testid="input-activity-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="How did it feel?" className="resize-none" /></label>
-        {error && <p data-testid="status-activity-error" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-        <div className="flex justify-end gap-2 border-t border-border/50 pt-4"><Button type="button" variant="ghost" onClick={() => setLocation("/runs")}>Cancel</Button><Button type="submit" disabled={create.isPending} data-testid="button-save-activity">{create.isPending ? "Saving…" : "Save session"}</Button></div>
-      </CardContent></Card>
-    </form>
-  </div>
+        <label className="block space-y-2 text-sm font-medium">Notes
+          <Textarea data-testid="input-activity-notes" name="notes" rows={3} placeholder="How did it feel?" className="resize-none" />
+        </label>
+        {error && <p role="alert" data-testid="status-activity-error" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-red-400">{error}</p>}
+        <div className="flex justify-end gap-2 border-t border-border/50 pt-4">
+          <Button type="button" variant="ghost" onClick={() => navigate("/activities/new")}>Cancel</Button>
+          <Button type="submit" disabled={create.isPending} data-testid="button-save-activity">{create.isPending ? "Saving…" : "Save activity"}</Button>
+        </div>
+      </form>
+    </CardContent>
+  </Card>
 }

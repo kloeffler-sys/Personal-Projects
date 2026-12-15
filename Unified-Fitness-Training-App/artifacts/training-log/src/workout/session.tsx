@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
+import { invalidateTraining } from "@/lib/invalidate-training"
 import { cn, formatTonnage } from "@/lib/utils"
 import { finishIssue, finishPayload, sportNames, toggleTimer, totals, type Workout } from "./model"
 import { caption, dialogStyle, panel, selectStyle, SportIcon } from "./shared"
@@ -104,17 +105,18 @@ export function ActiveSession({ workout }: { workout: Workout }) {
     setError("")
     try {
       const payload = finishPayload(workout)
-      let path = "/runs"
+      let path: string
       if (payload.kind === "strength") {
         const saved = await createLiftSession(payload.body)
         path = `/lifts/${saved.id}`
       } else if (payload.kind === "run") {
-        await createRun(payload.body)
+        const saved = await createRun(payload.body)
+        path = `/workout?tab=history&run=${saved.id}`
       } else {
-        await createTrainingActivity(payload.body)
-        path = "/runs#activities"
+        const saved = await createTrainingActivity(payload.body)
+        path = `/workout?tab=history&activity=${saved.id}`
       }
-      void client.invalidateQueries()
+      invalidateTraining(client)
       update(null)
       navigate(path, { replace: true })
       toast({ duration: 2500, title: "Workout saved", description: `${workout.name.trim() || sportNames[workout.sport]} added to your training history.` })

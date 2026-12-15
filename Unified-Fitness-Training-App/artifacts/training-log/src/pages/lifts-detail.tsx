@@ -1,3 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query"
+import { invalidateTraining } from "@/lib/invalidate-training"
+import { useWorkout } from "@/workout/context"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { trainingDate } from "@/lib/training"
 import { useGetLiftSession, useDeleteLiftSession, useDeleteExercise, useDeleteSet, getGetLiftSessionQueryKey } from "@workspace/api-client-react"
@@ -15,6 +18,9 @@ export default function LiftDetail() {
   const id = params?.id ? parseInt(params.id, 10) : 0
   const [, setLocation] = useLocation()
   const { toast } = useToast()
+  const client = useQueryClient()
+  const { workout } = useWorkout()
+  const history = "/workout?tab=history&sport=strength"
 
   const { data: session, isLoading, refetch } = useGetLiftSession(id, { 
     query: { enabled: !!id, queryKey: getGetLiftSessionQueryKey(id) } 
@@ -41,7 +47,7 @@ export default function LiftDetail() {
           <Info className="size-8 text-muted-foreground" />
         </div>
         <h2 className="text-xl font-bold">Session not found</h2>
-        <Button onClick={() => setLocation("/lifts")} variant="outline">Back to Lifts</Button>
+        <Button onClick={() => setLocation(history)} variant="outline">Back to history</Button>
       </div>
     )
   }
@@ -50,8 +56,9 @@ export default function LiftDetail() {
     if (window.confirm("Are you sure you want to delete this entire session? This cannot be undone.")) {
       deleteSession.mutate({ id }, {
         onSuccess: () => {
+          invalidateTraining(client)
           toast({ title: "Session deleted" })
-          setLocation("/lifts")
+          setLocation(history)
         },
         onError: () => toast({ title: "Error deleting session", variant: "destructive" })
       })
@@ -62,6 +69,7 @@ export default function LiftDetail() {
     if (window.confirm("Delete this exercise and all its sets?")) {
       deleteExercise.mutate({ id: exId }, {
         onSuccess: () => {
+          invalidateTraining(client)
           toast({ title: "Exercise deleted" })
           refetch()
         },
@@ -74,6 +82,7 @@ export default function LiftDetail() {
     if (window.confirm("Delete this set?")) {
       deleteSet.mutate({ id: setId }, {
         onSuccess: () => {
+          invalidateTraining(client)
           toast({ title: "Set deleted" })
           refetch()
         },
@@ -87,18 +96,18 @@ export default function LiftDetail() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <Button asChild variant="ghost" size="icon" className="shrink-0">
-            <Link href="/lifts" aria-label="Back to lifts"><ArrowLeft className="size-5" /></Link>
+            <Link href={history} aria-label="Back to history"><ArrowLeft className="size-5" /></Link>
           </Button>
           <h1 className="min-w-0 break-words text-2xl sm:text-3xl font-bold tracking-tight">
             {session.name?.trim() || "Lift session"}
           </h1>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Button asChild className="flex-1 gap-2 bg-accent text-slate-950 font-semibold hover:bg-accent/90">
+          {!workout && <Button asChild className="flex-1 gap-2 bg-accent text-slate-950 font-semibold hover:bg-accent/90">
             <Link href={`/workout?lift=${id}`} data-testid="link-repeat-lift">
               <Repeat2 className="size-4" />Repeat workout
             </Link>
-          </Button>
+          </Button>}
           <Button variant="ghost" size="icon" aria-label="Delete session" title="Delete session" className="text-muted-foreground hover:bg-destructive/15 hover:text-red-400" onClick={handleDeleteSession}>
             <Trash2 className="size-4" />
           </Button>

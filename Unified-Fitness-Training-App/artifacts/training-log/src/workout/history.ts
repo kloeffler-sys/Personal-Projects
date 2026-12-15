@@ -1,0 +1,76 @@
+import type { LiftSession, Run, TrainingActivity } from "@workspace/api-client-react"
+import { trainingDate } from "../lib/training.ts"
+import { formatPace, formatTonnage } from "../lib/utils.ts"
+import { formatWorkoutDuration } from "../lib/workout-duration.ts"
+import { sportNames, types, type Sport } from "./model.ts"
+
+export type HistorySport = Sport | "all"
+const kinds = ["run", "lift", "activity"] as const
+type Kind = typeof kinds[number]
+
+export interface HistoryItem {
+  kind: Kind
+  id: number
+  sport: Sport
+  name: string
+  date: string
+  createdAt: string
+  notes?: string | null
+  summary: string
+  details: string
+}
+
+const dateLabel = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" })
+
+export function shortDate(day: string) {
+  return dateLabel.format(trainingDate(day))
+}
+
+export function historySelection(params: URLSearchParams): { sport: HistorySport; expanded: string } {
+  const sport = types.find(value => value === params.get("sport")) ?? "all"
+  const kind = kinds.find(key => params.has(key))
+  return { sport, expanded: kind ? `${kind}=${params.get(kind)}` : "" }
+}
+
+export function historyUrl(sport: HistorySport, expanded = "") {
+  return "/workout?tab=history" + (sport === "all" ? "" : `&sport=${sport}`) + (expanded ? `&${expanded}` : "")
+}
+
+function parts(...descriptions: (string | false | null | undefined)[]) {
+  return descriptions.filter(Boolean).join(" · ")
+}
+
+export function historyItems(lifts: LiftSession[], runs: Run[], activities: TrainingActivity[]): HistoryItem[] {
+  const items: HistoryItem[] = [
+    ...lifts.map(lift => ({
+      ...lift, kind: "lift" as const, sport: "strength" as const, name: lift.name?.trim() || "Strength",
+      summary: parts(`${lift.setCount} ${lift.setCount === 1 ? "set" : "sets"}`, formatTonnage(lift.totalTonnage),
+        lift.durationSeconds != null && formatWorkoutDuration(lift.durationSeconds)),
+      details: parts(`${lift.exerciseCount} ${lift.exerciseCount === 1 ? "exercise" : "exercises"}`, lift.exerciseNames.join(", ")),
+    })),
+    ...runs.map(run => ({
+      ...run, kind: "run" as const, sport: "run" as const, name: /\brun$/i.test(run.type) ? run.type : `${run.type} run`,
+      summary: parts(`${run.distanceMiles} mi`, formatWorkoutDuration(run.durationSeconds),
+        run.paceMinsPerMile != null && formatPace(run.paceMinsPerMile)),
+      details: parts(run.treadmill && "Treadmill", run.treadmill && run.inclinePercent != null && `${run.inclinePercent}% incline`,
+        run.rpe != null && `RPE ${run.rpe}/10`, run.avgHr != null && `${run.avgHr} bpm avg`,
+        run.maxHr != null && `${run.maxHr} bpm max`, run.elevationGainFeet != null && `${run.elevationGainFeet} ft gain`),
+    })),
+    ...activities.map(activity => ({
+      ...activity, kind: "activity" as const, sport: activity.activityType, name: sportNames[activity.activityType],
+      summary: parts(activity.distanceMiles != null && `${activity.distanceMiles} mi`,
+        formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60),
+        activity.rpe != null && `RPE ${activity.rpe}/10`),
+      details: "",
+    })),
+  ]
+  return items.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+}
+
+export function matchesHistory(item: HistoryItem, sport: HistorySport, search: string) {
+  if (sport !== "all" && item.sport !== sport) return false
+  if (!search.trim()) return true
+  const alias = item.sport === "strength" ? "lifts lifting" : item.sport === "run" ? "runs running" : ""
+  return [item.name, item.sport, sportNames[item.sport], alias, item.summary, item.details, item.notes, item.date, shortDate(item.date)]
+    .join(" ").toLowerCase().includes(search.trim().toLowerCase())
+}

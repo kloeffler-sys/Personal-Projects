@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 import { Link, useLocation, useSearch } from "wouter"
 import { useQuery } from "@tanstack/react-query"
 import {
-  getLiftSession, getRun, listLiftSessions, listRuns, listTrainingActivities,
+  getLiftSession, getRun, listTrainingActivities,
 } from "@workspace/api-client-react"
 import { ChevronRight, ClipboardList, History, Play, Plus, Search, Timer } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -10,48 +10,12 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
-import { trainingDate } from "@/lib/training"
-import { formatWorkoutDuration } from "@/lib/workout-duration"
+import { historySelection, historyUrl, shortDate } from "./history"
+import { HistoryList } from "./history-list"
 import { fetchTemplates } from "@/pages/templates"
-import { sportNames, startWorkout, types, type Sport, type Start } from "./model"
+import { sportNames, startWorkout, types, type Start } from "./model"
 import { caption, dialogStyle, panel, SportIcon } from "./shared"
 import { useWorkout } from "./context"
-
-interface Option {
-  url: string
-  sport: Sport
-  name: string
-  detail: string
-  date?: string
-  createdAt?: string
-  searchTerms?: string
-}
-
-function shortDate(day: string) {
-  return trainingDate(day).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
-}
-
-async function historyOptions(): Promise<Option[]> {
-  const [lifts, runs, activities] = await Promise.all([listLiftSessions(), listRuns(), listTrainingActivities()])
-  const options: Option[] = [
-    ...lifts.map(lift => ({
-      url: `lift=${lift.id}`, sport: "strength" as const, name: lift.name || "Strength",
-      date: lift.date, createdAt: lift.createdAt, searchTerms: lift.notes ?? "",
-      detail: [`${lift.setCount} sets`, lift.exerciseNames.join(", ") || lift.notes].filter(Boolean).join(" · "),
-    })),
-    ...runs.map(run => ({
-      url: `run=${run.id}`, sport: "run" as const, name: `${run.type} run`,
-      date: run.date, createdAt: run.createdAt, searchTerms: run.notes ?? "",
-      detail: `${run.distanceMiles} mi · ${formatWorkoutDuration(run.durationSeconds)}`,
-    })),
-    ...activities.map(a => ({
-      url: `activity=${a.id}`, sport: a.activityType, name: sportNames[a.activityType],
-      date: a.date, createdAt: a.createdAt, searchTerms: a.notes ?? "",
-      detail: [a.distanceMiles ? `${a.distanceMiles} mi` : "", formatWorkoutDuration(a.durationSeconds ?? a.durationMinutes * 60)].filter(Boolean).join(" · "),
-    })),
-  ]
-  return options.sort((a, b) => b.date!.localeCompare(a.date!) || b.createdAt!.localeCompare(a.createdAt!))
-}
 
 async function selection(query: string): Promise<Start> {
   const params = new URLSearchParams(query)
@@ -77,7 +41,7 @@ function WorkoutPreview({ query, close, start }: { query: string; close: () => v
   const dated = source && ("lift" in source ? source.lift : "run" in source ? source.run : "activity" in source ? source.activity : null)
   return <Dialog open onOpenChange={open => { if (!open) close() }}>
     <DialogContent className={dialogStyle}>
-      <DialogTitle className="mr-5 text-xl">{workout?.name || (selected.isError ? "Workout unavailable" : "Loading workout…")}</DialogTitle>
+      <DialogTitle className="mr-5 break-words text-xl">{workout?.name || (selected.isError ? "Workout unavailable" : "Loading workout…")}</DialogTitle>
       <DialogDescription>
         {selected.isError ? "This workout could not be loaded. Check your connection or pick another session."
           : dated ? `Repeat the workout from ${shortDate(dated.date)} with a fresh timer.`
@@ -99,39 +63,65 @@ function WorkoutPreview({ query, close, start }: { query: string; close: () => v
   </Dialog>
 }
 
-export function Launcher() {
-  const { update, warning } = useWorkout()
-  const [, navigate] = useLocation()
-  const query = useSearch()
-  const historyLink = query === "tab=history"
-  const [tab, setTab] = useState(historyLink ? "history" : "templates")
+function TemplateList() {
   const [filter, setFilter] = useState("")
   const templates = useQuery({ queryKey: ["templates"], queryFn: fetchTemplates, retry: 1 })
-  const history = useQuery({ queryKey: ["workout-history"], queryFn: historyOptions, enabled: tab === "history", retry: 1 })
-  const isTemplates = tab === "templates"
-  const list = isTemplates ? templates : history
-  const items: Option[] = isTemplates ? (templates.data ?? []).map(template => ({
-    url: `template=${template.id}`, sport: "strength", name: template.name,
-    detail: [`${template.exercises.reduce((sum, ex) => sum + ex.defaultSets, 0)} sets`,
-      template.exercises.map(ex => ex.exerciseName).join(", ")].join(" · "),
-  })) : history.data ?? []
-  const matches = items.filter(item =>
-    [item.name, item.detail, item.date, item.date && shortDate(item.date), item.searchTerms, sportNames[item.sport]]
-      .join(" ").toLowerCase().includes(filter.trim().toLowerCase()))
+  const matches = templates.data?.filter(template => [template.name, ...template.exercises.map(ex => ex.exerciseName)]
+    .join(" ").toLowerCase().includes(filter.trim().toLowerCase()))
 
-  function close() { navigate("/workout", { replace: true }) }
+  return <>
+    {!!templates.data?.length && <label className="relative block">
+      <Search className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
+      <Input aria-label="Search workouts" type="search" className="h-11 rounded-xl pl-10" placeholder="Search templates or exercises"
+        value={filter} onChange={event => setFilter(event.target.value)} />
+    </label>}
+    <div className={cn(panel, "divide-y divide-border/70 overflow-hidden")}>
+      {templates.isLoading ? <p role="status" className="p-6 text-sm">Loading…</p>
+        : templates.isError ? <div role="alert" className="p-5 text-sm">Could not load templates. <button className="ml-1 text-primary underline" onClick={() => templates.refetch()}>Retry</button></div>
+        : !matches?.length ? <div className="px-5 py-9 text-center">
+          <p className="font-semibold">{filter ? "No matches" : "No templates yet"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{filter ? "Try another exercise or workout name." : "Create a strength routine or start a new session above."}</p>
+        </div>
+        : matches.map(template => <Link key={template.id} href={`/workout?template=${template.id}`} replace
+          className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-muted/50 sm:gap-4 sm:px-5">
+          <SportIcon sport="strength" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{template.name}</span>
+            <span className="block truncate text-sm text-muted-foreground">
+              {template.exercises.reduce((sum, ex) => sum + ex.defaultSets, 0)} sets · {template.exercises.map(ex => ex.exerciseName).join(", ")}
+            </span>
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+        </Link>)}
+    </div>
+  </>
+}
+
+export function Launcher() {
+  const { workout, update, warning } = useWorkout()
+  const [, navigate] = useLocation()
+  const query = useSearch()
+  const params = new URLSearchParams(query)
+  const inHistory = params.get("tab") === "history" || params.get("from") === "history" || !!workout
+  const showPreview = !workout && params.get("tab") !== "history" &&
+    ["lift", "run", "activity", "type", "template"].some(key => params.has(key))
+
+  function close() {
+    navigate(inHistory ? historyUrl(historySelection(params).sport) : "/workout", { replace: true })
+  }
   function start(source: Start) {
+    if (workout) return
     update(startWorkout(source))
-    close()
+    navigate("/workout", { replace: true })
   }
 
   return <div className="mx-auto max-w-4xl space-y-7 pb-6">
     <header className="space-y-1">
       <p className={cn(caption, "flex items-center gap-2 text-primary")}><Timer className="size-4" />Training log</p>
-      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Start a workout</h1>
+      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{inHistory ? "Workout history" : "Start a workout"}</h1>
     </header>
     {warning && <p role="alert" className="text-sm text-amber-400">{warning}</p>}
-    <section aria-label="Quick start">
+    {!inHistory && <section aria-label="Quick start">
       <h2 className="mb-3 text-lg font-semibold">Quick start</h2>
       <div className="grid grid-cols-12 gap-2 lg:grid-cols-7">
         {types.map((sport, index) => <button key={sport} onClick={() => start({ sport })}
@@ -140,48 +130,26 @@ export function Launcher() {
           <span>{sportNames[sport]}</span>
         </button>)}
       </div>
-    </section>
+    </section>}
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={tab} onValueChange={value => {
-          setTab(value)
-          setFilter("")
-          navigate(value === "history" ? "/workout?tab=history" : "/workout", { replace: true })
+      {!workout && <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs value={inHistory ? "history" : "templates"} onValueChange={value => {
+          navigate(value === "history" ? historyUrl("all") : "/workout", { replace: true })
         }}>
           <TabsList className="h-11 rounded-xl">
             <TabsTrigger className="h-9 gap-2 rounded-lg" value="templates"><ClipboardList className="size-4" />Templates</TabsTrigger>
             <TabsTrigger className="h-9 gap-2 rounded-lg" value="history"><History className="size-4" />History</TabsTrigger>
           </TabsList>
         </Tabs>
-        {isTemplates && <Link href="/templates/new" className="flex items-center gap-1 text-sm font-semibold text-primary hover:underline"><Plus className="size-4" />New template</Link>}
-      </div>
-      {items.length > 0 && <label className="relative block">
-        <Search className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
-        <Input aria-label="Search workouts" type="search" className="h-11 rounded-xl pl-10" placeholder={isTemplates ? "Search templates or exercises" : "Search workouts, exercises or dates"}
-          value={filter} onChange={event => setFilter(event.target.value)} />
-      </label>}
-      <div className={cn(panel, "divide-y divide-border/70 overflow-hidden")}>
-        {list.isLoading ? <p role="status" className="p-6 text-sm">Loading…</p>
-          : list.isError ? <div role="alert" className="p-5 text-sm">Could not load {tab}. <button className="ml-1 text-primary underline" onClick={() => list.refetch()}>Retry</button></div>
-          : !matches.length ? <div className="px-5 py-9 text-center">
-            <p className="font-semibold">{filter ? "No matches" : isTemplates ? "No templates yet" : "No saved workouts yet"}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{filter ? "Try another exercise or workout name." : isTemplates
-              ? "Create a strength routine or start a new session above." : "Finish a session to repeat it here."}</p>
-          </div>
-          : matches.map(item => <button key={item.url} onClick={() => navigate(`/workout?${item.url}`, { replace: true })}
-            className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-muted/50 sm:gap-4 sm:px-5">
-            <SportIcon sport={item.sport} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">{item.name}</span>
-              <span className="block truncate text-sm text-muted-foreground">{item.detail}</span>
-              {item.date && <span className="mt-1 block text-xs text-muted-foreground sm:hidden">{shortDate(item.date)}</span>}
-            </span>
-            {item.date && <span className="hidden text-sm text-muted-foreground sm:block">{shortDate(item.date)}</span>}
-            <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
-          </button>)}
-      </div>
+        {inHistory ? <Link href="/workout" className="flex min-h-10 items-center gap-1 text-sm font-semibold text-primary hover:underline">
+          <Play className="size-4" />Quick start
+        </Link> : <div className="flex items-center gap-4 text-sm font-semibold">
+          <Link href="/templates" className="text-muted-foreground hover:underline">Manage templates</Link>
+          <Link href="/templates/new" className="flex items-center gap-1 text-primary hover:underline"><Plus className="size-4" />New template</Link>
+        </div>}
+      </div>}
+      {inHistory ? <HistoryList params={params} canRepeat={!workout} /> : <TemplateList />}
     </section>
-    {query && !historyLink && <WorkoutPreview query={query}
-      close={() => isTemplates ? close() : navigate("/workout?tab=history", { replace: true })} start={start} />}
+    {showPreview && <WorkoutPreview query={query} close={close} start={start} />}
   </div>
 }

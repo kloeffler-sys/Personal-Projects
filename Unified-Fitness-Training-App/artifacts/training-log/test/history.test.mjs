@@ -1,0 +1,43 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { formatPace } from "../src/lib/utils.ts"
+import { historyItems, historySelection, historyUrl, matchesHistory } from "../src/workout/history.ts"
+
+const session = { id: 1, date: "2026-12-15", createdAt: "2026-12-15T12:00:00Z" }
+const items = historyItems(
+  [{ ...session, name: "Pull", exerciseNames: ["Lat pulldown"], setCount: 3, exerciseCount: 1, totalTonnage: 500 }],
+  [{ ...session, type: "Long Run", durationSeconds: 1799, distanceMiles: 3, paceMinsPerMile: 1799 / 180,
+    createdAt: "2026-12-15T14:00:00Z", treadmill: true, inclinePercent: 0, rpe: 7 }],
+  [{ ...session, date: "2026-12-14", activityType: "swimming", durationMinutes: 60, durationSeconds: 3611, notes: "Drills" },
+    { ...session, id: 2, date: "2026-12-13", activityType: "cycling", durationMinutes: 40 }],
+)
+
+test("combined history sorts by workout day, then creation time, and preserves saved metrics", () => {
+  const [run, lift, swim, ride] = items
+  assert.deepEqual(items.map(item => item.sport), ["run", "strength", "swimming", "cycling"])
+  assert.equal(run.name, "Long Run")
+  assert.match(run.summary, /10:00 \/mi/)
+  assert.equal(formatPace(1799 / 180), "10:00 /mi")
+  assert.match(run.details, /Treadmill · 0% incline · RPE 7\/10/)
+  assert.equal(lift.summary, "3 sets · 500 lbs")
+  assert.equal(swim.summary, "1:00:11")
+  assert.equal(ride.summary, "40:00")
+})
+
+test("history filters search exercises, dates, notes and activity names within the selected sport", () => {
+  assert.deepEqual(items.filter(item => matchesHistory(item, "strength", " PULLDOWN ")), [items[1]])
+  assert.deepEqual(items.filter(item => matchesHistory(item, "all", "drills")), [items[2]])
+  assert.deepEqual(items.filter(item => matchesHistory(item, "run", "2026-12-15")), [items[0]])
+  assert.deepEqual(items.filter(item => matchesHistory(item, "all", "bike")), [items[3]])
+  assert.deepEqual(items.filter(item => matchesHistory(item, "all", "lifting")), [items[1]])
+  assert.equal(items.some(item => matchesHistory(item, "cycling", "drills")), false)
+})
+
+test("deep links distinguish identical workout IDs and fall back to all sports", () => {
+  for (const key of ["run=1", "lift=1", "activity=1"]) {
+    const url = new URL(historyUrl("all", key), "https://example.org")
+    assert.deepEqual(historySelection(url.searchParams), { sport: "all", expanded: key })
+  }
+  assert.equal(historySelection(new URLSearchParams("sport=invalid")).sport, "all")
+  assert.equal(historySelection(new URLSearchParams("sport=strength")).sport, "strength")
+})

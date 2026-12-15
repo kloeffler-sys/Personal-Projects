@@ -338,7 +338,7 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
                   >
                     {run.type}
                   </span>
-                  <Link href={`/runs`}>
+                  <Link href={`/workout?tab=history&run=${run.id}`}>
                     <span className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-0.5">
                       View <ArrowRight className="size-3" />
                     </span>
@@ -422,6 +422,9 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
                   <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3">
                     {activity.distanceMiles != null && <span>{activity.distanceMiles.toFixed(2)} mi</span>}
                     {activity.rpe != null && <span>RPE {activity.rpe}</span>}
+                    <Link href={`/workout?tab=history&activity=${activity.id}`} className="ml-auto flex items-center gap-0.5 hover:text-primary">
+                      View <ArrowRight className="size-3" />
+                    </Link>
                   </div>
                   {activity.notes && (
                     <p className="text-xs text-muted-foreground italic border-t border-border/40 pt-1 leading-relaxed">
