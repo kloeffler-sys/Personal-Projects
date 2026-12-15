@@ -127,7 +127,7 @@ export default function Dashboard() {
         ))}
       </section>
 
-      <DashboardProgress modalities={modalities} settings={<DashboardSettings location="chart" />} />
+      <DashboardProgress modalities={modalities} settings={<DashboardSettings />} />
 
       <div className="grid grid-cols-1 items-start gap-3">
         <Card className="min-w-0 border-border/70">

@@ -11,7 +11,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/hooks/use-toast"
 import { ProfileIcon } from "@/components/dashboard-settings"
-import { StravaCard } from "@/components/strava-card"
 
 const focusOptions: TrainingProfileInput["focusAreas"] = ["Endurance", "Strength", "Speed", "Power", "Hypertrophy"]
 const modalities: { value: TrainingProfileInput["favoriteModalities"][number]; label: string }[] = [
@@ -98,9 +97,5 @@ function ProfileForm({ profile }: { profile: TrainingProfile }) {
         <div className="flex justify-end border-t border-border/50 pt-4"><Button data-testid="button-save-profile" onClick={save} disabled={update.isPending || !Number.isInteger(Number(days)) || Number(days) < 1 || Number(days) > 7} className="gap-2 font-bold">{update.isPending ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}Save preferences</Button></div>
       </CardContent>
     </Card>
-    <section aria-label="Connected services" data-testid="profile-connected-services" className="space-y-2">
-      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Connected services</p>
-      <StravaCard />
-    </section>
   </div>
 }

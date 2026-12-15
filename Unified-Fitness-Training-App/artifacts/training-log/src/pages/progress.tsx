@@ -707,7 +707,7 @@ export default function Progress() {
                           Actual
                         </span>
                         <span className="flex items-center gap-1.5">
-                          <span className="inline-block w-6 border-t-2 border-dashed border-sky-400" />
+                          <span className="inline-block w-6 border-t-2 border-dashed border-[var(--plot-run-plan)]" />
                           Projected Plan Volume ({activePlanWithMileage!.name})
                         </span>
                       </div>
@@ -729,8 +729,8 @@ export default function Progress() {
                           activeDot={{ r: 6 }} connectNulls />
                         {hasRunProjection && (
                           <Line type="stepAfter" dataKey="projectedMileage" name="Projected Plan Volume"
-                            stroke="#38bdf8" strokeWidth={2} strokeDasharray="6 4"
-                            dot={false} activeDot={{ r: 4, fill: "#38bdf8" }} connectNulls />
+                            stroke="var(--plot-run-plan)" strokeWidth={2} strokeDasharray="6 4"
+                            dot={false} activeDot={{ r: 4, fill: "var(--plot-run-plan)" }} connectNulls />
                         )}
                       </LineChart>
                     </ResponsiveContainer>
@@ -799,11 +799,11 @@ export default function Progress() {
                     {hasLiftProjection && (
                       <div className="flex items-center gap-4 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1.5">
-                          <span className="inline-block w-4 h-3 rounded-sm bg-accent/80" />
+                          <span className="inline-block w-4 h-3 rounded-sm bg-[var(--plot-lift)]/80" />
                           Actual volume
                         </span>
                         <span className="flex items-center gap-1.5">
-                          <span className="inline-block w-6 border-t-2 border-dashed border-violet-400" />
+                          <span className="inline-block w-6 border-t-2 border-dashed border-[var(--plot-lift-plan)]" />
                           Projected Plan Volume ({activePlanWithStrength!.name})
                         </span>
                       </div>
@@ -820,12 +820,12 @@ export default function Progress() {
                           tickFormatter={(v) => `${(v / 1000).toFixed(1)}k`} />
                         <Tooltip content={<ChartTooltip unit="lbs" />} cursor={{ fill: "hsl(var(--muted)/0.3)" }} />
                         <Bar yAxisId="tonnage" dataKey="tonnage" name="Tonnage"
-                          fill="hsl(var(--accent))" radius={[4, 4, 0, 0]} />
+                          fill="var(--plot-lift)" radius={[4, 4, 0, 0]} />
                         {hasLiftProjection && (
                           <Line yAxisId="tonnage" type="stepAfter" dataKey="projectedTonnage"
-                            name="Projected Plan Volume" stroke="#a78bfa" strokeWidth={2}
+                            name="Projected Plan Volume" stroke="var(--plot-lift-plan)" strokeWidth={2}
                             strokeDasharray="6 4" dot={false}
-                            activeDot={{ r: 4, fill: "#a78bfa" }} connectNulls />
+                            activeDot={{ r: 4, fill: "var(--plot-lift-plan)" }} connectNulls />
                         )}
                       </ComposedChart>
                     </ResponsiveContainer>

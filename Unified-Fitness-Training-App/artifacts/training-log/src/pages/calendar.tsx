@@ -264,10 +264,11 @@ export default function CalendarPage() {
 // ─── Event content renderer ───────────────────────────────────────────────────
 
 function renderEventContent(arg: EventContentArg) {
+  const color = arg.event.backgroundColor
   return (
     <div
       className="px-1.5 py-0.5 rounded text-[11px] font-medium truncate cursor-pointer"
-      style={{ backgroundColor: arg.event.backgroundColor, color: "#fff" }}
+      style={{ backgroundColor: `light-dark(color-mix(in srgb, ${color} 58%, black), ${color})`, color: "#fff" }}
     >
       {arg.event.title}
     </div>
@@ -333,7 +334,7 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className="text-xs font-bold px-2 py-0.5 rounded-full"
-                    style={{ backgroundColor: getRunTypeColor(run.type) + "33", color: getRunTypeColor(run.type) }}
+                    style={{ backgroundColor: getRunTypeColor(run.type) + "33", color: `light-dark(hsl(var(--foreground)), ${getRunTypeColor(run.type)})` }}
                   >
                     {run.type}
                   </span>
@@ -411,7 +412,7 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
               return (
                 <div key={activity.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ color, backgroundColor: `${color}22` }}>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ color: `light-dark(hsl(var(--foreground)), ${color})`, backgroundColor: `${color}22` }}>
                       {label}
                     </span>
                     <span className="text-xs font-mono font-semibold">

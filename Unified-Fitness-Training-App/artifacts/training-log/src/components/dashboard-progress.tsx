@@ -50,8 +50,10 @@ function formatWeek(value: string) {
 }
 
 const colors: Record<DashboardModality, string> = {
-  running: "hsl(var(--primary))", strength: "hsl(var(--accent))",
-  cycling: "#a3e635", swimming: "#22d3ee", elliptical: "#a78bfa", stairmaster: "#fbbf24", sauna: "#fb7185",
+  running: "hsl(var(--primary))", strength: "var(--plot-lift)",
+  cycling: "light-dark(#487020, #a3e635)", swimming: "light-dark(#0e7490, #22d3ee)",
+  elliptical: "light-dark(#6d28d9, #a78bfa)", stairmaster: "light-dark(#92400e, #fbbf24)",
+  sauna: "light-dark(#be123c, #fb7185)",
 }
 
 type Unit = "mi" | "lbs" | "min"
@@ -102,7 +104,7 @@ function ProgressCard({ modality, weeks, query, hasLogs, hint }: {
   const unit = modality === "running" ? "mi" : modality === "strength" ? "lbs" : "min"
   const title = `${label} ${unit === "min" ? "time" : "volume"}`
   const projected = weeks.some(week => week.projected != null)
-  const planColor = modality === "running" ? "#38bdf8" : "#a78bfa"
+  const planColor = modality === "running" ? "var(--plot-run-plan)" : "var(--plot-lift-plan)"
   const testId = `chart-dashboard-${modality === "strength" ? "lifting" : modality}-volume`
   const message = query.isError ? `${label} trends are unavailable right now.`
     : !hasLogs && !projected ? `No ${label.toLowerCase()} sessions logged in the last ${dashboardWeeks} weeks.` : null
