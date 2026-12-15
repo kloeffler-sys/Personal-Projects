@@ -665,6 +665,11 @@ export const GetTrainingProfileResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(getTrainingProfileResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sauna'])).min(1).max(getTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "notificationPreferences": zod.object({
+  "workoutReminders": zod.boolean(),
+  "activityImports": zod.boolean(),
+  "weeklySummary": zod.boolean()
+}).describe('All three preferences start off. Saving preferences does not send notifications.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
   "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna'])),
@@ -707,6 +712,11 @@ export const UpdateTrainingProfileResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(updateTrainingProfileResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sauna'])).min(1).max(updateTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "notificationPreferences": zod.object({
+  "workoutReminders": zod.boolean(),
+  "activityImports": zod.boolean(),
+  "weeklySummary": zod.boolean()
+}).describe('All three preferences start off. Saving preferences does not send notifications.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
   "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna'])),
@@ -739,10 +749,50 @@ export const UpdateDashboardSettingsResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(updateDashboardSettingsResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sauna'])).min(1).max(updateDashboardSettingsResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "notificationPreferences": zod.object({
+  "workoutReminders": zod.boolean(),
+  "activityImports": zod.boolean(),
+  "weeklySummary": zod.boolean()
+}).describe('All three preferences start off. Saving preferences does not send notifications.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
   "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna'])),
   "trainingDaysPerWeek": zod.number().min(1).max(updateDashboardSettingsResponseTrainingDaysPerWeekMax),
+  "goalDescription": zod.string().nullish(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Save preferences for future mobile notifications
+ */
+export const UpdateNotificationPreferencesBody = zod.object({
+  "workoutReminders": zod.boolean(),
+  "activityImports": zod.boolean(),
+  "weeklySummary": zod.boolean()
+}).describe('All three preferences start off. Saving preferences does not send notifications.')
+
+export const updateNotificationPreferencesResponseDisplayNameMax = 60;
+
+export const updateNotificationPreferencesResponseDashboardModalitiesMax = 7;
+
+export const updateNotificationPreferencesResponseTrainingDaysPerWeekMax = 7;
+
+
+
+export const UpdateNotificationPreferencesResponse = zod.object({
+  "id": zod.number(),
+  "displayName": zod.string().max(updateNotificationPreferencesResponseDisplayNameMax).nullable(),
+  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sauna'])).min(1).max(updateNotificationPreferencesResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "notificationPreferences": zod.object({
+  "workoutReminders": zod.boolean(),
+  "activityImports": zod.boolean(),
+  "weeklySummary": zod.boolean()
+}).describe('All three preferences start off. Saving preferences does not send notifications.'),
+  "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
+  "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
+  "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna'])),
+  "trainingDaysPerWeek": zod.number().min(1).max(updateNotificationPreferencesResponseTrainingDaysPerWeekMax),
   "goalDescription": zod.string().nullish(),
   "updatedAt": zod.string()
 })

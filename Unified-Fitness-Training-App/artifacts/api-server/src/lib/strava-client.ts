@@ -123,7 +123,7 @@ export function metersToFeet(m: number): number {
 }
 
 const RUN_SPORT_TYPES = new Set([
-  "Run", "TrailRun", "VirtualRun", "Race", "Workout",
+  "Run", "TrailRun", "VirtualRun",
 ]);
 
 export function isRunActivity(activity: StravaActivity): boolean {
@@ -134,22 +134,18 @@ export function mapStravaType(sportType: string): string {
   const map: Record<string, string> = {
     TrailRun: "Trail",
     Race: "Race",
-    Workout: "Tempo",
     VirtualRun: "Easy",
     Run: "Easy",
   };
   return map[sportType] ?? "Easy";
 }
 
-export function getCallbackUrl(): string {
-  const domain = process.env["REPLIT_DEV_DOMAIN"];
+// The local Vite proxy preserves its host and port. Only loopback origins
+// and the configured Replit domain may receive an OAuth authorization code.
+export function getCallbackUrl(host: string | undefined): string | null {
+  const domain = process.env["REPLIT_DEV_DOMAIN"]?.trim();
   if (domain) return `https://${domain}/api/strava/callback`;
-  // The local Vite proxy serves both /api and the profile page.
-  return "http://127.0.0.1:5173/api/strava/callback";
-}
-
-export function getFrontendUrl(): string {
-  const domain = process.env["REPLIT_DEV_DOMAIN"];
-  if (domain) return `https://${domain}/`;
-  return "/";
+  if (!host || !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(host)) return null;
+  const callback = `http://${host}/api/strava/callback`;
+  return URL.canParse(callback) ? callback : null;
 }

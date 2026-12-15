@@ -1,206 +1,171 @@
-import { useState, useEffect } from "react";
-import { useLocation } from "wouter";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  getGetDashboardQueryKey,
-  getGetRunStatsQueryKey,
-  getListRunsQueryKey,
-} from "@workspace/api-client-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, Zap, CheckCircle2, XCircle, Download } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { useEffect, useState } from "react"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { getGetDashboardQueryKey, getGetRunStatsQueryKey, getListRunsQueryKey } from "@workspace/api-client-react"
+import { ArrowUpRight, CheckCircle2, Download, Loader2, RefreshCw } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useToast } from "@/hooks/use-toast"
 
-// ---------------------------------------------------------------------------
-// API helpers (Strava endpoints are not in the OpenAPI spec, call directly)
-// ---------------------------------------------------------------------------
+// The API proxy is mounted at /api even when the UI has a path prefix.
+const api = "/api/strava"
+const statusKey = ["stravaStatus"] as const
+const actionStyle = "w-full gap-2 rounded-lg bg-[#fc4c02] font-semibold text-black hover:bg-[#ff6c2e] sm:w-auto"
 
-const API = import.meta.env.BASE_URL.replace(/\/$/, "");
+type StravaStatus = { connected: boolean; configured: boolean; athleteName?: string | null }
+type ImportResult = { imported: number; skipped: number; message: string }
 
-async function fetchStravaStatus(): Promise<{ connected: boolean; athleteName?: string }> {
-  const r = await fetch(`${API}/api/strava/status`);
-  if (!r.ok) throw new Error("Failed to fetch Strava status");
-  return r.json();
+async function fetchStravaStatus(): Promise<StravaStatus> {
+  const response = await fetch(`${api}/status`)
+  if (!response.ok) throw new Error("Couldn’t check the Strava connection.")
+  return response.json()
 }
 
-async function importStravaRuns(days: number): Promise<{ imported: number; skipped: number; message: string }> {
-  const r = await fetch(`${API}/api/strava/import?days=${days}`, { method: "POST" });
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({})) as { error?: string };
-    throw new Error(body.error ?? "Import failed");
+async function importStravaRuns(days: number): Promise<ImportResult> {
+  const response = await fetch(`${api}/import?days=${days}`, { method: "POST" })
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: string }
+    throw new Error(body.error ?? "Couldn’t import runs. Try again shortly.")
   }
-  return r.json();
+  return response.json()
 }
 
-async function disconnectStrava(): Promise<void> {
-  const r = await fetch(`${API}/api/strava/disconnect`, { method: "DELETE" });
-  if (!r.ok) throw new Error("Disconnect failed");
+async function disconnectStrava() {
+  const response = await fetch(`${api}/disconnect`, { method: "DELETE" })
+  if (!response.ok) throw new Error("Couldn’t disconnect Strava. Try again shortly.")
 }
-
-// ---------------------------------------------------------------------------
-// Strava orange brand colour (matches their official brand guide)
-// ---------------------------------------------------------------------------
-const STRAVA_ORANGE = "#FC4C02";
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export function StravaCard() {
-  const [, navigate] = useLocation();
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const [importDays, setImportDays] = useState<30 | 60 | 90>(90);
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
+  const [importDays, setImportDays] = useState(90)
+  const status = useQuery({ queryKey: statusKey, queryFn: fetchStravaStatus, retry: false })
+  const { connected, configured, athleteName } = status.data ?? {}
 
-  // Read OAuth result from URL query params on mount
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const result = params.get("strava");
-    if (!result) return;
+    const url = new URL(window.location.href)
+    const result = url.searchParams.get("strava")
+    if (result === null || status.isFetching) return
 
-    // Remove the query param without triggering a navigation
-    const cleanUrl = window.location.pathname;
-    window.history.replaceState({}, "", cleanUrl);
-
-    if (result === "connected") {
-      toast({ title: "Strava connected!", description: "You can now import your recent runs." });
-      queryClient.invalidateQueries({ queryKey: ["stravaStatus"] });
+    url.searchParams.delete("strava")
+    window.history.replaceState(window.history.state, "", url)
+    if (result === "connected" && connected && !status.isError) {
+      toast({ title: "Strava connected", description: "Choose a date range to import runs." })
     } else if (result === "denied") {
-      toast({ title: "Strava access denied", description: "You cancelled the Strava authorization.", variant: "destructive" });
-    } else if (result === "error" || result === "misconfigured") {
-      toast({ title: "Strava connection failed", description: "Check that your Strava credentials are configured.", variant: "destructive" });
+      toast({ title: "Strava authorization canceled", description: "No changes were made." })
+    } else if (result === "misconfigured") {
+      toast({ title: "Strava setup required", description: "Check the server configuration before connecting.", variant: "destructive" })
+    } else if (result === "error" || result === "connected") {
+      toast({ title: "Couldn’t confirm the Strava connection", description: "Check your connection and try again.", variant: "destructive" })
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [connected, status.isError, status.isFetching, toast])
 
-  const { data: status, isLoading: statusLoading } = useQuery({
-    queryKey: ["stravaStatus"],
-    queryFn: fetchStravaStatus,
-    staleTime: 60_000,
-  });
-
-  const importMutation = useMutation({
-    mutationFn: () => importStravaRuns(importDays),
-    onSuccess: (data) => {
-      toast({
-        title: data.imported > 0 ? `Imported ${data.imported} run${data.imported !== 1 ? "s" : ""}` : "Nothing new",
-        description: data.message,
-      });
-      // Refresh runs list and dashboard stats
-      queryClient.invalidateQueries({ queryKey: getListRunsQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetRunStatsQueryKey() });
+  const importRuns = useMutation({
+    mutationFn: importStravaRuns,
+    onSuccess: data => {
+      toast({ title: data.imported ? "Run import complete" : "No new runs", description: data.message })
+      if (!data.imported) return
+      for (const queryKey of [getListRunsQueryKey(), getGetDashboardQueryKey(), getGetRunStatsQueryKey(), ["calendar"], ["prsRuns"]]) {
+        void queryClient.invalidateQueries({ queryKey })
+      }
     },
-    onError: (err: Error) => {
-      toast({ title: "Import failed", description: err.message, variant: "destructive" });
-    },
-  });
+    onError: error => toast({ title: "Import failed", description: error.message, variant: "destructive" }),
+  })
 
-  const disconnectMutation = useMutation({
+  const disconnect = useMutation({
     mutationFn: disconnectStrava,
     onSuccess: () => {
-      toast({ title: "Strava disconnected" });
-      queryClient.invalidateQueries({ queryKey: ["stravaStatus"] });
+      importRuns.reset()
+      queryClient.setQueryData(statusKey, { configured, connected: false })
+      toast({ title: "Strava disconnected", description: "Previously imported runs are still in your log." })
     },
-    onError: (err: Error) => {
-      toast({ title: "Disconnect failed", description: err.message, variant: "destructive" });
-    },
-  });
+    onError: error => toast({ title: "Disconnect failed", description: error.message, variant: "destructive" }),
+  })
 
+  const busy = importRuns.isPending || disconnect.isPending
   return (
-    <Card className="border-border/60">
-      <CardHeader className="pb-3 flex flex-row items-center justify-between">
+    <Card className="min-w-0 rounded-2xl border-border/80">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 p-4 pb-3 sm:p-5 sm:pb-3">
         <div className="flex items-center gap-3">
-          {/* Strava wordmark-style logo */}
-          <div
-            className="size-8 rounded flex items-center justify-center font-bold text-white text-xs tracking-tighter"
-            style={{ backgroundColor: STRAVA_ORANGE }}
-          >
-            S
-          </div>
-          <div>
-            <CardTitle className="text-base font-semibold">Strava</CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">Sync your activities automatically</p>
-          </div>
+          <div aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#fc4c02] text-xl font-extrabold text-white">S</div>
+          <CardTitle className="text-lg">Strava</CardTitle>
         </div>
-
-        {statusLoading ? (
-          <Loader2 className="size-4 animate-spin text-muted-foreground" />
-        ) : status?.connected ? (
-          <Badge className="gap-1.5 text-xs font-medium bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
-            <CheckCircle2 className="size-3" />
-            Connected
+        {status.isLoading ? (
+          <span role="status" className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />Checking connection
+          </span>
+        ) : status.isError ? (
+          <Badge variant="outline" className="text-muted-foreground">Status unavailable</Badge>
+        ) : connected ? (
+          <Badge variant="outline" className="gap-1.5 border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">
+            <CheckCircle2 className="size-3.5" />Connected
           </Badge>
         ) : (
-          <Badge variant="outline" className="gap-1.5 text-xs font-medium text-muted-foreground">
-            <XCircle className="size-3" />
-            Not connected
-          </Badge>
+          <Badge variant="outline" className="text-muted-foreground">{configured ? "Not connected" : "Setup required"}</Badge>
         )}
       </CardHeader>
-
-      <CardContent className="pt-0">
-        {!statusLoading && !status?.connected && (
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-            <p className="text-sm text-muted-foreground flex-1">
-              Connect Strava to import your runs — distance, pace, heart rate, elevation, all synced.
-            </p>
-            <a
-              href={`${API}/api/strava/auth`}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold text-white transition-opacity hover:opacity-90"
-              style={{ backgroundColor: STRAVA_ORANGE }}
-            >
-              <Zap className="size-4" />
-              Connect with Strava
-            </a>
+      <CardContent className="space-y-4 px-4 pb-4 text-sm sm:px-5 sm:pb-5">
+        {status.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p role="alert" className="text-muted-foreground">Couldn’t check your Strava connection.</p>
+            <Button type="button" variant="outline" className="gap-2" disabled={status.isFetching} onClick={() => status.refetch()}>
+              <RefreshCw className="size-4" />Try again
+            </Button>
           </div>
-        )}
-
-        {!statusLoading && status?.connected && (
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-            <p className="text-sm text-muted-foreground flex-1">
-              Connected as <span className="text-foreground font-medium">{status.athleteName}</span>.
-              Import your recent runs below.
+        ) : !status.isLoading && (
+          <>
+            {connected && athleteName?.trim() && (
+              <p className="break-words text-muted-foreground">Connected as <strong className="font-semibold text-foreground">{athleteName}</strong></p>
+            )}
+            <p className="leading-relaxed text-muted-foreground">
+              Import runs on demand. Strava runs you’ve already imported are skipped.
             </p>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {/* Days selector */}
-              <select
-                value={importDays}
-                onChange={(e) => setImportDays(Number(e.target.value) as 30 | 60 | 90)}
-                className="h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value={30}>Last 30 days</option>
-                <option value={60}>Last 60 days</option>
-                <option value={90}>Last 90 days</option>
-              </select>
-
-              <button
-                onClick={() => importMutation.mutate()}
-                disabled={importMutation.isPending}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-                style={{ backgroundColor: STRAVA_ORANGE }}
-              >
-                {importMutation.isPending ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Download className="size-4" />
-                )}
-                Import Runs
-              </button>
-
-              <button
-                onClick={() => disconnectMutation.mutate()}
-                disabled={disconnectMutation.isPending}
-                className="px-3 py-2 rounded-md text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                title="Disconnect Strava"
-              >
-                Disconnect
-              </button>
-            </div>
-          </div>
+            {!configured ? (
+              <div className="rounded-xl border border-border bg-muted/50 p-3.5">
+                <p className="font-medium">Strava isn’t set up on this server.</p>
+                <p className="mt-1 text-muted-foreground">You can still log runs manually.</p>
+                <details className="mt-2 text-xs leading-relaxed">
+                  <summary className="cursor-pointer font-semibold">Server setup</summary>
+                  <p className="mt-1 break-words text-muted-foreground">
+                    Configure <code>STRAVA_CLIENT_ID</code> and <code>STRAVA_CLIENT_SECRET</code> on the API server, then restart it.
+                    Use the local preview or the configured Replit domain.
+                  </p>
+                </details>
+              </div>
+            ) : !connected ? (
+              <Button asChild className={actionStyle}>
+                <a href={`${api}/auth`}>Connect with Strava<ArrowUpRight className="size-4" /></a>
+              </Button>
+            ) : (
+              <div className="space-y-2">
+                <label htmlFor="strava-import-days" className="block text-xs font-semibold">Import period</label>
+                <div className="flex flex-col flex-wrap gap-2 sm:flex-row">
+                  <select id="strava-import-days" value={importDays} disabled={busy}
+                    onChange={event => { setImportDays(Number(event.target.value)); importRuns.reset() }}
+                    className="h-10 min-w-0 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                    {[30, 60, 90].map(days => <option key={days} value={days}>Last {days} days</option>)}
+                  </select>
+                  <Button type="button" className={actionStyle} disabled={busy} onClick={() => importRuns.mutate(importDays)}>
+                    {importRuns.isPending ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+                    {importRuns.isPending ? "Importing…" : "Import runs"}
+                  </Button>
+                </div>
+                {importRuns.isError && <p role="alert" className="text-red-700 dark:text-red-300">{importRuns.error.message}</p>}
+                {importRuns.isSuccess && <p role="status" className="text-muted-foreground">{importRuns.data.message}</p>}
+              </div>
+            )}
+            {connected && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                <p className="min-w-0 text-xs text-muted-foreground">Disconnecting keeps imported runs in your log.</p>
+                <Button type="button" variant="outline" className="gap-2" disabled={busy} onClick={() => disconnect.mutate()}>
+                  {disconnect.isPending && <Loader2 className="size-4 animate-spin" />}Disconnect
+                </Button>
+                {disconnect.isError && <p role="alert" className="w-full text-red-700 dark:text-red-300">{disconnect.error.message}</p>}
+              </div>
+            )}
+          </>
         )}
       </CardContent>
     </Card>
-  );
+  )
 }

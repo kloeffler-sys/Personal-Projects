@@ -1,8 +1,8 @@
 import { Link, useLocation } from "wouter"
-import { Activity, Dumbbell, LayoutDashboard, LineChart, Plus, Calendar, Trophy, Timer, ArrowRight } from "lucide-react"
+import { Activity, Dumbbell, LayoutDashboard, LineChart, Plus, Calendar, Trophy, Timer, ArrowRight, Settings } from "lucide-react"
 
 import { getGetTrainingProfileQueryKey, useGetTrainingProfile } from "@workspace/api-client-react"
-import { DashboardSettings, ProfileIcon } from "@/components/dashboard-settings"
+import { ProfileIcon } from "@/components/dashboard-settings"
 import { Stopwatch } from "@/workout/store"
 import { useWorkout } from "@/workout/context"
 
@@ -21,6 +21,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { icon: LineChart,       label: "Progress",  href: "/progress" },
     { icon: Trophy,          label: "PRs",       href: "/prs" },
     { icon: Calendar,        label: "Calendar",  href: "/calendar" },
+    { icon: Settings,        label: "Settings",  href: "/settings" },
   ]
 
   // Mobile bottom nav — exactly 5 tabs as specified
@@ -57,6 +58,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 aria-label={item.label} title={item.label}
+                aria-current={isActive(item.href) ? "page" : undefined}
                 className={`flex items-center gap-3 px-2 py-2 rounded-md transition-colors ${
                   isActive(item.href)
                     ? "bg-primary/10 text-primary"
@@ -67,7 +69,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <span className="hidden md:block font-medium">{item.label}</span>
               </Link>
             ))}
-            <DashboardSettings location="sidebar" />
           </div>
         </div>
 
@@ -124,7 +125,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <Timer className="size-4" />Start workout
             </Link>}
             <div className="flex items-center gap-2">
-              <DashboardSettings location="header" />
+              <Link href="/settings" title="Settings" aria-label="Settings" aria-current={isActive("/settings") ? "page" : undefined}
+                className="grid size-10 place-items-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted aria-[current=page]:text-primary">
+                <Settings className="size-5" />
+              </Link>
               <Link href="/profile" aria-label="Profile" data-testid="link-profile-header" className="inline-flex h-10 items-center gap-2 rounded-full border border-border/70 bg-card pl-1 pr-3 text-xs font-semibold">
                 <ProfileIcon name={profile?.displayName} /> Profile
               </Link>

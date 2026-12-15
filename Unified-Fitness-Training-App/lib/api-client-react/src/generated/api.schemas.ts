@@ -209,6 +209,15 @@ export interface DashboardSettingsInput {
   dashboardModalities: DashboardModalities;
 }
 
+/**
+ * All three preferences start off. Saving preferences does not send notifications.
+ */
+export interface NotificationPreferences {
+  workoutReminders: boolean;
+  activityImports: boolean;
+  weeklySummary: boolean;
+}
+
 export type TrainingProfilePrimarySport = typeof TrainingProfilePrimarySport[keyof typeof TrainingProfilePrimarySport];
 
 
@@ -251,6 +260,7 @@ export interface TrainingProfile {
      */
   displayName: string | null;
   dashboardModalities: DashboardModalities;
+  notificationPreferences: NotificationPreferences;
   primarySport: TrainingProfilePrimarySport;
   focusAreas: TrainingProfileFocusAreasItem[];
   favoriteModalities: TrainingProfileFavoriteModalitiesItem[];

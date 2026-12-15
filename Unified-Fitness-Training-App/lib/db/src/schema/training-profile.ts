@@ -1,9 +1,17 @@
 import { integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
+const notificationDefaults = {
+  workoutReminders: false,
+  activityImports: false,
+  weeklySummary: false,
+};
+
 export const trainingProfileTable = pgTable("training_profile", {
   id: integer("id").primaryKey().default(1),
   displayName: text("display_name"),
   dashboardModalities: jsonb("dashboard_modalities").$type<string[]>().notNull().default(["running", "strength"]),
+  notificationPreferences: jsonb("notification_preferences").$type<typeof notificationDefaults>()
+    .notNull().default(notificationDefaults),
   primarySport: text("primary_sport").notNull().default("running"),
   focusAreas: jsonb("focus_areas").$type<string[]>().notNull().default(["Endurance"]),
   favoriteModalities: jsonb("favorite_modalities").$type<string[]>().notNull().default(["running"]),

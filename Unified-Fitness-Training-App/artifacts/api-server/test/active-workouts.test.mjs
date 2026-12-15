@@ -126,11 +126,11 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await post(lifts, { ...payload, exercises: [first] })).status, 201);
   });
 
-  const writeProfile = async (method, body, expected = 200) => {
-    const response = await fetch(base + "profile", {
+  const writeProfile = async (method, body, expected = 200, path = "profile") => {
+    const response = await fetch(base + path, {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
-    assert.equal(response.status, expected, method + " /profile");
+    assert.equal(response.status, expected, method + " /" + path);
     return response.json();
   };
   const preferences = {
@@ -173,5 +173,89 @@ test("workout and profile API", { skip }, async (t) => {
     await writeProfile("PATCH", { dashboardModalities: ["strength"], goalDescription: "overwrite" }, 400);
     await writeProfile("PUT", { ...preferences, displayName: "x".repeat(61) }, 400);
     assert.deepEqual(await get("profile"), before);
+  });
+
+  await t.test("notifications default to off and stay independent of profile and dashboard changes", async () => {
+    const before = await get("profile");
+    const defaults = { workoutReminders: false, activityImports: false, weeklySummary: false };
+    assert.deepEqual(before.notificationPreferences, defaults);
+    const prefs = { workoutReminders: true, activityImports: false, weeklySummary: true };
+    const patch = (body, status = 200) => writeProfile("PATCH", body, status, "profile/notifications");
+    const saved = await patch(prefs);
+    assert.deepEqual(saved, { ...before, notificationPreferences: prefs, updatedAt: saved.updatedAt });
+    const edited = await writeProfile("PUT", { ...preferences, displayName: "Ren", notificationPreferences: defaults });
+    assert.deepEqual(edited.notificationPreferences, prefs);
+    const dashboard = await writeProfile("PATCH", { dashboardModalities: ["cycling"] });
+    assert.deepEqual(dashboard.notificationPreferences, prefs);
+    for (const invalid of [
+      { workoutReminders: true, activityImports: false },
+      { ...prefs, activityImports: 1 }, { ...prefs, weeklySummary: "true" },
+      { ...prefs, workoutReminders: null }, { ...prefs, displayName: "overwrite" },
+    ]) await patch(invalid, 400);
+    assert.deepEqual(await get("profile"), dashboard);
+    await Promise.all([
+      writeProfile("PATCH", { dashboardModalities: ["strength"] }),
+      patch({ ...defaults, activityImports: true }),
+    ]);
+    const current = await get("profile");
+    assert.equal(current.displayName, "Ren");
+    assert.deepEqual(current.dashboardModalities, ["strength"]);
+    assert.deepEqual(current.notificationPreferences, { ...defaults, activityImports: true });
+  });
+
+  await t.test("Strava returns to Connected apps and imports only running activities", async (t) => {
+    // Only the disposable test server receives network requests. These fixtures
+    // replace Strava's token exchange and activity feed inside the same process.
+    const localFetch = globalThis.fetch;
+    let exchanges = 0;
+    t.mock.method(globalThis, "fetch", async (input, options) => {
+      const url = new URL(input);
+      if (url.origin === new URL(base).origin) return localFetch(input, options);
+      assert.equal(url.origin, "https://www.strava.com");
+      if (url.pathname === "/oauth/token") {
+        exchanges++;
+        return Response.json({
+          access_token: "fixture", refresh_token: "fixture", expires_at: Math.floor(Date.now() / 1000) + 3600,
+          athlete: { id: 1, firstname: "Demo", lastname: "Runner" },
+        });
+      }
+      assert.equal(url.pathname, "/api/v3/athlete/activities");
+      return Response.json(["Run", "TrailRun", "VirtualRun", "Workout", "Ride", "Swim"].map((type, index) => ({
+        id: 100 + index, name: type, sport_type: type, type, distance: 1609.344, moving_time: 480,
+        total_elevation_gain: 10, start_date_local: "2026-11-05T08:00:00Z",
+      })));
+    });
+
+    for (const key of ["STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET", "REPLIT_DEV_DOMAIN", "BASE_PATH"]) {
+      delete process.env[key];
+    }
+    const redirect = async (path, headers) => {
+      const result = await fetch(base + "strava/" + path, { redirect: "manual", headers });
+      assert.equal(result.status, 302);
+      return result.headers;
+    };
+    const destination = "/settings/connected-apps?strava=";
+    assert.equal((await redirect("auth")).get("location"), destination + "misconfigured");
+    assert.equal((await redirect("callback?error=access_denied")).get("location"), destination + "denied");
+    process.env.STRAVA_CLIENT_ID = "fixture";
+    process.env.STRAVA_CLIENT_SECRET = "fixture";
+    assert.equal((await get("strava/status")).configured, true);
+    const auth = await redirect("auth");
+    const params = new URL(auth.get("location")).searchParams;
+    assert.equal(params.get("redirect_uri"), base + "strava/callback");
+    const cookie = auth.get("set-cookie").split(";")[0];
+    assert.equal((await redirect("callback?code=sample&state=wrong", { cookie })).get("location"), destination + "error");
+    assert.equal(exchanges, 0);
+    assert.equal((await redirect("callback?code=sample&state=" + params.get("state"), { cookie })).get("location"), destination + "connected");
+    assert.equal(exchanges, 1);
+    assert.equal((await get("strava/status")).connected, true);
+    const count = (await get("runs")).length;
+    assert.equal((await (await post("strava/import?days=30", {})).json()).imported, 3);
+    assert.equal((await (await post("strava/import?days=30", {})).json()).imported, 0);
+    assert.equal((await fetch(base + "strava/disconnect", { method: "DELETE" })).status, 204);
+    assert.equal((await get("strava/status")).connected, false);
+    const runs = await get("runs");
+    assert.equal(runs.length, count + 3);
+    assert.deepEqual(runs.filter(r => r.stravaId).map(r => r.notes).sort(), ["Run", "TrailRun", "VirtualRun"]);
   });
 });

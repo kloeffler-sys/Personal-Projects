@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Route, Switch, Router as WouterRouter } from 'wouter';
+import { ThemeProvider } from 'next-themes';
 import { Layout } from '@/components/layout';
 
 import WorkoutPage from '@/pages/workout';
@@ -20,6 +21,7 @@ import Templates from '@/pages/templates';
 import TemplateForm from '@/pages/templates-new';
 import PRs from '@/pages/prs';
 import Profile from '@/pages/profile';
+import SettingsPage from '@/pages/settings';
 import NewActivity from '@/pages/activities-new';
 
 const queryClient = new QueryClient();
@@ -35,6 +37,7 @@ function Router() {
         <Route path="/runs/new" component={LogRunForm} />
         <Route path="/activities/new" component={NewActivity} />
         <Route path="/profile" component={Profile} />
+        <Route path="/settings/:section?" component={SettingsPage} />
         
         <Route path="/lifts" component={LiftsList} />
         <Route path="/lifts/new" component={LogLiftForm} />
@@ -59,22 +62,19 @@ function Router() {
 }
 
 function App() {
-  // Ensure dark mode class is set
-  if (typeof document !== 'undefined' && !document.documentElement.classList.contains('dark')) {
-    document.documentElement.classList.add('dark');
-  }
-
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <WorkoutProvider>
-            <Router />
-          </WorkoutProvider>
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
-    </QueryClientProvider>
+    <ThemeProvider attribute="class" storageKey="uft.theme" defaultTheme="dark" enableSystem disableTransitionOnChange>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+            <WorkoutProvider>
+              <Router />
+            </WorkoutProvider>
+          </WouterRouter>
+          <Toaster />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
 

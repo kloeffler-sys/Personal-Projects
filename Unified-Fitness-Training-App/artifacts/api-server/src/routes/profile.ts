@@ -8,6 +8,8 @@ import {
   UpdateTrainingProfileResponse,
   UpdateDashboardSettingsBody,
   UpdateDashboardSettingsResponse,
+  UpdateNotificationPreferencesBody,
+  UpdateNotificationPreferencesResponse,
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
@@ -19,6 +21,7 @@ const dashboardModalities = UpdateDashboardSettingsBody.shape.dashboardModalitie
   "Select each dashboard modality only once",
 );
 const dashboardUpdate = UpdateDashboardSettingsBody.extend({ dashboardModalities }).strict();
+const notificationUpdate = UpdateNotificationPreferencesBody.strict();
 const profileUpdate = UpdateTrainingProfileBody.extend({
   displayName: z.preprocess(
     (value) => typeof value === "string" ? value.trim() || null : value,
@@ -55,6 +58,7 @@ function serializeProfile(profile: typeof trainingProfileTable.$inferSelect) {
     id: profile.id,
     displayName: profile.displayName,
     dashboardModalities: profile.dashboardModalities,
+    notificationPreferences: profile.notificationPreferences,
     primarySport: profile.primarySport,
     focusAreas: profile.focusAreas,
     favoriteModalities: profile.favoriteModalities,
@@ -69,8 +73,13 @@ router.get("/profile", async (_req, res): Promise<void> => {
   res.json(GetTrainingProfileResponse.parse(serializeProfile(profile)));
 });
 
-async function saveProfile(changes: z.infer<typeof profileUpdate> | z.infer<typeof dashboardUpdate>) {
-  // Update only supplied fields so a profile edit and a dashboard edit can safely overlap.
+type ProfileChanges =
+  | z.infer<typeof profileUpdate>
+  | z.infer<typeof dashboardUpdate>
+  | { notificationPreferences: z.infer<typeof notificationUpdate> };
+
+async function saveProfile(changes: ProfileChanges) {
+  // Update only supplied fields so separate profile and settings edits can safely overlap.
   const [profile] = await db.insert(trainingProfileTable)
     .values({ id: PROFILE_ID, ...changes })
     .onConflictDoUpdate({
@@ -97,6 +106,16 @@ router.patch("/profile", async (req, res): Promise<void> => {
     return;
   }
   res.json(UpdateDashboardSettingsResponse.parse(await saveProfile(parsed.data)));
+});
+
+router.patch("/profile/notifications", async (req, res): Promise<void> => {
+  const parsed = notificationUpdate.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const profile = await saveProfile({ notificationPreferences: parsed.data });
+  res.json(UpdateNotificationPreferencesResponse.parse(profile));
 });
 
 export default router;

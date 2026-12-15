@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import cookieParser from "cookie-parser";
 import { Router, type IRouter } from "express";
 import { db, runsTable, stravaTokensTable } from "@workspace/db";
 import { inArray } from "drizzle-orm";
@@ -10,36 +12,50 @@ import {
   metersToFeet,
   mapStravaType,
   getCallbackUrl,
-  getFrontendUrl,
 } from "../lib/strava-client";
 
 const router: IRouter = Router();
 
-function profileUrlWithStravaStatus(status: "connected" | "denied" | "misconfigured" | "error"): string {
-  const frontendBase = getFrontendUrl().replace(/\/+$/, "");
-  return `${frontendBase}/profile?strava=${status}`;
+const stateCookie = "uft_strava_state";
+const callbackPath = "/api/strava/callback";
+
+function settingsUrl(status: "connected" | "denied" | "misconfigured" | "error"): string {
+  // A relative Location keeps the browser on the same preview host and port.
+  const base = process.env["BASE_PATH"]?.replace(/^\/+|\/+$/g, "") ?? "";
+  const prefix = base && /^[a-zA-Z0-9_/-]+$/.test(base) ? `/${base}` : "";
+  return `${prefix}/settings/connected-apps?strava=${status}`;
 }
 
-// GET /strava/status
-router.get("/strava/status", async (_req, res): Promise<void> => {
+function credentials() {
+  const clientId = process.env["STRAVA_CLIENT_ID"]?.trim();
+  const clientSecret = process.env["STRAVA_CLIENT_SECRET"]?.trim();
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+router.get("/strava/status", async (req, res): Promise<void> => {
   const token = await getStoredToken();
-  if (!token) {
-    res.json({ connected: false });
-    return;
-  }
-  res.json({ connected: true, athleteName: token.athleteName });
+  res.set("Cache-Control", "no-store").json({
+    configured: Boolean(credentials() && getCallbackUrl(req.get("host"))),
+    connected: Boolean(token),
+    athleteName: token?.athleteName ?? null,
+  });
 });
 
-// GET /strava/auth — redirect user to Strava OAuth consent page
-router.get("/strava/auth", (_req, res): void => {
-  const clientId = process.env["STRAVA_CLIENT_ID"];
-  if (!clientId) {
-    res.status(500).json({ error: "STRAVA_CLIENT_ID not configured" });
+router.get("/strava/auth", (req, res): void => {
+  const auth = credentials();
+  const callback = getCallbackUrl(req.get("host"));
+  if (!auth || !callback) {
+    res.redirect(settingsUrl("misconfigured"));
     return;
   }
+  const state = randomUUID();
+  res.cookie(stateCookie, state, {
+    path: callbackPath, sameSite: "lax", httpOnly: true, secure: callback.startsWith("https:"), maxAge: 10 * 60_000,
+  });
   const params = new URLSearchParams({
-    client_id: clientId,
-    redirect_uri: getCallbackUrl(),
+    client_id: auth.clientId,
+    redirect_uri: callback,
+    state,
     response_type: "code",
     approval_prompt: "auto",
     scope: "activity:read_all",
@@ -48,18 +64,22 @@ router.get("/strava/auth", (_req, res): void => {
 });
 
 // GET /strava/callback — exchange code for tokens, persist, redirect to frontend
-router.get("/strava/callback", async (req, res): Promise<void> => {
-  const { code, error } = req.query as { code?: string; error?: string };
+router.get("/strava/callback", cookieParser(), async (req, res): Promise<void> => {
+  const { code, error, state } = req.query;
+  const expectedState = req.cookies[stateCookie];
+  res.clearCookie(stateCookie, { path: callbackPath });
 
-  if (error || !code) {
-    res.redirect(profileUrlWithStravaStatus("denied"));
+  if (error || typeof code !== "string" || !code) {
+    res.redirect(settingsUrl("denied"));
     return;
   }
-
-  const clientId = process.env["STRAVA_CLIENT_ID"];
-  const clientSecret = process.env["STRAVA_CLIENT_SECRET"];
-  if (!clientId || !clientSecret) {
-    res.redirect(profileUrlWithStravaStatus("misconfigured"));
+  const auth = credentials();
+  if (!auth) {
+    res.redirect(settingsUrl("misconfigured"));
+    return;
+  }
+  if (typeof state !== "string" || !state || state !== expectedState) {
+    res.redirect(settingsUrl("error"));
     return;
   }
 
@@ -68,15 +88,15 @@ router.get("/strava/callback", async (req, res): Promise<void> => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        client_id: clientId,
-        client_secret: clientSecret,
+        client_id: auth.clientId,
+        client_secret: auth.clientSecret,
         code,
         grant_type: "authorization_code",
       }),
     });
 
     if (!tokenResp.ok) {
-      res.redirect(profileUrlWithStravaStatus("error"));
+      res.redirect(settingsUrl("error"));
       return;
     }
 
@@ -110,9 +130,9 @@ router.get("/strava/callback", async (req, res): Promise<void> => {
         },
       });
 
-    res.redirect(profileUrlWithStravaStatus("connected"));
+    res.redirect(settingsUrl("connected"));
   } catch {
-    res.redirect(profileUrlWithStravaStatus("error"));
+    res.redirect(settingsUrl("error"));
   }
 });
 
