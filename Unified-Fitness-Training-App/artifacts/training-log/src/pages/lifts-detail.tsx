@@ -1,3 +1,4 @@
+import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { trainingDate } from "@/lib/training"
 import { useGetLiftSession, useDeleteLiftSession, useDeleteExercise, useDeleteSet, getGetLiftSessionQueryKey } from "@workspace/api-client-react"
 import { useRoute, useLocation, Link } from "wouter"
@@ -6,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ArrowLeft, Trash2, Dumbbell, Calendar, Info } from "lucide-react"
+import { ArrowLeft, Trash2, Dumbbell, Calendar, Info, Repeat2, Timer } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 
 export default function LiftDetail() {
@@ -83,27 +84,30 @@ export default function LiftDetail() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300 max-w-4xl mx-auto">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => setLocation("/lifts")} className="shrink-0">
-            <ArrowLeft className="size-5" />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <Button asChild variant="ghost" size="icon" className="shrink-0">
+            <Link href="/lifts" aria-label="Back to lifts"><ArrowLeft className="size-5" /></Link>
           </Button>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight font-sans text-accent flex items-center gap-2">
-              <Dumbbell className="size-6" /> Session Detail
-            </h1>
-          </div>
+          <h1 className="min-w-0 break-words text-2xl sm:text-3xl font-bold tracking-tight">
+            {session.name?.trim() || "Lift session"}
+          </h1>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto">
-          <Button variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive/10 w-full sm:w-auto" onClick={handleDeleteSession}>
-            <Trash2 className="size-4 mr-2" /> Delete Session
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <Button asChild className="flex-1 gap-2 bg-accent text-slate-950 font-semibold hover:bg-accent/90">
+            <Link href={`/workout?lift=${id}`} data-testid="link-repeat-lift">
+              <Repeat2 className="size-4" />Repeat workout
+            </Link>
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Delete session" title="Delete session" className="text-muted-foreground hover:bg-destructive/15 hover:text-red-400" onClick={handleDeleteSession}>
+            <Trash2 className="size-4" />
           </Button>
         </div>
       </div>
 
       <Card className="bg-card border-border shadow-sm">
-        <CardContent className="p-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <CardContent className="p-4 sm:p-6">
+          <div className={`grid gap-5 sm:grid-cols-2 ${session.durationSeconds != null ? "xl:grid-cols-3" : ""}`}>
             <div className="flex items-center gap-3">
               <div className="p-3 bg-muted rounded-lg text-muted-foreground">
                 <Calendar className="size-5" />
@@ -128,13 +132,17 @@ export default function LiftDetail() {
               </div>
             </div>
 
-            <div className="flex flex-col justify-center">
-              <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-1">Notes</p>
-              <p className="text-sm italic text-foreground/80 break-words">
-                {session.notes ? `"${session.notes}"` : "No notes recorded."}
-              </p>
-            </div>
+            {session.durationSeconds != null && (
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-muted rounded-lg text-muted-foreground"><Timer className="size-5" /></div>
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Duration</p>
+                  <p className="font-bold font-mono text-xl">{formatWorkoutDuration(session.durationSeconds)}</p>
+                </div>
+              </div>
+            )}
           </div>
+          {session.notes && <p className="mt-5 border-t pt-4 text-sm text-muted-foreground break-words whitespace-pre-wrap">{session.notes}</p>}
         </CardContent>
       </Card>
 
@@ -149,23 +157,23 @@ export default function LiftDetail() {
           session.exercises.map((ex) => (
             <Card key={ex.id} className="overflow-hidden border-border/50 shadow-sm group">
               <div className="bg-muted/30 p-4 border-b border-border/50 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <Badge variant="outline" className="font-mono text-muted-foreground w-8 h-8 rounded-full flex items-center justify-center p-0">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Badge variant="outline" className="shrink-0 font-mono text-muted-foreground w-8 h-8 rounded-full flex items-center justify-center p-0">
                     {ex.orderIndex + 1}
                   </Badge>
-                  <h3 className="text-lg font-bold">{ex.exerciseName}</h3>
+                  <h3 className="min-w-0 break-words text-lg font-bold">{ex.exerciseName}</h3>
                 </div>
                 <div className="flex items-center gap-4">
                   <span className="text-sm font-mono text-muted-foreground hidden sm:inline-block">
                     Vol: <span className="font-bold text-foreground">{formatTonnage(ex.tonnage)}</span>
                   </span>
-                  <Button variant="ghost" size="icon" onClick={() => handleDeleteExercise(ex.id)} className="text-muted-foreground hover:text-destructive opacity-50 group-hover:opacity-100 transition-opacity">
+                  <Button variant="ghost" size="icon" aria-label={`Delete ${ex.exerciseName}`} onClick={() => handleDeleteExercise(ex.id)} className="text-muted-foreground hover:text-destructive opacity-50 group-hover:opacity-100 transition-opacity">
                     <Trash2 className="size-4" />
                   </Button>
                 </div>
               </div>
-              <div className="p-0">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm max-sm:[&_th]:px-1.5 max-sm:[&_td]:px-1.5 max-sm:[&_th:first-child]:w-9 max-sm:[&_th:last-child]:w-10">
                   <thead className="bg-muted/10 text-muted-foreground font-semibold">
                     <tr>
                       <th className="px-4 py-2 text-center w-16">Set</th>
@@ -185,7 +193,7 @@ export default function LiftDetail() {
                         <td className="px-4 py-3 text-center font-mono text-muted-foreground">{set.rpe || '-'}</td>
                         <td className="px-4 py-3 text-right font-mono text-muted-foreground text-xs">{formatTonnage(set.tonnage)}</td>
                         <td className="px-4 py-3 text-center">
-                          <Button variant="ghost" size="icon" className="size-6 text-muted-foreground hover:text-destructive opacity-0 group-hover/row:opacity-100 transition-opacity" onClick={() => handleDeleteSet(set.id)}>
+                          <Button variant="ghost" size="icon" aria-label={`Delete ${ex.exerciseName} set ${setIndex + 1}`} className="size-8 text-muted-foreground hover:bg-destructive/15 hover:text-red-400" onClick={() => handleDeleteSet(set.id)}>
                             <Trash2 className="size-3" />
                           </Button>
                         </td>

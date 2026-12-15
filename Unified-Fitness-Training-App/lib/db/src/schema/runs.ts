@@ -1,9 +1,10 @@
-import { pgTable, serial, text, integer, numeric, timestamp, date, boolean } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, numeric, timestamp, date, boolean, uuid, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
 export const runsTable = pgTable("runs", {
   id: serial("id").primaryKey(),
+  clientSessionId: uuid("client_session_id"),
   date: date("date", { mode: "string" }).notNull(),
   distanceMiles: numeric("distance_miles", { precision: 8, scale: 3 }).notNull(),
   durationSeconds: integer("duration_seconds").notNull(),
@@ -18,7 +19,9 @@ export const runsTable = pgTable("runs", {
   stravaId: text("strava_id").unique(), // Strava activity ID — null for manually logged runs
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-});
+}, (table) => [
+  uniqueIndex("runs_client_session_id_idx").on(table.clientSessionId),
+]);
 
 export const insertRunSchema = createInsertSchema(runsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertRun = z.infer<typeof insertRunSchema>;

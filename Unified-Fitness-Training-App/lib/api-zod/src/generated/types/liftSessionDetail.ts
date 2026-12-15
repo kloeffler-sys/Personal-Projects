@@ -8,6 +8,12 @@
 import type { ExerciseDetail } from './exerciseDetail';
 
 export interface LiftSessionDetail {
+  /** @nullable */
+  clientSessionId: string | null;
+  /** @nullable */
+  durationSeconds: number | null;
+  /** @nullable */
+  name: string | null;
   id: number;
   date: string;
   /** @nullable */

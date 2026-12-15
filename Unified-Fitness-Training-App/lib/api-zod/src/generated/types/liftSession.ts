@@ -7,6 +7,13 @@
  */
 
 export interface LiftSession {
+  /** @nullable */
+  clientSessionId: string | null;
+  /** @nullable */
+  durationSeconds: number | null;
+  /** @nullable */
+  name: string | null;
+  exerciseNames: string[];
   id: number;
   /** YYYY-MM-DD */
   date: string;

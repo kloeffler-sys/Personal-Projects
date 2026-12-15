@@ -21,12 +21,14 @@ import type {
 
 import type {
   Dashboard,
+  DashboardSettingsInput,
   ErrorResponse,
   Exercise,
   ExerciseDetail,
   ExerciseInput,
   ExerciseUpdate,
   GetLiftStatsParams,
+  GetPreviousLiftSetsParams,
   GetRunStatsParams,
   HealthStatus,
   LiftSession,
@@ -38,6 +40,7 @@ import type {
   ListLiftSessionsParams,
   ListRunsParams,
   ListTrainingActivitiesParams,
+  PreviousLiftExercise,
   Run,
   RunInput,
   RunStats,
@@ -683,6 +686,90 @@ export const useCreateLiftSession = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getCreateLiftSessionMutationOptions(options));
     }
+
+export const getGetPreviousLiftSetsUrl = (params: GetPreviousLiftSetsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/lift-sessions/previous?${stringifiedParams}` : `/api/lift-sessions/previous`
+}
+
+/**
+ * @summary Most recent completed sets for each exercise on or before the given date
+ */
+export const getPreviousLiftSets = async (params: GetPreviousLiftSetsParams, options?: RequestInit): Promise<PreviousLiftExercise[]> => {
+
+  return customFetch<PreviousLiftExercise[]>(getGetPreviousLiftSetsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPreviousLiftSetsQueryKey = (params?: GetPreviousLiftSetsParams,) => {
+    return [
+    `/api/lift-sessions/previous`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetPreviousLiftSetsQueryOptions = <TData = Awaited<ReturnType<typeof getPreviousLiftSets>>, TError = ErrorType<ErrorResponse>>(params: GetPreviousLiftSetsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPreviousLiftSets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPreviousLiftSetsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPreviousLiftSets>>> = ({ signal }) => getPreviousLiftSets(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPreviousLiftSets>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPreviousLiftSetsQueryResult = NonNullable<Awaited<ReturnType<typeof getPreviousLiftSets>>>
+export type GetPreviousLiftSetsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Most recent completed sets for each exercise on or before the given date
+ */
+
+export function useGetPreviousLiftSets<TData = Awaited<ReturnType<typeof getPreviousLiftSets>>, TError = ErrorType<ErrorResponse>>(
+ params: GetPreviousLiftSetsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPreviousLiftSets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPreviousLiftSetsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetLiftSessionUrl = (id: number,) => {
 
@@ -1802,6 +1889,77 @@ export const useUpdateTrainingProfile = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUpdateTrainingProfileMutationOptions(options));
+    }
+
+export const getUpdateDashboardSettingsUrl = () => {
+
+
+
+
+  return `/api/profile`
+}
+
+/**
+ * @summary Save dashboard modalities without changing training preferences
+ */
+export const updateDashboardSettings = async (dashboardSettingsInput: DashboardSettingsInput, options?: RequestInit): Promise<TrainingProfile> => {
+
+  return customFetch<TrainingProfile>(getUpdateDashboardSettingsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(dashboardSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateDashboardSettingsMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDashboardSettings>>, TError,{data: BodyType<DashboardSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDashboardSettings>>, TError,{data: BodyType<DashboardSettingsInput>}, TContext> => {
+
+const mutationKey = ['updateDashboardSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDashboardSettings>>, {data: BodyType<DashboardSettingsInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateDashboardSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateDashboardSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateDashboardSettings>>>
+    export type UpdateDashboardSettingsMutationBody = BodyType<DashboardSettingsInput>
+    export type UpdateDashboardSettingsMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Save dashboard modalities without changing training preferences
+ */
+export const useUpdateDashboardSettings = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDashboardSettings>>, TError,{data: BodyType<DashboardSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateDashboardSettings>>,
+        TError,
+        {data: BodyType<DashboardSettingsInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateDashboardSettingsMutationOptions(options));
     }
 
 export const getListTrainingActivitiesUrl = (params?: ListTrainingActivitiesParams,) => {

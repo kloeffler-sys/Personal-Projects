@@ -1,10 +1,11 @@
+import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { trainingDate } from "@/lib/training"
 import { useListLiftSessions } from "@workspace/api-client-react"
 import { formatTonnage } from "@/lib/utils"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Link } from "wouter"
-import { Plus, Dumbbell, Calendar, ChevronRight, ClipboardList } from "lucide-react"
+import { Plus, Dumbbell, Calendar, ChevronRight, ClipboardList, Play, Timer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 export default function LiftsList() {
@@ -13,7 +14,7 @@ export default function LiftsList() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       {/* ── Header ───────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-sans flex items-center gap-2">
             <Dumbbell className="size-8 text-accent" />
@@ -22,26 +23,18 @@ export default function LiftsList() {
           <p className="text-muted-foreground mt-1">Your strength training sessions.</p>
         </div>
 
-        <div className="flex gap-2 w-full sm:w-auto">
-          {/* Template management — accessible from Lift section */}
-          <Link href="/templates">
-            <Button
-              variant="outline"
-              className="flex items-center gap-2 border-border/60 text-muted-foreground hover:text-foreground"
-            >
-              <ClipboardList className="size-4" />
-              <span className="hidden sm:inline">Templates</span>
-              <span className="sm:hidden">Templates</span>
-            </Button>
-          </Link>
-
-          <Link
-            href="/lifts/new"
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-accent text-accent-foreground hover:bg-accent/90 px-4 py-2 rounded-md font-medium transition-colors"
-          >
-            <Plus className="size-4" />
-            Log Lift
-          </Link>
+        <div className="grid grid-cols-2 gap-2 w-full sm:w-auto sm:flex">
+          <Button asChild className="col-span-2 gap-2 bg-accent text-slate-950 font-semibold hover:bg-accent/90">
+            <Link href="/workout?type=strength" data-testid="link-start-lift">
+              <Play className="size-4 fill-current" />Start lift
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="gap-2">
+            <Link href="/lifts/new"><Plus className="size-4" />Log lift</Link>
+          </Button>
+          <Button asChild variant="outline" className="gap-2">
+            <Link href="/templates"><ClipboardList className="size-4" />Templates</Link>
+          </Button>
         </div>
       </div>
 
@@ -86,39 +79,40 @@ export default function LiftsList() {
                 className="group hover:border-accent/50 transition-colors cursor-pointer animate-in fade-in slide-in-from-bottom-4"
                 style={{ animationDelay: `${i * 50}ms`, animationFillMode: "both" }}
               >
-                <CardContent className="p-6 flex items-center justify-between">
-                  <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-8">
-                    <div className="flex items-center gap-3">
-                      <div className="p-3 bg-accent/10 rounded-lg text-accent">
-                        <Calendar className="size-5" />
-                      </div>
-                      <div>
-                        <p className="font-bold text-lg">
-                          {trainingDate(session.date).toLocaleDateString(undefined, {
-                            weekday: "short",
-                            month: "long",
-                            day: "numeric",
-                          })}
-                        </p>
-                        <p className="text-sm text-muted-foreground flex items-center gap-2">
-                          <span>{session.exerciseCount} exercises</span>
-                          <span className="w-1 h-1 rounded-full bg-muted-foreground/30" />
-                          <span>{session.setCount} total sets</span>
-                        </p>
-                      </div>
+                <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-6">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="hidden sm:block p-3 bg-accent/10 rounded-lg text-accent">
+                      <Calendar className="size-5" />
                     </div>
-
-                    {session.notes && (
-                      <p className="text-sm text-muted-foreground italic hidden md:block max-w-sm truncate">
-                        "{session.notes}"
+                    <div className="min-w-0">
+                      <p className="font-bold text-lg leading-tight break-words">
+                        {session.name?.trim() || trainingDate(session.date).toLocaleDateString(undefined, {
+                          weekday: "short", month: "long", day: "numeric", year: "numeric",
+                        })}
                       </p>
-                    )}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                        {session.name?.trim() && (
+                          <time dateTime={session.date}>
+                            {trainingDate(session.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                          </time>
+                        )}
+                        {session.durationSeconds != null && (
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Timer className="size-3.5" /><span className="sr-only">Duration</span>
+                            <span>{formatWorkoutDuration(session.durationSeconds)}</span>
+                          </span>
+                        )}
+                        <span>{session.exerciseCount} exercise{session.exerciseCount === 1 ? "" : "s"} · {session.setCount} set{session.setCount === 1 ? "" : "s"}</span>
+                      </div>
+                      {session.notes && (
+                        <p className="mt-1 truncate text-sm text-muted-foreground italic">{session.notes}</p>
+                      )}
+                    </div>
                   </div>
-
-                  <div className="flex items-center gap-6 text-right">
+                  <div className="flex shrink-0 items-center gap-6 text-right">
                     <div>
-                      <p className="text-sm text-muted-foreground uppercase font-bold tracking-wider">Volume</p>
-                      <p className="font-mono text-xl font-bold text-accent">
+                      <p className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Volume</p>
+                      <p className="font-mono text-sm sm:text-xl font-bold text-accent">
                         {formatTonnage(session.totalTonnage)}
                       </p>
                     </div>

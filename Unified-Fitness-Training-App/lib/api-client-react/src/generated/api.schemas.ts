@@ -14,6 +14,8 @@ export interface ErrorResponse {
 }
 
 export interface Run {
+  /** @nullable */
+  clientSessionId: string | null;
   id: number;
   /** YYYY-MM-DD */
   date: string;
@@ -40,22 +42,52 @@ export interface Run {
 }
 
 export interface RunInput {
+  /** Reuse the same UUID when retrying a workout save. */
+  clientSessionId?: string;
   date: string;
+  /**
+     * @minimum 0.001
+     * @maximum 99999.999
+     */
   distanceMiles: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   durationSeconds: number;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
   avgHr?: number | null;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
   maxHr?: number | null;
   type: string;
   treadmill?: boolean;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 30
+     * @nullable
+     */
   inclinePercent?: number | null;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
   elevationGainFeet?: number | null;
   /** @nullable */
   notes?: string | null;
-  /** @nullable */
+  /**
+     * @minimum 1
+     * @maximum 10
+     * @nullable
+     */
   rpe?: number | null;
 }
 
@@ -91,6 +123,10 @@ export const TrainingActivityActivityType = {
 } as const;
 
 export interface TrainingActivity {
+  /** @nullable */
+  clientSessionId: string | null;
+  /** @nullable */
+  durationSeconds: number | null;
   id: number;
   /** YYYY-MM-DD */
   date: string;
@@ -118,12 +154,24 @@ export const TrainingActivityInputActivityType = {
 } as const;
 
 export interface TrainingActivityInput {
+  /** Reuse the same UUID when retrying a workout save. */
+  clientSessionId?: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  durationSeconds?: number | null;
   date: string;
   activityType: TrainingActivityInputActivityType;
-  /** @minimum 1 */
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   durationMinutes: number;
   /**
      * @minimum 0
+     * @maximum 999999.99
      * @nullable
      */
   distanceMiles?: number | null;
@@ -135,6 +183,30 @@ export interface TrainingActivityInput {
   rpe?: number | null;
   /** @nullable */
   notes?: string | null;
+}
+
+export type DashboardModality = typeof DashboardModality[keyof typeof DashboardModality];
+
+
+export const DashboardModality = {
+  running: 'running',
+  strength: 'strength',
+  cycling: 'cycling',
+  swimming: 'swimming',
+  elliptical: 'elliptical',
+  stairmaster: 'stairmaster',
+  sauna: 'sauna',
+} as const;
+
+/**
+ * Ordered dashboard selection. New profiles start with running and strength.
+ * @minItems 1
+ * @maxItems 7
+ */
+export type DashboardModalities = DashboardModality[];
+
+export interface DashboardSettingsInput {
+  dashboardModalities: DashboardModalities;
 }
 
 export type TrainingProfilePrimarySport = typeof TrainingProfilePrimarySport[keyof typeof TrainingProfilePrimarySport];
@@ -173,6 +245,12 @@ export const TrainingProfileFavoriteModalitiesItem = {
 
 export interface TrainingProfile {
   id: number;
+  /**
+     * @maxLength 60
+     * @nullable
+     */
+  displayName: string | null;
+  dashboardModalities: DashboardModalities;
   primarySport: TrainingProfilePrimarySport;
   focusAreas: TrainingProfileFocusAreasItem[];
   favoriteModalities: TrainingProfileFavoriteModalitiesItem[];
@@ -221,6 +299,13 @@ export const TrainingProfileInputFavoriteModalitiesItem = {
 } as const;
 
 export interface TrainingProfileInput {
+  /**
+     * Trimmed on save. A blank or null name clears the display name.
+     * @maxLength 60
+     * @nullable
+     */
+  displayName?: string | null;
+  dashboardModalities?: DashboardModalities;
   primarySport: TrainingProfileInputPrimarySport;
   focusAreas: TrainingProfileInputFocusAreasItem[];
   favoriteModalities: TrainingProfileInputFavoriteModalitiesItem[];
@@ -233,7 +318,28 @@ export interface TrainingProfileInput {
   goalDescription?: string | null;
 }
 
+export interface PreviousLiftSet {
+  weightLbs: number;
+  reps: number;
+  /** @nullable */
+  rpe: number | null;
+}
+
+export interface PreviousLiftExercise {
+  exerciseName: string;
+  date: string;
+  sessionId: number;
+  sets: PreviousLiftSet[];
+}
+
 export interface LiftSession {
+  /** @nullable */
+  clientSessionId: string | null;
+  /** @nullable */
+  durationSeconds: number | null;
+  /** @nullable */
+  name: string | null;
+  exerciseNames: string[];
   id: number;
   /** YYYY-MM-DD */
   date: string;
@@ -271,6 +377,12 @@ export interface ExerciseDetail {
 }
 
 export interface LiftSessionDetail {
+  /** @nullable */
+  clientSessionId: string | null;
+  /** @nullable */
+  durationSeconds: number | null;
+  /** @nullable */
+  name: string | null;
   id: number;
   date: string;
   /** @nullable */
@@ -282,22 +394,58 @@ export interface LiftSessionDetail {
 }
 
 export interface SetInput {
+  /**
+     * @minimum 0
+     * @maximum 999999.99
+     */
   weightLbs: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   reps: number;
-  /** @nullable */
+  /**
+     * @minimum 1
+     * @maximum 10
+     * @nullable
+     */
   rpe?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   setNumber?: number;
 }
 
 export interface ExerciseInputWithSets {
+  /** @pattern \S */
   exerciseName: string;
   /** @nullable */
   notes?: string | null;
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     */
   orderIndex?: number;
   sets?: SetInput[];
 }
 
 export interface LiftSessionInput {
+  /** Reuse the same UUID when retrying a workout save. */
+  clientSessionId?: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  durationSeconds?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     * @nullable
+     * @pattern \S
+     */
+  name?: string | null;
   date: string;
   /** @nullable */
   notes?: string | null;
@@ -305,6 +453,19 @@ export interface LiftSessionInput {
 }
 
 export interface LiftSessionUpdate {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  durationSeconds?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     * @nullable
+     * @pattern \S
+     */
+  name?: string | null;
   date?: string;
   /** @nullable */
   notes?: string | null;
@@ -353,6 +514,10 @@ export const ActivityItemType = {
 } as const;
 
 export interface ActivityItem {
+  /** @nullable */
+  durationSeconds?: number | null;
+  /** @nullable */
+  name?: string | null;
   id: number;
   type: ActivityItemType;
   date: string;
@@ -433,6 +598,13 @@ dateFrom?: string;
 dateTo?: string;
 exerciseName?: string;
 limit?: number;
+};
+
+export type GetPreviousLiftSetsParams = {
+/**
+ * YYYY-MM-DD
+ */
+date: string;
 };
 
 export type GetRunStatsParams = {

@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { workoutDate } from "../lib/workout-date";
 import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { db, trainingActivitiesTable } from "@workspace/db";
 import {
@@ -10,10 +11,13 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const createBody = CreateTrainingActivityBody.extend({ date: workoutDate });
 
 function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect) {
   return {
     id: activity.id,
+    clientSessionId: activity.clientSessionId,
+    durationSeconds: activity.durationSeconds,
     date: activity.date,
     activityType: activity.activityType,
     durationMinutes: activity.durationMinutes,
@@ -45,7 +49,7 @@ router.get("/training-activities", async (req, res): Promise<void> => {
 });
 
 router.post("/training-activities", async (req, res): Promise<void> => {
-  const parsed = CreateTrainingActivityBody.safeParse(req.body);
+  const parsed = createBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
@@ -57,9 +61,20 @@ router.post("/training-activities", async (req, res): Promise<void> => {
       ...parsed.data,
       distanceMiles: parsed.data.distanceMiles != null ? String(parsed.data.distanceMiles) : null,
     })
+    .onConflictDoNothing({ target: trainingActivitiesTable.clientSessionId })
     .returning();
 
-  res.status(201).json(CreateTrainingActivityResponse.parse(serializeActivity(activity!)));
+  if (activity) {
+    res.status(201).json(CreateTrainingActivityResponse.parse(serializeActivity(activity)));
+    return;
+  }
+  const [existing] = await db.select().from(trainingActivitiesTable)
+    .where(eq(trainingActivitiesTable.clientSessionId, parsed.data.clientSessionId!));
+  if (!existing) {
+    res.status(409).json({ error: "Activity removed during retry" });
+    return;
+  }
+  res.json(CreateTrainingActivityResponse.parse(serializeActivity(existing)));
 });
 
 router.delete("/training-activities/:id", async (req, res): Promise<void> => {

@@ -1,0 +1,202 @@
+import { useRef, useState } from "react"
+import { useLocation, useSearch } from "wouter"
+import { useQueryClient } from "@tanstack/react-query"
+import { createLiftSession, createRun, createTrainingActivity } from "@workspace/api-client-react"
+import { Check, Pause, Play, Trash2 } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { useToast } from "@/hooks/use-toast"
+import { cn, formatTonnage } from "@/lib/utils"
+import { finishIssue, finishPayload, sportNames, toggleTimer, totals, type Workout } from "./model"
+import { caption, dialogStyle, panel, selectStyle, SportIcon } from "./shared"
+import { Stopwatch, useElapsed } from "./store"
+import { useWorkout } from "./context"
+import { StrengthLog } from "./strength"
+
+type Props = { workout: Workout; update: (next: Workout) => void }
+
+function Distance({ workout, update }: Props) {
+  return <label className="block space-y-2 text-sm font-medium">
+    <span>Distance (mi){workout.sport !== "run" && <span className="text-muted-foreground"> · optional</span>}</span>
+    <Input className="h-12 text-base" inputMode="decimal" placeholder="0.00" value={workout.distance}
+      onChange={e => update({ ...workout, distance: e.target.value })} />
+  </label>
+}
+
+function Endurance({ workout, update }: Props) {
+  const seconds = useElapsed(workout)
+  const miles = Number(workout.distance)
+  const pace = miles > 0 ? Math.round(seconds / miles) : 0
+  const run = workout.sport === "run"
+  const runTypes = ["Easy", "Tempo", "Interval", "Long Run", "Race", "Trail", "Other"]
+  return <section className={cn(panel, "space-y-5 p-5 sm:p-6")}>
+    <div className="flex items-center gap-3">
+      <SportIcon sport={workout.sport} />
+      <div><h2 className="text-xl font-bold">{sportNames[workout.sport]}</h2>
+        {workout.reference && <p className="text-sm text-muted-foreground">Last time · {workout.reference}</p>}
+      </div>
+    </div>
+    {workout.sport !== "sauna" && <div className="flex items-end gap-4">
+      <div className="flex-1"><Distance workout={workout} update={update} /></div>
+      {(run || workout.sport === "cycling") && <div className="min-w-28 pb-1">
+        <div className={caption}>{run ? "Avg pace" : "Avg speed"}</div>
+        <div className="mt-1 font-mono text-lg font-bold">{miles > 0 && seconds > 0
+          ? run ? `${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, "0")}` : (3600 * miles / seconds).toFixed(1)
+          : "—"} <span className="text-xs text-muted-foreground">{run ? "/mi" : "mph"}</span></div>
+      </div>}
+    </div>}
+    <div className="grid gap-4 sm:grid-cols-2">
+      {run && <label className="grid gap-2 text-sm font-medium">Run type
+        <select className={selectStyle} value={workout.runType} onChange={e => update({ ...workout, runType: e.target.value })}>
+          {[...new Set([...runTypes, workout.runType])].map(type => <option key={type}>{type}</option>)}
+        </select>
+      </label>}
+      <label className="grid gap-2 text-sm font-medium">Effort (RPE)
+        <select className={selectStyle} value={workout.rpe} onChange={e => update({ ...workout, rpe: e.target.value })}>
+          <option value="">Optional</option>
+          {Array.from({ length: 10 }, (_, i) => <option key={i}>{i + 1}</option>)}
+        </select>
+      </label>
+    </div>
+    {run && <div className="flex items-center gap-5">
+      <label className="inline-flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" className="size-5 accent-blue-500" checked={workout.treadmill} onChange={e => update({ ...workout, treadmill: e.target.checked })} />Treadmill
+      </label>
+      {workout.treadmill && <label className="flex-1 space-y-1 text-sm">Incline (%)
+        <Input inputMode="decimal" placeholder="Optional" value={workout.incline} onChange={e => update({ ...workout, incline: e.target.value })} />
+      </label>}
+    </div>}
+  </section>
+}
+
+export function ActiveSession({ workout }: { workout: Workout }) {
+  const { update, warning } = useWorkout()
+  const [, navigate] = useLocation()
+  const requestedStart = useSearch()
+  const { toast } = useToast()
+  const client = useQueryClient()
+  const [dialog, setDialog] = useState<"finish" | "discard" | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  const wasRunning = useRef(false)
+  const strength = workout.sport === "strength"
+  const paused = workout.startedAt === null
+  const { completed, planned, volume } = totals(workout)
+  const issue = finishIssue(workout)
+  const remaining = planned - completed
+
+  function review() {
+    wasRunning.current = !paused
+    if (!paused) update(toggleTimer(workout))
+    setError("")
+    setDialog("finish")
+  }
+  function cancel() {
+    if (saving) return
+    if (dialog === "finish" && wasRunning.current && paused) update(toggleTimer(workout))
+    setDialog(null)
+  }
+  async function save() {
+    if (saving || issue) return
+    setSaving(true)
+    setError("")
+    try {
+      const payload = finishPayload(workout)
+      let path = "/runs"
+      if (payload.kind === "strength") {
+        const saved = await createLiftSession(payload.body)
+        path = `/lifts/${saved.id}`
+      } else if (payload.kind === "run") {
+        await createRun(payload.body)
+      } else {
+        await createTrainingActivity(payload.body)
+        path = "/runs#activities"
+      }
+      void client.invalidateQueries()
+      update(null)
+      navigate(path, { replace: true })
+      toast({ duration: 2500, title: "Workout saved", description: `${workout.name.trim() || sportNames[workout.sport]} added to your training history.` })
+    } catch {
+      setError("Couldn’t confirm the save. Your session is still here. Check your connection and try again.")
+      setSaving(false)
+    }
+  }
+
+  return <div className="mx-auto max-w-3xl space-y-5 pb-5">
+    <header className="sticky top-0 z-20 -mx-2 bg-background/95 px-2 pb-3 pt-2 backdrop-blur-md sm:mx-0 sm:px-0">
+      <div className={cn(panel, "border-primary/25 bg-gradient-to-br from-blue-500/[.09] via-card to-card p-3 shadow-md sm:p-5")}>
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className={cn(caption, "flex items-center gap-1.5 text-[10px] sm:text-xs", paused ? "text-amber-300" : "text-emerald-400")}>
+              <span className="size-1.5 shrink-0 rounded-full bg-current" />{paused ? "Paused" : sportNames[workout.sport]}
+            </h1>
+            <div className="mt-0.5 text-xl font-bold tracking-tight sm:text-3xl"><Stopwatch workout={workout} /></div>
+          </div>
+          <Button aria-label={paused ? "Resume timer" : "Pause timer"} variant="outline"
+            className="size-11 gap-2 rounded-xl px-0 hover:bg-muted sm:w-auto sm:px-4" onClick={() => update(toggleTimer(workout))}>
+            {paused ? <Play className="size-4 fill-current" /> : <Pause className="size-4 fill-current" />}
+            <span className="hidden sm:inline">{paused ? "Resume" : "Pause"}</span>
+          </Button>
+          <Button className="h-11 gap-1.5 rounded-xl px-3 font-semibold sm:px-6" onClick={review}><Check className="size-4" />Finish</Button>
+        </div>
+        {strength && <div className="mt-3 space-y-2">
+          <div className="flex items-center justify-between text-xs text-muted-foreground sm:text-sm">
+            <span><strong className="text-foreground">{completed} / {planned}</strong> sets done</span>
+            <span className="font-mono font-bold text-foreground">{formatTonnage(volume)}</span>
+          </div>
+          <div role="progressbar" aria-label="Completed sets" aria-valuemin={0} aria-valuenow={completed} aria-valuemax={Math.max(1, planned)}
+            className="h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-emerald-400 transition-[width]" style={{ width: `${planned ? completed * 100 / planned : 0}%` }} />
+          </div>
+        </div>}
+      </div>
+    </header>
+    {requestedStart && <p role="status" className="text-sm text-amber-300">
+      You already have a workout in progress. Finish or discard it before starting another.
+    </p>}
+    {warning && <p className="text-sm text-amber-300" role="alert">{warning}</p>}
+    {strength ? <StrengthLog workout={workout} update={update} /> : <Endurance workout={workout} update={update} />}
+    <label className="block space-y-2">
+      <span className={caption}>Session notes</span>
+      <Textarea className="min-h-24 rounded-xl bg-card text-base" placeholder="How did it feel?" value={workout.notes}
+        onChange={e => update({ ...workout, notes: e.target.value })} />
+    </label>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-xs text-muted-foreground">{!warning && "Draft saved in this browser"}</span>
+      <button onClick={() => setDialog("discard")} className="flex min-h-11 items-center gap-1.5 text-sm font-medium text-red-400 hover:underline">
+        <Trash2 className="size-4" />Discard session
+      </button>
+    </div>
+    {dialog !== null && <Dialog open onOpenChange={open => { if (!open) cancel() }}>
+      <DialogContent className={dialogStyle}>
+        {dialog === "discard" ? <>
+          <DialogTitle>Discard this session?</DialogTitle>
+          <DialogDescription>This clears your timer and current entries. Saved workouts and templates will stay in your history.</DialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={cancel}>Keep training</Button>
+            <Button variant="destructive" onClick={() => { update(null); navigate("/workout", { replace: true }) }}>Discard</Button>
+          </div>
+        </> : <>
+          <DialogTitle className="text-xl">Finish workout?</DialogTitle>
+          <DialogDescription className="break-words">{workout.name.trim() || sportNames[workout.sport]} · Timer paused</DialogDescription>
+          <div className="flex flex-wrap justify-between gap-4 rounded-xl bg-muted/50 p-4">
+            <div><p className={caption}>Duration</p><strong><Stopwatch workout={workout} /></strong></div>
+            {strength && <>
+              <div><p className={caption}>Sets</p><strong>{completed} / {planned}</strong></div>
+              <div><p className={caption}>Volume</p><strong>{formatTonnage(volume)}</strong></div>
+            </>}
+          </div>
+          {strength && remaining > 0 && completed > 0 && <p className="text-sm text-amber-300">Only checked sets will be saved. {remaining} unchecked {remaining === 1 ? "set will" : "sets will"} be left out.</p>}
+          {!strength && workout.sport !== "sauna" && <fieldset disabled={saving}><Distance workout={workout} update={update} /></fieldset>}
+          {(issue || error) && <p role="alert" className="text-sm text-amber-300">{issue || error}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={saving} onClick={cancel}>Go back</Button>
+            <Button disabled={!!issue || saving} onClick={save}>{saving ? "Saving…" : "Save workout"}</Button>
+          </div>
+        </>}
+      </DialogContent>
+    </Dialog>}
+  </div>
+}

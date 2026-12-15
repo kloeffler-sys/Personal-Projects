@@ -1,0 +1,189 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import {
+  clock, draftSchema, elapsedMs, finishIssue, finishPayload, keyFor, newExercise,
+  newSet, previousRows, setIssue, startWorkout, toggleTimer, totals,
+} from "../src/workout/model.ts"
+
+const start = new Date(2026, 11, 15, 23, 59, 45).getTime()
+const restore = workout => draftSchema.parse(JSON.parse(JSON.stringify(workout)))
+const checked = (weight, reps, rpe = "") => ({ ...newSet(weight, reps), done: true, rpe })
+
+test("pause and resume count only active time, including across a reload and midnight", () => {
+  const workout = startWorkout({ sport: "run" }, start)
+  assert.equal(workout.date, "2026-12-15")
+  assert.equal(elapsedMs(workout, start - 500), 0)
+  const paused = restore(toggleTimer(workout, start + 12_750))
+  assert.equal(paused.startedAt, null)
+  assert.equal(elapsedMs(paused, start + 60_000), 12_750)
+  const resumed = restore(toggleTimer(paused, start + 60_000))
+  assert.equal(elapsedMs(resumed, start + 75_500), 28_250)
+  const stopped = toggleTimer(resumed, start + 75_500)
+  assert.equal(finishPayload({ ...stopped, distance: "0.1" }, start + 150_000).body.durationSeconds, 28)
+  assert.equal(stopped.date, workout.date)
+  assert.equal(stopped.id, workout.id)
+  assert.equal(clock(3_661.9), "01:01:01")
+})
+
+test("a saved draft keeps checked and unfinished rows, notes, and the original retry ID", () => {
+  const workout = startWorkout({ sport: "strength" }, start)
+  workout.notes = "  Keep the same weight next week.  "
+  workout.exercises = [newExercise("Squat", [checked(185, 5, "8"), newSet("187.", "")])]
+  const saved = restore(workout)
+  assert.deepEqual(saved, workout)
+  const { body } = finishPayload(saved, start + 20_000)
+  assert.equal(body.clientSessionId, workout.id)
+  assert.equal(body.notes, "Keep the same weight next week.")
+  assert.equal(draftSchema.safeParse({ ...saved, id: "not-a-uuid" }).success, false)
+  assert.equal(draftSchema.safeParse({ ...saved, accumulatedMs: -1 }).success, false)
+  saved.exercises[0].sets[0].done = "false"
+  assert.equal(draftSchema.safeParse(saved).success, false)
+})
+
+test("starting a template sorts blocks without altering it or sharing set objects", () => {
+  const template = {
+    name: "Pull day",
+    exercises: [
+      { orderIndex: 1, exerciseName: "Row", defaultSets: 2, defaultWeightLbs: 82.5, defaultReps: 8 },
+      { orderIndex: 0, exerciseName: "Pull-up", defaultSets: 1, defaultWeightLbs: null, defaultReps: 4 },
+    ],
+  }
+  const workout = startWorkout({ template }, start)
+  const [pullUp, row] = workout.exercises
+  assert.equal(workout.sport, "strength")
+  assert.equal(workout.name, template.name)
+  assert.deepEqual(workout.exercises.map(ex => ex.name), ["Pull-up", "Row"])
+  assert.equal(pullUp.sets[0].weight, "")
+  assert.deepEqual(totals(workout), { completed: 0, planned: 3, volume: 0 })
+  assert.notEqual(row.sets[0].id, row.sets[1].id)
+  row.sets[0].weight = "90"
+  assert.equal(row.sets[1].weight, "82.5")
+  assert.equal(row.sets[1].reps, "8")
+  assert.equal(template.exercises[0].defaultWeightLbs, 82.5)
+  assert.notEqual(startWorkout({ template }, start).id, workout.id)
+})
+
+test("repeating a lift copies working numbers without prior effort, notes, or completion", () => {
+  const lift = {
+    name: "Accessories", notes: "Last week", durationSeconds: 500,
+    exercises: [
+      { exerciseName: "Dip", sets: [{ weightLbs: 0, reps: 12, rpe: 9 }, { weightLbs: 10, reps: 8, rpe: 8 }] },
+      { exerciseName: "Curl", sets: [] },
+    ],
+  }
+  const workout = startWorkout({ lift }, start)
+  assert.equal(workout.name, lift.name)
+  assert.equal(workout.notes, "")
+  assert.equal(elapsedMs(workout, start), 0)
+  assert.deepEqual(workout.exercises.flatMap(ex => ex.sets.map(({ id, ...set }) => set)), [
+    { weight: "0", reps: "12", rpe: "", done: false },
+    { weight: "10", reps: "8", rpe: "", done: false },
+    { weight: "", reps: "", rpe: "", done: false },
+  ])
+  workout.exercises[0].sets[0].reps = "14"
+  assert.equal(lift.exercises[0].sets[0].reps, 12)
+  assert.equal(startWorkout({ lift: { ...lift, name: null } }, start).name, "Strength")
+})
+
+test("duplicate exercise blocks continue at the correct previous set after normalization", () => {
+  const bench = {
+    exerciseName: " BENCH   press ", sessionId: 8, date: "2026-12-10",
+    sets: [95, 105, 110, 115].map(weightLbs => ({ weightLbs, reps: 6, rpe: 8 })),
+  }
+  const exercises = [
+    newExercise("Bench press", [newSet(), newSet()]),
+    newExercise("Row"), newExercise("bench\tPress"), newExercise("BENCH PRESS"),
+  ]
+  assert.equal(keyFor("  Bench\n Press  "), "bench press")
+  const rows = previousRows(exercises, [bench])
+  assert.deepEqual(rows.map(row => row.offset), [0, 0, 2, 3])
+  assert.equal(rows[1].history, undefined)
+  assert.deepEqual(rows.map(row => row.history?.sets[row.offset]?.weightLbs), [95, undefined, 110, 115])
+})
+
+test("progress, volume, and saving only count checked sets and restart numbering per exercise", () => {
+  const workout = startWorkout({ sport: "strength" }, start)
+  workout.exercises = [
+    newExercise("Squat", [newSet(), checked(125.5, 4, "7"), newSet(300, 6), checked(135, 3)]),
+    newExercise("Curl"), newExercise("Push-up", [newSet(), checked(0, 10)]),
+  ]
+  assert.deepEqual(totals(workout), { completed: 3, planned: 7, volume: 907 })
+  const result = finishPayload(workout, start + 3_661_999)
+  assert.equal(result.kind, "strength")
+  assert.equal(result.body.durationSeconds, 3661)
+  assert.deepEqual(result.body.exercises, [
+    { exerciseName: "Squat", sets: [
+      { setNumber: 1, weightLbs: 125.5, reps: 4, rpe: 7 },
+      { setNumber: 2, weightLbs: 135, reps: 3, rpe: undefined },
+    ] },
+    { exerciseName: "Push-up", sets: [{ setNumber: 1, weightLbs: 0, reps: 10, rpe: undefined }] },
+  ])
+})
+
+test("bodyweight is explicit, and invalid checked rows or empty sessions cannot be saved", () => {
+  const workout = startWorkout({ sport: "strength" }, start)
+  assert.throws(() => finishPayload(workout, start), /completed set/i)
+  assert.equal(setIssue(checked(0, 1, "10")), null)
+  assert.equal(setIssue(checked("999999.99", 10, "1")), null)
+  for (const invalid of [
+    checked("", 5), checked(-1, 5), checked("1.234", 5), checked(1_000_000, 5),
+    checked(0, 0), checked(0, "1.5"), checked(0, "1e2"), checked(0, 2_147_483_648),
+    checked(0, 5, "0"), checked(0, 5, "11"), checked(0, 5, "7.5"),
+  ]) {
+    workout.exercises = [newExercise("Squat", [checked(50, 3), invalid])]
+    assert.ok(setIssue(invalid))
+    assert.throws(() => finishPayload(workout, start))
+  }
+})
+
+test("a repeated run shows the old effort, but requires a fresh distance and starts a new clock", () => {
+  const run = { type: "Tempo", distanceMiles: 6.22, durationSeconds: 3681, treadmill: true, inclinePercent: 1.5, rpe: 8 }
+  const workout = startWorkout({ run }, start)
+  assert.equal(workout.reference, "6.22 mi · 01:01:21")
+  assert.equal(workout.distance, "")
+  assert.equal(workout.rpe, "")
+  assert.ok(finishIssue(workout))
+  const result = finishPayload({ ...workout, distance: "5.125", rpe: "6" }, start + 1_234_500)
+  assert.equal(result.kind, "run")
+  assert.deepEqual(result.body, {
+    clientSessionId: workout.id, date: workout.date, durationSeconds: 1234, notes: undefined,
+    type: "Tempo", distanceMiles: 5.125, treadmill: true, inclinePercent: 1.5, rpe: 6,
+  })
+  assert.equal(finishPayload({ ...workout, distance: "2", treadmill: false }, start).body.inclinePercent, null)
+})
+
+test("run distance and treadmill incline respect precision and range", () => {
+  const run = startWorkout({ sport: "run" }, start)
+  for (const distance of ["", "-1", "0", "1.1234", "100000", "NaN"]) assert.ok(finishIssue({ ...run, distance }))
+  for (const incline of ["-1", "30.1", "1.25"]) {
+    assert.ok(finishIssue({ ...run, distance: "1", treadmill: true, incline }))
+  }
+  assert.equal(finishIssue({ ...run, distance: "0.001", treadmill: true, incline: "30" }), null)
+})
+
+test("cross-training uses activity payloads with exact seconds and compatible whole minutes", () => {
+  for (const sport of ["cycling", "swimming", "elliptical", "stairmaster", "sauna"]) {
+    const workout = startWorkout({ sport }, start)
+    const result = finishPayload({ ...workout, distance: "1.25", rpe: "5" }, start + 98_000)
+    assert.equal(result.kind, "activity")
+    assert.equal(result.body.activityType, sport)
+    assert.equal(result.body.durationSeconds, 98)
+    assert.equal(result.body.durationMinutes, 2)
+    assert.equal(result.body.distanceMiles, sport === "sauna" ? null : 1.25)
+    assert.equal(result.body.rpe, 5)
+    assert.equal(finishPayload(workout, start).body.durationSeconds, 1)
+    assert.equal(finishPayload(workout, start).body.durationMinutes, 1)
+  }
+  assert.ok(finishIssue({ ...startWorkout({ sport: "cycling" }, start), distance: "1.234" }))
+})
+
+test("repeated activities prefer exact time and fall back to minutes for old entries", () => {
+  const activity = { activityType: "cycling", distanceMiles: 15, durationSeconds: 3567, durationMinutes: 59, rpe: 7 }
+  const workout = startWorkout({ activity }, start)
+  assert.equal(workout.sport, "cycling")
+  assert.equal(workout.reference, "15 mi · 00:59:27")
+  assert.equal(workout.distance, "")
+  assert.equal(workout.rpe, "")
+  const legacy = startWorkout({ activity: { ...activity, distanceMiles: null, durationSeconds: null } }, start)
+  assert.equal(legacy.reference, "00:59:00")
+})

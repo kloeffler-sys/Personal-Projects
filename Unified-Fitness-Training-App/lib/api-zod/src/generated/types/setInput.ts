@@ -7,9 +7,25 @@
  */
 
 export interface SetInput {
+  /**
+     * @minimum 0
+     * @maximum 999999.99
+     */
   weightLbs: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   reps: number;
-  /** @nullable */
+  /**
+     * @minimum 1
+     * @maximum 10
+     * @nullable
+     */
   rpe?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   setNumber?: number;
 }

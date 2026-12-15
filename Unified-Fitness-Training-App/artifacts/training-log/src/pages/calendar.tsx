@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import { formatWorkoutDuration } from "@/lib/workout-duration"
 import "./calendar.css"
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "")
@@ -30,6 +31,8 @@ interface RunActivity {
 
 interface LiftActivity {
   id: number
+  name?: string | null
+  durationSeconds?: number | null
   notes: string | null
   exerciseNames: string[]
   tonnage: number
@@ -39,6 +42,7 @@ interface OtherActivity {
   id: number
   activityType: string
   durationMinutes: number
+  durationSeconds?: number | null
   distanceMiles: number | null
   rpe: number | null
   notes: string | null
@@ -50,7 +54,6 @@ interface DayData {
   activities: OtherActivity[]
   totalMiles: number
   totalTonnage: number
-  totalActivityMinutes: number
 }
 
 interface CalendarData {
@@ -60,15 +63,6 @@ interface CalendarData {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = seconds % 60
-  const mm = String(m).padStart(2, "0")
-  const ss = String(s).padStart(2, "0")
-  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`
-}
 
 function formatPace(seconds: number, miles: number): string {
   if (!miles) return "—"
@@ -143,7 +137,9 @@ export default function CalendarPage() {
         day.lifts.forEach((lift) => {
           evts.push({
             id: `lift-${lift.id}`,
-            title: lift.exerciseNames.length ? lift.exerciseNames[0]! + (lift.exerciseNames.length > 1 ? ` +${lift.exerciseNames.length - 1}` : "") : "Lift",
+            title: lift.name?.trim() || (lift.exerciseNames.length
+              ? lift.exerciseNames[0]! + (lift.exerciseNames.length > 1 ? ` +${lift.exerciseNames.length - 1}` : "")
+              : "Lift"),
             date,
             backgroundColor: "#f97316",
             borderColor: "transparent",
@@ -154,7 +150,7 @@ export default function CalendarPage() {
           const label = activityLabels[activity.activityType] ?? activity.activityType
           evts.push({
             id: `activity-${activity.id}`,
-            title: `${label} · ${activity.durationMinutes}m`,
+            title: `${label} · ${activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes}m`}`,
             date,
             backgroundColor: activityColors[activity.activityType] ?? "#64748b",
             borderColor: "transparent",
@@ -282,7 +278,10 @@ function renderEventContent(arg: EventContentArg) {
 
 function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; onClose: () => void }) {
   const d = new Date(date + "T12:00:00")
-  const label = d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })
+  const activitySeconds = day.activities.reduce(
+    (total, activity) => total + (activity.durationSeconds ?? activity.durationMinutes * 60),
+    0,
+  )
 
   return (
     <Card className="border-border/60 animate-in slide-in-from-right-4 duration-200">
@@ -297,7 +296,7 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
               {d.toLocaleDateString(undefined, { month: "long", day: "numeric" })}
             </h3>
           </div>
-          <Button variant="ghost" size="icon" className="size-7 shrink-0" onClick={onClose}>
+          <Button variant="ghost" size="icon" aria-label="Close day details" className="size-7 shrink-0" onClick={onClose}>
             <X className="size-4" />
           </Button>
         </div>
@@ -316,9 +315,9 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
               {day.totalTonnage >= 1000 ? `${(day.totalTonnage / 1000).toFixed(1)}k` : day.totalTonnage} lbs
             </Badge>
           )}
-          {day.totalActivityMinutes > 0 && (
+          {activitySeconds > 0 && (
             <Badge variant="outline" className="font-mono">
-              {day.totalActivityMinutes} min cross-training / recovery
+              {formatWorkoutDuration(activitySeconds)} cross-training / recovery
             </Badge>
           )}
         </div>
@@ -346,7 +345,7 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
                 </div>
                 <div className="grid grid-cols-2 gap-1 text-sm">
                   <span className="font-mono font-bold">{run.distanceMiles.toFixed(2)} mi</span>
-                  <span className="text-muted-foreground text-right">{formatDuration(run.durationSeconds)}</span>
+                  <span className="text-muted-foreground text-right">{formatWorkoutDuration(run.durationSeconds)}</span>
                   <span className="text-xs text-muted-foreground col-span-2">
                     {formatPace(run.durationSeconds, run.distanceMiles)}
                     {run.avgHr ? ` • ${run.avgHr} bpm avg` : ""}
@@ -372,8 +371,10 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
             </p>
             {day.lifts.map((lift) => (
               <div key={lift.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
+                {lift.name?.trim() && <p className="text-sm font-semibold break-words">{lift.name}</p>}
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-mono text-orange-400 font-bold">
+                    {lift.durationSeconds != null && <>{formatWorkoutDuration(lift.durationSeconds)} · </>}
                     {lift.tonnage >= 1000 ? `${(lift.tonnage / 1000).toFixed(1)}k` : lift.tonnage} lbs volume
                   </span>
                   <Link href={`/lifts/${lift.id}`}>
@@ -413,7 +414,9 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ color, backgroundColor: `${color}22` }}>
                       {label}
                     </span>
-                    <span className="text-xs font-mono font-semibold">{activity.durationMinutes} min</span>
+                    <span className="text-xs font-mono font-semibold">
+                      {activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes} min`}
+                    </span>
                   </div>
                   <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3">
                     {activity.distanceMiles != null && <span>{activity.distanceMiles.toFixed(2)} mi</span>}
