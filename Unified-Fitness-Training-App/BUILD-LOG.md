@@ -81,3 +81,17 @@ The summary and charts share the same selection. The five time-based charts use 
 | Build | Type checks and production builds passed. Vite still reports the existing tooltip source-map warning and large frontend bundle. |
 
 The browser checks used synthetic data and simulated viewport widths. Physical phone lock and recovery, GPS recording and cross-device draft synchronization remain unverified or unavailable. This is still a single-athlete prototype. The next milestone is to separate scheduled sessions from completed training.
+
+## December 15, 2026 · Settings page and appearance
+
+[Settings](artifacts/training-log/src/pages/settings.tsx) now has four directly accessible sections. The sidebar and mobile gear open Settings. **Customize** on the dashboard still opens the chart picker in place. Both versions use the same controls and save to the same profile field.
+
+- **Appearance** offers Dark, Light and System. Each browser remembers its choice. Dark remains the default. Light mode uses stronger foreground colors for charts, labels, activity chips and calendar entries.
+- **Notifications** stores three independent choices for future mobile alerts. [Migration 0003](lib/db/migrations/0003_notification_preferences.sql) starts them all off. No push service, device permissions or scheduled sends were added.
+- **Connected apps** now owns the Strava controls and authorization feedback. The API callback path stays the same. It checks the authorization state before exchanging a code. Run imports ignore generic workouts, rides and swims. Profile retains the athlete’s identity and training preferences.
+
+### Verification
+
+The production build and all 19 frontend and 10 API checks passed. The API suite used a disposable PostgreSQL database. It checked independent notification updates and simulated a Strava connection, import, repeat import and disconnect. The sample feed contained a run, trail run, virtual run, generic workout, bike ride and swim. Exactly the three runs were added. A second import added none. The saved runs survived disconnecting.
+
+Browser checks covered all four sections at six widths from 320 to 1440 pixels, changes through both dashboard controls, failed saves and retries, theme changes after a reload, live system appearance changes, and returning to an active ride after switching themes. The notification preferences survived reloads without changing dashboard or training choices. The local preview has no live Strava credentials. No external authorization, real activity import or mobile delivery was tested. The existing Vite bundle-size and tooltip source-map warnings remain.

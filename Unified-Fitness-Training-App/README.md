@@ -33,9 +33,18 @@ Check each completed set. Only checked sets contribute to progress, volume and t
 
 The browser saves a draft as you edit. Return from the banner on another screen or reopen the same site in the same browser profile. A running timer includes time away. A paused timer stays paused. If saving fails, keep the draft and retry. Clearing site data removes the draft. A server connection is required to save to history.
 
-## Personalize the dashboard
+## Settings and profile
 
-Select **Settings** in the sidebar or **Customize** beside **At a glance**. On a phone, the gear and **Profile** button are above the dashboard. Select one or more sports and choose **Save changes**. **Reset to defaults** selects running and lifting. **Cancel** leaves the saved selection alone.
+Open [Settings](http://127.0.0.1:5173/settings) from the sidebar or use the gear above the dashboard on a phone. Each section has its own link.
+
+| Section | What it controls | Where it is saved |
+| --- | --- | --- |
+| [Dashboard](http://127.0.0.1:5173/settings) | Choose one or more activities for **At a glance**. The dashboard’s **Customize** button opens the same choices in place. | Select **Save changes** to update the training profile. |
+| [Appearance](http://127.0.0.1:5173/settings/appearance) | **Dark** is the default. **Light** uses a light background and **System** follows the device, including changes while the app is open. | The current browser remembers changes immediately. |
+| [Notifications](http://127.0.0.1:5173/settings/notifications) | Choose workout reminders, activity import alerts and weekly summaries for future mobile support. All start off. No alerts are sent or scheduled. | Select **Save preferences** to update the training profile. |
+| [Connected apps](http://127.0.0.1:5173/settings/connected-apps) | Connect Strava, import runs for the last 30, 60 or 90 days, or disconnect. Disconnecting preserves imported runs. | The server stores the connection. Strava requires server credentials. |
+
+In Dashboard settings, **Reset to defaults** selects running and lifting. **Discard changes** restores the saved selection. In the matching dashboard dialog, **Cancel** leaves the saved selection alone.
 
 Running charts show miles. Lifting charts show pounds lifted. Cycling, swimming, elliptical, StairMaster and sauna charts show time. Each chart covers 26 weeks starting on Mondays. The summary follows your selection, while the overall workout count and recent activity still include every sport.
 
@@ -57,8 +66,15 @@ pnpm dev
 Open [the dashboard](http://127.0.0.1:5173/). Vite forwards `/api` to Express on port 8080. [Check API health](http://127.0.0.1:5173/api/healthz) if the dashboard is blank. Stop both servers with **Ctrl+C**. For later sessions, set `DATABASE_URL` and run `pnpm dev` from the app directory.
 
 - For a **new database**, use the schema push above. The original Replit post-merge script also runs a schema push.
-- For an **existing baseline database**, back it up and apply both [workout](lib/db/migrations/0001_active_workouts.sql) and [profile](lib/db/migrations/0002_profile_settings.sql) migrations in order before starting the new server. From the app directory, run `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0001_active_workouts.sql -f lib/db/migrations/0002_profile_settings.sql`. Historical lifts with unknown durations stay untimed. Existing goals and favorites stay in place.
-- Local logging works without a Strava account. The optional flow reads `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` on the server. The local callback is `http://127.0.0.1:5173/api/strava/callback`. Keep tokens, credentials, database backups and personal workout exports out of Git.
+- For an **existing database**, back it up first. From the app directory apply any missing migrations in order before launching the new server. For a database already running the active workout and profile update, only [0003](lib/db/migrations/0003_notification_preferences.sql) is new. Existing names, goals, dashboard choices and workout history stay in place.
+
+  ```sh
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0001_active_workouts.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0002_profile_settings.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0003_notification_preferences.sql
+  ```
+
+- Local logging works without a Strava account. The optional flow reads `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` on the server. The default local callback is `http://127.0.0.1:5173/api/strava/callback`. Authorization returns to **Settings → Connected apps**. **Setup required** means the server cannot start authorization yet. Keep tokens, credentials, database backups and personal workout exports out of Git.
 - `pnpm test` checks calendar dates, timer continuity, draft recovery, copying workouts, completed sets, save payloads, settings and weekly activity totals. `pnpm run build` runs the workspace type checks and builds the API, web app and Replit mockup sandbox. These checks need no database.
 - For [API regression tests](artifacts/api-server/test/active-workouts.test.mjs), set `UFT_TEST_POSTGRES_URL` to a local maintenance connection such as `postgresql://127.0.0.1:5432/template1` with permission to create databases. Run `node --test artifacts/api-server/test/active-workouts.test.mjs`. The test creates an isolated database, starts a separate API on a free port and drops the test database afterward. It skips when the variable is absent.
 
@@ -76,6 +92,7 @@ Before inviting another athlete, add sign-in, per-athlete data ownership, author
 | Location | Responsibility |
 | --- | --- |
 | [Training log](artifacts/training-log/src/) | React, Vite, Tailwind, React Query, FullCalendar and Recharts |
+| [Settings](artifacts/training-log/src/pages/settings.tsx) | Dashboard controls, browser theme, future mobile notification preferences and connected services |
 | [Active workout](artifacts/training-log/src/workout/) | Session timer, browser draft, workout picker, strength checklist and finish review |
 | [API routes](artifacts/api-server/src/routes/) | Express routes, history, totals, templates, plans and Strava |
 | [Database schema](lib/db/src/schema/) | PostgreSQL tables defined with Drizzle |
