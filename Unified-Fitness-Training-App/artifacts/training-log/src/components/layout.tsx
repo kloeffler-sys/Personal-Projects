@@ -1,12 +1,18 @@
 import { Link, useLocation } from "wouter"
-import { Activity, Dumbbell, LayoutDashboard, LineChart, Plus, Calendar, Trophy, UserRound } from "lucide-react"
+import { Activity, Dumbbell, LayoutDashboard, LineChart, Plus, Calendar, Trophy, UserRound, Timer, ArrowRight } from "lucide-react"
+
+import { Stopwatch } from "@/workout/store"
+import { useWorkout } from "@/workout/context"
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation()
+  const { workout } = useWorkout()
+  const onWorkout = location === "/workout"
 
   // Desktop sidebar nav — ordered for visual grouping
   const desktopNav = [
     { icon: LayoutDashboard, label: "Dashboard", href: "/" },
+    { icon: Timer,           label: "Workout",   href: "/workout" },
     { icon: Activity,        label: "Runs",      href: "/runs" },
     { icon: Dumbbell,        label: "Lifts",     href: "/lifts" },
     { icon: LineChart,       label: "Progress",  href: "/progress" },
@@ -27,9 +33,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
     location === href || (href !== "/" && location.startsWith(href))
 
   return (
-    <div className="flex min-h-[100dvh] w-full bg-background dark:bg-background">
+    <div className="flex h-[100dvh] w-full bg-background dark:bg-background">
       {/* ── Desktop sidebar ─────────────────────────────────────────────── */}
-      <nav className="w-16 md:w-64 flex-shrink-0 border-r border-border bg-card flex flex-col justify-between hidden sm:flex">
+      <nav className="w-16 md:w-64 flex-shrink-0 overflow-y-auto border-r border-border bg-card flex flex-col justify-between hidden sm:flex">
         <div className="p-4 flex flex-col gap-6">
           {/* Logo */}
           <div className="flex items-center gap-3 px-2 pt-1">
@@ -96,13 +102,22 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* ── Page content ─────────────────────────────────────────────────── */}
-      <main className="flex-1 overflow-auto pb-20 sm:pb-0 relative">
-        <div className="max-w-6xl mx-auto p-4 md:p-8 space-y-8 min-h-full">
-          <div className="sm:hidden flex justify-end -mb-4">
+      <main key={location} className="min-w-0 flex-1 overflow-auto pb-20 sm:pb-0 relative">
+        <div className="max-w-6xl mx-auto p-4 md:p-8 min-h-full">
+          {!onWorkout && <div className="mb-4 flex items-center justify-between gap-2 sm:hidden">
+            {workout || location === "/" ? <span /> : <Link href="/workout" className="flex items-center gap-2 text-sm font-semibold text-primary">
+              <Timer className="size-4" />Start workout
+            </Link>}
             <Link href="/profile" data-testid="link-profile-header" className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card px-3 py-2 text-xs font-semibold text-muted-foreground">
               <UserRound className="size-4 text-primary" /> Profile
             </Link>
-          </div>
+          </div>}
+          {workout && !onWorkout && <Link href="/workout" className="mb-5 flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-400/[.07] px-4 py-3 text-emerald-300">
+            <Timer className="size-5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">Return to {workout.name.trim() || "workout"}</span>
+            <span className="text-xs font-medium">{workout.startedAt === null && "Paused "}<Stopwatch workout={workout} /></span>
+            <ArrowRight className="size-4 shrink-0" />
+          </Link>}
           {children}
         </div>
       </main>

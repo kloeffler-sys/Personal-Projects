@@ -1,9 +1,11 @@
 import { useGetDashboard, useGetRunStats } from "@workspace/api-client-react"
 import { formatDistance, formatPace, formatTonnage } from "@/lib/utils"
+import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Link } from "wouter"
-import { Activity, ArrowRight, Dumbbell, Flame, Trophy } from "lucide-react"
+import { Activity, ArrowRight, Dumbbell, Flame, Play, Trophy } from "lucide-react"
+import { useWorkout } from "@/workout/context"
 import { DashboardProgress } from "@/components/dashboard-progress"
 
 function activityHref(type: string, id: number) {
@@ -13,6 +15,7 @@ function activityHref(type: string, id: number) {
 }
 
 export default function Dashboard() {
+  const { workout } = useWorkout()
   const { data, isLoading } = useGetDashboard()
   const { data: runStats } = useGetRunStats({ weeks: 12 })
 
@@ -31,7 +34,10 @@ export default function Dashboard() {
     )
   }
 
-  if (!data) return null
+  if (!data) return <div className="space-y-4">
+    <p role="alert">Training history is unavailable.</p>
+    <Link href="/workout" className="text-primary underline">{workout ? "Return to workout" : "Start workout"}</Link>
+  </div>
 
   const mostFrequentRun = runStats?.typeBreakdown[0]?.type
   const summaryCards = [
@@ -73,10 +79,15 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5 pb-3 animate-in fade-in zoom-in-95 duration-500">
-      <header>
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">Training overview</p>
-        <h1 className="text-3xl font-bold tracking-tight font-sans">Unified Fitness Training</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Where to log all of your training.</p>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">Training overview</p>
+          <h1 className="text-3xl font-bold tracking-tight font-sans">Unified Fitness Training</h1>
+        </div>
+        {!workout && <Link href="/workout" data-testid="start-workout"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 font-semibold text-white transition hover:bg-primary/90 sm:w-auto">
+          <Play className="size-4 fill-current" />Start workout
+        </Link>}
       </header>
 
       <section aria-label="Training summary" className="grid grid-cols-2 gap-2.5 xl:grid-cols-4 xl:gap-3">
@@ -103,8 +114,8 @@ export default function Dashboard() {
               <CardTitle className="text-base font-semibold">Recent activity</CardTitle>
               <p className="mt-0.5 text-xs text-muted-foreground">Your latest training sessions</p>
             </div>
-            <Link href="/runs" data-testid="link-dashboard-all-activity" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary hover:underline">
-              View all <ArrowRight className="size-3" />
+            <Link href={workout ? "/runs" : "/workout?tab=history"} data-testid="link-dashboard-all-activity" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary hover:underline">
+              {workout ? "Runs & activities" : "View all"} <ArrowRight className="size-3" />
             </Link>
           </CardHeader>
           <CardContent className="p-0">
@@ -137,6 +148,9 @@ export default function Dashboard() {
                         <Icon className="size-3.5" />
                       </span>
                       <span className="min-w-0 flex-1 truncate text-xs font-medium sm:text-sm">{activity.summary}</span>
+                      {activity.durationSeconds != null && <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                        {formatWorkoutDuration(activity.durationSeconds)}
+                      </span>}
                       <time className="shrink-0 text-[10px] text-muted-foreground sm:text-xs">
                         {new Date(`${activity.date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                       </time>

@@ -1,0 +1,163 @@
+import { z } from "zod"
+import type { LiftSessionDetail, PreviousLiftExercise, Run, TrainingActivity } from "@workspace/api-client-react"
+import type { WorkoutTemplate } from "../pages/templates"
+import { localDateInput } from "../lib/training.ts"
+
+export const types = ["strength", "run", "cycling", "swimming", "elliptical", "stairmaster", "sauna"] as const
+export type Sport = typeof types[number]
+
+export const sportNames: Record<Sport, string> = {
+  strength: "Strength", run: "Run", cycling: "Bike", swimming: "Swim",
+  elliptical: "Elliptical", stairmaster: "StairMaster", sauna: "Sauna",
+}
+
+const rowSchema = z.object({
+  id: z.string(), weight: z.string(), reps: z.string(), rpe: z.string(), done: z.boolean(),
+})
+const exerciseSchema = z.object({
+  id: z.string(), name: z.string(), sets: z.array(rowSchema),
+})
+export const draftSchema = z.object({
+  id: z.string().uuid(), date: z.string(), sport: z.enum(types), name: z.string(),
+  startedAt: z.number().nullable(), accumulatedMs: z.number().nonnegative(),
+  notes: z.string(), exercises: z.array(exerciseSchema),
+  distance: z.string(), runType: z.string(), treadmill: z.boolean(), incline: z.string(),
+  rpe: z.string(), reference: z.string(),
+})
+export type Workout = z.infer<typeof draftSchema>
+export type WorkoutSet = z.infer<typeof rowSchema>
+export type WorkoutExercise = z.infer<typeof exerciseSchema>
+export type Start = { sport: Sport } | { template: WorkoutTemplate } |
+  { lift: LiftSessionDetail } | { run: Run } | { activity: TrainingActivity }
+
+export const keyFor = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase()
+
+export function newSet(weight: number | string | null = "", reps: number | string = ""): WorkoutSet {
+  return { id: crypto.randomUUID(), weight: String(weight ?? ""), reps: String(reps), rpe: "", done: false }
+}
+
+export function newExercise(name: string, sets = [newSet()]): WorkoutExercise {
+  return { id: crypto.randomUUID(), name: name.trim(), sets }
+}
+
+export function startWorkout(source: Start, now = Date.now()): Workout {
+  const sport = "sport" in source ? source.sport : "run" in source ? "run"
+    : "activity" in source ? source.activity.activityType : "strength"
+  const result: Workout = {
+    id: crypto.randomUUID(), date: localDateInput(new Date(now)), sport,
+    name: sportNames[sport], startedAt: now, accumulatedMs: 0, exercises: [],
+    distance: "", rpe: "", notes: "", runType: "Easy", treadmill: false, incline: "", reference: "",
+  }
+
+  if ("template" in source) {
+    result.name = source.template.name.slice(0, 120)
+    result.exercises = [...source.template.exercises].sort((a, b) => a.orderIndex - b.orderIndex)
+      .map(ex => newExercise(ex.exerciseName, Array.from({ length: ex.defaultSets },
+        () => newSet(ex.defaultWeightLbs, ex.defaultReps))))
+  } else if ("lift" in source) {
+    result.name = source.lift.name || "Strength"
+    result.exercises = source.lift.exercises.map(ex => newExercise(ex.exerciseName,
+      ex.sets.length ? ex.sets.map(set => newSet(set.weightLbs, set.reps)) : [newSet()]))
+  } else if ("run" in source || "activity" in source) {
+    const previous = "run" in source ? source.run : source.activity
+    const seconds = previous.durationSeconds ?? ("durationMinutes" in previous ? previous.durationMinutes * 60 : 0)
+    result.reference = [previous.distanceMiles ? `${previous.distanceMiles} mi` : "", clock(seconds)].filter(Boolean).join(" · ")
+    if ("run" in source) {
+      result.runType = source.run.type
+      result.treadmill = source.run.treadmill
+      result.incline = String(source.run.inclinePercent ?? "")
+    }
+  }
+  return result
+}
+
+export function elapsedMs(workout: Workout, now = Date.now()) {
+  return workout.accumulatedMs + (workout.startedAt == null ? 0 : Math.max(0, now - workout.startedAt))
+}
+
+export function toggleTimer(workout: Workout, now = Date.now()): Workout {
+  return workout.startedAt === null
+    ? { ...workout, startedAt: now }
+    : { ...workout, startedAt: null, accumulatedMs: elapsedMs(workout, now) }
+}
+
+export function clock(seconds: number): string {
+  const total = Math.floor(seconds)
+  return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
+    .map(part => String(part).padStart(2, "0")).join(":")
+}
+
+export function setIssue(set: WorkoutSet): string | null {
+  if (!/^\d+(\.\d{1,2})?$/.test(set.weight) || Number(set.weight) > 999999.99)
+    return "Enter weight in pounds, or 0 for bodyweight."
+  if (!/^\d+$/.test(set.reps) || Number(set.reps) < 1 || Number(set.reps) > 2147483647)
+    return "Enter a whole number of reps above zero."
+  if (set.rpe && !/^(?:[1-9]|10)$/.test(set.rpe)) return "Use a whole effort rating from 1 to 10."
+  return null
+}
+
+export function totals(workout: Workout) {
+  const sets = workout.exercises.flatMap(ex => ex.sets)
+  const done = sets.filter(s => s.done)
+  return {
+    completed: done.length, planned: sets.length,
+    volume: done.reduce((v, s) => v + Number(s.weight) * Number(s.reps), 0),
+  }
+}
+
+// A repeated lift may contain the same movement in multiple blocks.
+export function previousRows(exercises: WorkoutExercise[], history: PreviousLiftExercise[]) {
+  const byName = new Map(history.map(ex => [keyFor(ex.exerciseName), ex]))
+  const used = new Map<string, number>()
+  return exercises.map(ex => {
+    const key = keyFor(ex.name)
+    const offset = used.get(key) ?? 0
+    used.set(key, offset + ex.sets.length)
+    return { history: byName.get(key), offset }
+  })
+}
+
+export function finishIssue(w: Workout): string | null {
+  if (w.sport === "strength") {
+    if (!totals(w).completed) return "Check off at least one completed set before finishing."
+    for (const ex of w.exercises) {
+      for (const set of ex.sets) if (set.done && setIssue(set)) return setIssue(set)
+    }
+  } else {
+    if (w.rpe && !/^(?:[1-9]|10)$/.test(w.rpe)) return "Use a whole effort rating from 1 to 10."
+    if (w.sport === "run" && !w.distance) return "Enter your run distance in miles."
+    const miles = Number(w.distance)
+    const pattern = w.sport === "run" ? /^\d+(\.\d{1,3})?$/ : /^\d+(\.\d{1,2})?$/
+    if (w.distance && (!pattern.test(w.distance) || miles <= 0 || miles >= 100000))
+      return w.sport === "run" ? "Use a positive distance with up to 3 decimals." : "Use a positive distance with up to 2 decimals."
+    if (w.treadmill && w.incline && (!/^\d+(\.\d)?$/.test(w.incline) || Number(w.incline) > 30))
+      return "Enter an incline from 0 to 30%, with up to one decimal."
+  }
+  return null
+}
+
+export function finishPayload(w: Workout, now = Date.now()) {
+  const issue = finishIssue(w)
+  if (issue) throw new Error(issue)
+  const durationSeconds = Math.max(1, Math.floor(elapsedMs(w, now) / 1000))
+  const fields = { date: w.date, durationSeconds, clientSessionId: w.id, notes: w.notes.trim() || undefined }
+  if (w.sport === "strength") {
+    const exercises = w.exercises.map(ex => ({
+      exerciseName: ex.name,
+      sets: ex.sets.filter(s => s.done).map((s, index) => ({
+        setNumber: index + 1, weightLbs: Number(s.weight), reps: Number(s.reps),
+        rpe: s.rpe ? Number(s.rpe) : undefined,
+      })),
+    })).filter(ex => ex.sets.length)
+    return { kind: "strength" as const, body: { ...fields, name: w.name.trim() || "Strength", exercises } }
+  }
+  const rpe = w.rpe ? Number(w.rpe) : undefined
+  if (w.sport === "run") {
+    return { kind: "run" as const, body: { ...fields, rpe, type: w.runType,
+      distanceMiles: Number(w.distance), treadmill: w.treadmill,
+      inclinePercent: w.treadmill && w.incline ? Number(w.incline) : null } }
+  }
+  return { kind: "activity" as const, body: { ...fields, rpe, activityType: w.sport,
+    durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
+    distanceMiles: w.sport !== "sauna" && w.distance ? Number(w.distance) : null } }
+}

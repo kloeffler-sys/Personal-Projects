@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Plus, ClipboardList, Pencil, Trash2, Dumbbell, ArrowLeft } from "lucide-react"
+import { Plus, ClipboardList, Pencil, Trash2, Dumbbell, ArrowLeft, Play } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "")
@@ -62,27 +62,19 @@ export default function Templates() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex items-center justify-between gap-4">
-        {/* Left: back arrow + title block */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Link href="/lifts">
-            <Button variant="ghost" size="icon" className="shrink-0">
-              <ArrowLeft className="size-5" />
-            </Button>
-          </Link>
+          <Button asChild variant="ghost" size="icon" className="shrink-0">
+            <Link href="/lifts" aria-label="Back to lifts"><ArrowLeft className="size-5" /></Link>
+          </Button>
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">Workout Templates</h1>
-            <p className="text-muted-foreground mt-1">Reusable workout structures for faster logging.</p>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Workout Templates</h1>
+            <p className="text-muted-foreground mt-1">Start a lift with your exercises and sets ready.</p>
           </div>
         </div>
-
-        {/* Right: new template button */}
-        <Link href="/templates/new">
-          <Button className="bg-accent text-accent-foreground hover:bg-accent/90 font-bold shrink-0">
-            <Plus className="size-4 mr-2" />
-            New Template
-          </Button>
-        </Link>
+        <Button asChild variant="outline" className="w-full sm:w-auto gap-2">
+          <Link href="/templates/new"><Plus className="size-4" />New template</Link>
+        </Button>
       </div>
       {isLoading ? (
         <div className="space-y-4">
@@ -100,68 +92,70 @@ export default function Templates() {
                 Create a template to instantly load your favourite exercises when logging a new lift session.
               </p>
             </div>
-            <Link href="/templates/new">
-              <Button variant="outline" className="mt-2">Create your first template</Button>
-            </Link>
+            <Button asChild variant="outline" className="mt-2">
+              <Link href="/templates/new">Create your first template</Link>
+            </Button>
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-4">
           {templates.map((template) => (
-            <Card key={template.id} className="border-border/60 group">
-              <CardHeader className="pb-3 flex flex-row items-start justify-between gap-4">
-                <div>
-                  <CardTitle className="text-xl">{template.name}</CardTitle>
+            <Card key={template.id} className="border-border/60">
+              <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 p-4 pb-3 sm:p-6 sm:pb-3">
+                <div className="min-w-0">
+                  <CardTitle className="text-xl break-words">{template.name}</CardTitle>
                   <p className="text-xs text-muted-foreground mt-1">
                     {template.exercises.length} exercise{template.exercises.length !== 1 ? "s" : ""}
                   </p>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Link href={`/templates/${template.id}`}>
-                    <Button variant="ghost" size="icon" className="size-8 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Pencil className="size-3.5" />
-                    </Button>
-                  </Link>
+                <div className="flex w-full sm:w-auto items-center gap-1">
                   {confirmDeleteId === template.id ? (
-                    <div className="flex items-center gap-2 bg-destructive/10 border border-destructive/30 rounded-md px-3 py-1">
-                      <span className="text-xs font-medium text-destructive">Delete?</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">Delete template?</span>
                       <Button
                         variant="destructive"
                         size="sm"
-                        className="h-6 text-xs px-2"
                         onClick={() => deleteMutation.mutate(template.id)}
                         disabled={deleteMutation.isPending}
-                      >Yes</Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 text-xs px-2"
-                        onClick={() => setConfirmDeleteId(null)}
-                      >No</Button>
+                      >Delete</Button>
+                      <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
                     </div>
                   ) : (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
-                      onClick={() => setConfirmDeleteId(template.id)}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+                    <>
+                      <Button asChild className="mr-1 flex-1 gap-2 bg-accent font-semibold text-slate-950 hover:bg-accent/90">
+                        <Link href={`/workout?template=${template.id}`} aria-label={`Start ${template.name}`} data-testid={`start-template-${template.id}`}>
+                          <Play className="size-4 fill-current" />Start
+                        </Link>
+                      </Button>
+                      <Button asChild variant="ghost" size="icon" className="text-muted-foreground">
+                        <Link href={`/templates/${template.id}`} aria-label={`Edit ${template.name}`}>
+                          <Pencil className="size-4" />
+                        </Link>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete ${template.name}`}
+                        className="text-muted-foreground hover:bg-destructive/15 hover:text-red-400"
+                        onClick={() => setConfirmDeleteId(template.id)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </>
                   )}
                 </div>
               </CardHeader>
-              <CardContent className="pb-5">
+              <CardContent className="px-4 pb-4 sm:px-6 sm:pb-5">
                 <div className="flex flex-wrap gap-2">
-                  {template.exercises
+                  {[...template.exercises]
                     .sort((a, b) => a.orderIndex - b.orderIndex)
                     .map((ex) => (
                     <div
                       key={ex.id}
-                      className="inline-flex items-center gap-2 bg-muted/40 border border-border/40 rounded-md px-3 py-1.5"
+                      className="inline-flex max-w-full flex-wrap items-center gap-2 bg-muted/40 border border-border/40 rounded-md px-3 py-1.5"
                     >
                       <Dumbbell className="size-3 text-muted-foreground shrink-0" />
-                      <span className="text-sm font-medium">{ex.exerciseName}</span>
+                      <span className="min-w-0 break-words text-sm font-medium">{ex.exerciseName}</span>
                       <span className="text-xs text-muted-foreground">
                         {ex.defaultSets}×{ex.defaultReps}
                         {ex.defaultWeightLbs ? ` @ ${ex.defaultWeightLbs}lbs` : ""}

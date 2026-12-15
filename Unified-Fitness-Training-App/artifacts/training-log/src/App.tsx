@@ -4,6 +4,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Route, Switch, Router as WouterRouter } from 'wouter';
 import { Layout } from '@/components/layout';
 
+import WorkoutPage from '@/pages/workout';
+import { WorkoutProvider } from '@/workout/store';
 import NotFound from '@/pages/not-found';
 import Dashboard from '@/pages/dashboard';
 import RunsList from '@/pages/runs';
@@ -27,6 +29,7 @@ function Router() {
     <Layout>
       <Switch>
         <Route path="/" component={Dashboard} />
+        <Route path="/workout" component={WorkoutPage} />
         
         <Route path="/runs" component={RunsList} />
         <Route path="/runs/new" component={LogRunForm} />
@@ -65,7 +68,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <Router />
+          <WorkoutProvider>
+            <Router />
+          </WorkoutProvider>
         </WouterRouter>
         <Toaster />
       </TooltipProvider>
