@@ -25,7 +25,10 @@ app.use(
     },
   }),
 );
-app.use(cors());
+// Local clients use Vite's same-origin proxy.
+if (process.env.REPL_ID || process.env.REPLIT_DEPLOYMENT) {
+  app.use(cors());
+}
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

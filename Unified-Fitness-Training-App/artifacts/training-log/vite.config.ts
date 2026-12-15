@@ -5,30 +5,18 @@ import { defineConfig } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
-const rawPort = process.env.PORT;
-
-if (!rawPort) {
-  throw new Error(
-    'PORT environment variable is required but was not provided.',
-  );
+const onReplit = Boolean(process.env.REPL_ID || process.env.REPLIT_DEPLOYMENT);
+const host = onReplit ? '0.0.0.0' : '127.0.0.1';
+const port = Number(process.env.PORT ?? 5173);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  throw new Error('Invalid PORT');
 }
 
-const port = Number(rawPort);
-
-if (Number.isNaN(port) || port <= 0) {
-  throw new Error(`Invalid PORT value: "${rawPort}"`);
-}
-
-const basePath = process.env.BASE_PATH;
-
-if (!basePath) {
-  throw new Error(
-    'BASE_PATH environment variable is required but was not provided.',
-  );
-}
+// Replit routes /api to Express. Vite provides the same path for local development.
+const proxy = onReplit ? undefined : { '/api': 'http://127.0.0.1:8080' };
 
 export default defineConfig({
-  base: basePath,
+  base: process.env.BASE_PATH ?? '/',
   plugins: [
     react(),
     tailwindcss(),
@@ -67,15 +55,17 @@ export default defineConfig({
   server: {
     port,
     strictPort: true,
-    host: '0.0.0.0',
-    allowedHosts: true,
+    host,
+    proxy,
+    allowedHosts: onReplit ? true : undefined,
     fs: {
       strict: true,
     },
   },
   preview: {
     port,
-    host: '0.0.0.0',
-    allowedHosts: true,
+    host,
+    proxy,
+    allowedHosts: onReplit ? true : undefined,
   },
 });

@@ -144,8 +144,8 @@ export function mapStravaType(sportType: string): string {
 export function getCallbackUrl(): string {
   const domain = process.env["REPLIT_DEV_DOMAIN"];
   if (domain) return `https://${domain}/api/strava/callback`;
-  const port = process.env["PORT"] ?? 8080;
-  return `http://localhost:${port}/api/strava/callback`;
+  // The local Vite proxy serves both /api and the profile page.
+  return "http://127.0.0.1:5173/api/strava/callback";
 }
 
 export function getFrontendUrl(): string {
