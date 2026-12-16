@@ -1,4 +1,4 @@
-import type { PlanTarget, Programming, ScheduledWorkout, WorkoutKind } from "@workspace/planning"
+import type { PlanTarget, Programming, VolumeTarget, ScheduledWorkout, WorkoutKind } from "@workspace/planning"
 
 import { localDateInput } from "./training"
 import type { Sport } from "@/workout/model"
@@ -8,6 +8,7 @@ const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 export interface PlanPhase {
   id: number; planId: number; phaseName: string
   weekStart: number; weekEnd: number
+  volumeTargets: VolumeTarget[]
   weeklyMileageTarget: number | null
   weeklyStrengthSessions: number | null; weeklySpeedSessions: number | null
   notes: string | null

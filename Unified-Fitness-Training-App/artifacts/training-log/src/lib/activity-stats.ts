@@ -13,7 +13,7 @@ function seconds(session: Session) {
 
 export function weeklyStats(sessions: Session[], sport: ActivityType, count: number, today = localDateInput()) {
   const weeks = Array.from({ length: count }, (_, index) => ({
-    week: mondayOf(today, count - 1 - index), seconds: 0, sessions: 0,
+    week: mondayOf(today, count - 1 - index), seconds: 0, sessions: 0, distanceMiles: 0,
   }))
   const byWeek = new Map(weeks.map(week => [week.week, week]))
   let totalSeconds = 0
@@ -30,6 +30,7 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
     sessionCount++
     totalSeconds += duration
     if (sport !== "sauna" && session.distanceMiles && session.distanceMiles > 0) {
+      week.distanceMiles += session.distanceMiles
       distanceMiles += session.distanceMiles
       distanceCount++
     }

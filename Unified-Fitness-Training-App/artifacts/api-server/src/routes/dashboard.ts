@@ -20,11 +20,13 @@ function startOfYear(d: Date): Date {
 }
 
 function toDateStr(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
 function addDays(d: Date, n: number): Date {
-  return new Date(d.getTime() + n * 86400000);
+  const shifted = new Date(d);
+  shifted.setDate(d.getDate() + n);
+  return shifted;
 }
 
 const COMMON_EXERCISES = [
@@ -157,7 +159,7 @@ router.get("/stats/runs", async (req, res): Promise<void> => {
   const cutoff = toDateStr(addDays(weekStart, -7 * (weeks - 1)));
 
   const runs = await db.select().from(runsTable)
-    .where(gte(runsTable.date, cutoff))
+    .where(and(gte(runsTable.date, cutoff), lte(runsTable.date, toDateStr(now))))
     .orderBy(desc(runsTable.date));
 
   // Weekly buckets
@@ -168,11 +170,7 @@ router.get("/stats/runs", async (req, res): Promise<void> => {
   }
 
   for (const r of runs) {
-    const d = new Date(r.date + "T12:00:00Z");
-    const day = d.getDay();
-    const monday = new Date(d);
-    monday.setDate(d.getDate() - ((day === 0 ? 7 : day) - 1));
-    const wk = monday.toISOString().slice(0, 10);
+    const wk = toDateStr(startOfWeek(new Date(r.date + "T12:00:00")));
     if (weekMap.has(wk)) {
       const entry = weekMap.get(wk)!;
       entry.mileage += parseFloat(String(r.distanceMiles));
@@ -227,7 +225,8 @@ router.get("/stats/lifts", async (req, res): Promise<void> => {
   const cutoff = toDateStr(addDays(weekStart, -7 * (weeks - 1)));
 
   const allSessions = await db.select().from(liftSessionsTable);
-  const recentSessions = allSessions.filter(s => s.date >= cutoff);
+  const today = toDateStr(now);
+  const recentSessions = allSessions.filter(s => s.date >= cutoff && s.date <= today);
 
   const allExercises = await db.select().from(exercisesTable);
   const allSets = await db.select().from(liftSetsTable);
@@ -253,11 +252,7 @@ router.get("/stats/lifts", async (req, res): Promise<void> => {
   }
 
   for (const s of recentSessions) {
-    const d = new Date(s.date + "T12:00:00Z");
-    const day = d.getDay();
-    const monday = new Date(d);
-    monday.setDate(d.getDate() - ((day === 0 ? 7 : day) - 1));
-    const wk = monday.toISOString().slice(0, 10);
+    const wk = toDateStr(startOfWeek(new Date(s.date + "T12:00:00")));
     if (!weekMap.has(wk)) continue;
 
     const exercises = exBySession.get(s.id) ?? [];
@@ -267,7 +262,8 @@ router.get("/stats/lifts", async (req, res): Promise<void> => {
 
     const entry = weekMap.get(wk)!;
     entry.tonnage += sessionTonnage;
-    if (sessionTonnage > 0) entry.count += 1;
+    // A logged bodyweight workout or a timer-only session still counts.
+    if (!filterExercise || relevant.length > 0) entry.count += 1;
   }
 
   // Exercise bests (Epley 1RM: w * (1 + r/30))

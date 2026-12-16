@@ -391,6 +391,105 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await get("runs/" + run.workoutId)).id, run.workoutId);
   });
 
+  await t.test("0006 backfills 0004 phases once and preserves edited targets, zeros and speed work", async () => {
+    const migration = await readFile(join(root, "lib/db/migrations/0006_plan_volume_targets.sql"), "utf8");
+    // Recreate the old table shape only inside a rollback in the disposable DB.
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("alter table training_plan_phases drop column volume_targets");
+      const { rows: [plan] } = await client.query("insert into training_plans(name) values ('Upgrade') returning id");
+      await client.query(`insert into training_plan_phases
+        (plan_id, phase_name, week_start, week_end, weekly_mileage_target, weekly_strength_sessions, weekly_speed_sessions)
+        values ($1, 'Base', 1, 3, 12.5, 3, 1), ($1, 'Build', 4, 6, 0, null, 2),
+               ($1, 'Peak', 7, 9, null, 0, 2), ($1, 'Taper', 10, 12, null, null, 0)`, [plan.id]);
+      const phases = async () => (await client.query(
+        "select ctid::text, * from training_plan_phases where plan_id=$1 order by week_start", [plan.id])).rows;
+      await client.query(migration);
+      const rows = await phases();
+      const run = { sport: "run", metric: "miles", value: 12.5 };
+      const lift = { sport: "strength", metric: "sessions", value: 3 };
+      assert.deepEqual(rows.map(p => p.volume_targets), [[run, lift], [{ ...run, value: 0 }], [{ ...lift, value: 0 }], []]);
+      assert.deepEqual(rows.map(p => p.weekly_speed_sessions), [1, 2, 2, 0]);
+      assert.equal(rows[0].weekly_mileage_target, "12.5");
+      assert.equal(rows[0].weekly_strength_sessions, 3);
+      await client.query("update training_plan_phases set volume_targets=$1 where id=$2",
+        [JSON.stringify([{ sport: "cycling", metric: "minutes", value: 120 }]), rows[0].id]);
+      const before = await phases();
+      await client.query(migration);
+      assert.deepEqual(await phases(), before); // Including the physical row identifiers.
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+  });
+
+  await t.test("phase targets round-trip, maintain compatibility fields and invalidate stale editors", async () => {
+    const run = { sport: "run", metric: "miles", value: 22.56 };
+    const bike = { sport: "cycling", metric: "minutes", value: 125 };
+    const lift = { sport: "strength", metric: "sessions", value: 2.5 };
+    const volumeTargets = [run, bike, lift];
+    const phase = { phaseName: "Base", weekStart: 1, weekEnd: 2, weeklySpeedSessions: 1, volumeTargets,
+      weeklyMileageTarget: 10, weeklyStrengthSessions: 4 };
+    const body = { name: "Multi-sport", startDate: "2096-06-01", totalWeeks: 2, phases: [phase] };
+    const response = await post("plans", body);
+    assert.equal(response.status, 201);
+    const created = await response.json();
+    const path = "plans/" + created.id;
+    const phaseId = created.phases[0].id;
+    const patch = data => fetch(base + path + "/phases/" + phaseId, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+    assert.deepEqual((await get(path)).phases[0].volumeTargets, volumeTargets);
+    const stored = async () => (await pool.query(
+      "select volume_targets, weekly_mileage_target, weekly_strength_sessions, weekly_speed_sessions from training_plan_phases where id=$1",
+      [phaseId])).rows[0];
+    assert.deepEqual(await stored(), { volume_targets: volumeTargets, weekly_mileage_target: "22.6",
+      weekly_strength_sessions: 3, weekly_speed_sessions: 1 });
+
+    for (const targets of [[run, { ...run, metric: "minutes" }], [{ ...lift, metric: "miles" }], [{ ...bike, value: -1 }]]) {
+      assert.equal((await post("plans", { ...body, phases: [{ ...phase, volumeTargets: targets }] })).status, 400);
+      assert.equal((await patch({ volumeTargets: targets })).status, 400);
+    }
+    assert.equal((await get(path)).updatedAt, created.updatedAt);
+    const changed = [{ ...run, metric: "minutes", value: 90 }, { ...bike, metric: "miles", value: 50 }];
+    assert.equal((await patch({ volumeTargets: changed, weeklyStrengthSessions: 3 })).status, 200);
+    const updated = await get(path);
+    assert.ok(updated.updatedAt > created.updatedAt);
+    assert.deepEqual(updated.phases[0].volumeTargets, changed);
+    assert.deepEqual(await stored(), { volume_targets: changed, weekly_mileage_target: null,
+      weekly_strength_sessions: null, weekly_speed_sessions: 1 });
+    const stale = await fetch(base + path, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, updatedAt: created.updatedAt }) });
+    assert.equal(stale.status, 409);
+
+    assert.equal((await patch({ weeklyMileageTarget: null, weeklyStrengthSessions: 4 })).status, 200);
+    const merged = [...changed, { ...lift, value: 4 }];
+    assert.deepEqual((await get(path)).phases[0].volumeTargets, merged);
+    assert.equal((await patch({ notes: "Easy week", weeklySpeedSessions: 0 })).status, 200);
+    assert.deepEqual((await get(path)).phases[0].volumeTargets, merged);
+    assert.equal((await patch({ volumeTargets: [], weeklyMileageTarget: 20 })).status, 200);
+    assert.deepEqual(await stored(), { volume_targets: [], weekly_mileage_target: null,
+      weekly_strength_sessions: null, weekly_speed_sessions: 0 });
+  });
+
+  await t.test("legacy-only and preset plan bodies generate weekly volume targets", async () => {
+    const phase = { phaseName: "Base", weekStart: 1, weekEnd: 1, weeklyMileageTarget: 0, weeklyStrengthSessions: 2 };
+    const created = await post("plans", { name: "Older client", totalWeeks: 1, phases: [phase] });
+    assert.equal(created.status, 201);
+    const plan = await created.json();
+    const expected = [{ sport: "run", metric: "miles", value: 0 }, { sport: "strength", metric: "sessions", value: 2 }];
+    assert.deepEqual(plan.phases[0].volumeTargets, expected);
+    const { rows: [stored] } = await pool.query("select volume_targets from training_plan_phases where id=$1", [plan.phases[0].id]);
+    assert.deepEqual(stored.volume_targets, expected);
+    const preset = await post("plans", { name: "Preset", templateType: "prebuilt", prebuiltKey: "hybrid-athlete" });
+    assert.equal(preset.status, 201);
+    for (const p of (await preset.json()).phases) {
+      assert.ok(p.weeklyMileageTarget > 0 && p.weeklyStrengthSessions > 0);
+      assert.deepEqual(p.volumeTargets, [{ ...expected[0], value: p.weeklyMileageTarget }, { ...expected[1], value: p.weeklyStrengthSessions }]);
+    }
+  });
+
   await t.test("Strava returns to Connected apps and imports only running activities", async (t) => {
     // Only the disposable test server receives network requests. These fixtures
     // replace Strava's token exchange and activity feed inside the same process.
@@ -445,5 +544,18 @@ test("workout and profile API", { skip }, async (t) => {
     const runs = await get("runs");
     assert.equal(runs.length, count + 3);
     assert.deepEqual(runs.filter(r => r.stravaId).map(r => r.notes).sort(), ["Run", "TrailRun", "VirtualRun"]);
+  });
+
+  await t.test("weekly stats use local Mondays, count unweighted sessions and exclude future logs", async t => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2030-03-11T12:00:00") });
+    for (const date of ["2030-03-10", "2030-03-11", "2030-03-12"]) {
+      assert.equal((await post("runs", { date, type: "Easy", distanceMiles: 2, durationSeconds: 1200 })).status, 201);
+      assert.equal((await post(lifts, { date, exercises: [block("Bodyweight", set(0))] })).status, 201);
+    }
+    const runs = (await get("stats/runs?weeks=2")).weeklyMileage;
+    assert.deepEqual(runs.map(w => [w.week, w.mileage]), [["2030-03-04", 2], ["2030-03-11", 2]]);
+    const strength = (await get("stats/lifts?weeks=2")).weeklyTonnage;
+    assert.deepEqual(strength.map(w => [w.week, w.sessionCount, w.tonnage]),
+      [["2030-03-04", 1, 0], ["2030-03-11", 1, 0]]);
   });
 });

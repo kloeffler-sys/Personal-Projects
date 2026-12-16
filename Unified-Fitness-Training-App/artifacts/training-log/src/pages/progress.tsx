@@ -1,5 +1,4 @@
-import { trainingDate } from "@/lib/training"
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useLocation, useSearch } from "wouter"
 import { PlanBuilder } from "@/components/plan-builder"
@@ -20,7 +19,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { PhaseEditor } from "@/components/phase-editor"
+import { targetSummary } from "@/lib/volume-draft"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Activity, Dumbbell, LineChart as ChartIcon, Trophy, Target,
@@ -28,10 +28,7 @@ import {
   Calendar, Clock, Zap, Mountain, FlameKindling, BarChart2,
   CheckCircle2, X, Brain,
 } from "lucide-react"
-import {
-  LineChart, Line, ComposedChart, Bar, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, Legend,
-} from "recharts"
+import { WeeklyTonnage, WeeklyVolume } from "@/components/weekly-volume"
 import { useToast } from "@/hooks/use-toast"
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "")
@@ -40,7 +37,7 @@ async function deletePlan(id: number) {
   const response = await fetch(`${API}/api/plans/${id}`, { method: "DELETE" })
   if (!response.ok) throw new Error("Couldn’t delete plan.")
 }
-async function updatePhaseNotes(planId: number, phaseId: number, patch: object) {
+async function updatePhase(planId: number, phaseId: number, patch: object) {
   return fetch(`${API}/api/plans/${planId}/phases/${phaseId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) })
 }
 async function updatePlanNotes(planId: number, notes: string) {
@@ -66,114 +63,42 @@ const phaseColor = (n: string) => PHASE_COLORS[n] ?? { bg: "bg-muted/30", text: 
 const fmtDate = (ds: string) =>
   new Date(ds + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
 
-// ─── Plan projection helpers ──────────────────────────────────────────────────
-
-function getProjectedForWeek(
-  weekStr: string,
-  plan: TrainingPlan,
-): { mileage: number | null; sessions: number | null } {
-  if (!plan.startDate || !plan.phases.length) return { mileage: null, sessions: null }
-  const weekDate = new Date(weekStr + "T12:00:00").getTime()
-  const startDate = new Date(plan.startDate + "T12:00:00").getTime()
-  const weekNum = Math.floor((weekDate - startDate) / (7 * 86400000)) + 1
-  const phase = plan.phases.find((p) => weekNum >= p.weekStart && weekNum <= p.weekEnd)
-  if (!phase) return { mileage: null, sessions: null }
-  return {
-    mileage: phase.weeklyMileageTarget,
-    sessions: phase.weeklyStrengthSessions,
-  }
-}
-
-// ─── Custom recharts tooltip ──────────────────────────────────────────────────
-
-function ChartTooltip({ active, payload, label, unit }: any) {
-  if (!active || !payload?.length) return null
-  const dateLabel = trainingDate(label).toLocaleDateString(undefined, { month: "short", day: "numeric" })
-  return (
-    <div className="bg-popover border border-border p-3 rounded-md shadow-md text-sm space-y-1">
-      <p className="font-bold mb-1">{dateLabel}</p>
-      {payload.map((entry: any, i: number) => (
-        <p key={i} style={{ color: entry.color ?? entry.stroke }} className="font-mono flex justify-between gap-4">
-          <span className="font-sans font-medium text-muted-foreground">{entry.name}:</span>
-          <span>{entry.value != null ? `${entry.value.toLocaleString()} ${unit ?? ""}` : "—"}</span>
-        </p>
-      ))}
-    </div>
-  )
-}
-
 // ─── Plan phase row (editable) ────────────────────────────────────────────────
 
 function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: number; onUpdated: () => void }) {
   const [editing, setEditing] = useState(false)
-  const [notes, setNotes] = useState(phase.notes ?? "")
-  const [mileage, setMileage] = useState(phase.weeklyMileageTarget != null ? String(phase.weeklyMileageTarget) : "")
-  const [strength, setStrength] = useState(phase.weeklyStrengthSessions != null ? String(phase.weeklyStrengthSessions) : "")
-  const [speed, setSpeed] = useState(phase.weeklySpeedSessions != null ? String(phase.weeklySpeedSessions) : "")
   const { toast } = useToast()
   const c = phaseColor(phase.phaseName)
-
-  async function save() {
-    const response = await updatePhaseNotes(planId, phase.id, {
-      notes: notes || null,
-      weeklyMileageTarget: mileage ? parseFloat(mileage) : null,
-      weeklyStrengthSessions: strength ? parseInt(strength) : null,
-      weeklySpeedSessions: speed ? parseInt(speed) : null,
-    }).catch(() => null)
-    if (!response?.ok) return void toast({ title: "Couldn’t update phase. Check your targets and try again.", variant: "destructive" })
-    toast({ title: `${phase.phaseName} phase updated` })
-    setEditing(false); onUpdated()
+  async function save(patch: Partial<PlanPhase>) {
+    const response = await updatePhase(planId, phase.id, patch).catch(() => null)
+    if (!response?.ok) return false
+    toast({ title: phase.phaseName + " phase updated" })
+    setEditing(false)
+    onUpdated()
+    return true
   }
-
-  return (
-    <div className={`rounded-lg border p-3 space-y-2 ${c.bg} ${c.border}`}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-3 break-words">
-          <span className={`min-w-0 text-sm font-bold ${c.text}`}>{phase.phaseName}</span>
-          <span className="text-xs text-muted-foreground">Wk {phase.weekStart}–{phase.weekEnd}</span>
-        </div>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap justify-end">
-          {phase.weeklyMileageTarget != null && (
-            <span className="flex items-center gap-1"><Activity className="size-3" />{phase.weeklyMileageTarget} mi/wk</span>
-          )}
-          {phase.weeklyStrengthSessions != null && (
-            <span className="flex items-center gap-1"><Dumbbell className="size-3" />{phase.weeklyStrengthSessions}× lifts</span>
-          )}
-          {phase.weeklySpeedSessions != null && (
-            <span className="flex items-center gap-1"><Zap className="size-3" />{phase.weeklySpeedSessions}× speed</span>
-          )}
-          <Button variant="ghost" size="icon" aria-label={"Edit " + phase.phaseName} className="size-6" onClick={() => setEditing(!editing)}>
-            <Pencil className="size-3" />
-          </Button>
-        </div>
+  return <div className={cn("space-y-2 rounded-lg border p-3", c.bg, c.border)}>
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className={cn("break-words text-sm font-bold", c.text)}>{phase.phaseName}</span>
+        <span className="text-xs text-muted-foreground">Wk {phase.weekStart}–{phase.weekEnd}</span>
       </div>
-      {!editing && phase.notes && (
-        <p className="text-xs text-muted-foreground italic leading-relaxed">{phase.notes}</p>
-      )}
-      {editing && (
-        <div className="space-y-2 pt-1 border-t border-border/30">
-          <div className="grid grid-cols-3 gap-2">
-            <div><label className="text-xs text-muted-foreground">Mi/wk</label>
-              <Input type="number" step="0.5" value={mileage} onChange={(e) => setMileage(e.target.value)} className="h-8 text-sm mt-1" /></div>
-            <div><label className="text-xs text-muted-foreground">Lifts/wk</label>
-              <Input type="number" min="0" max="7" value={strength} onChange={(e) => setStrength(e.target.value)} className="h-8 text-sm mt-1" /></div>
-            <div><label className="text-xs text-muted-foreground">Speed/wk</label>
-              <Input type="number" min="0" max="7" value={speed} onChange={(e) => setSpeed(e.target.value)} className="h-8 text-sm mt-1" /></div>
-          </div>
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Phase notes…" className="resize-none text-sm" rows={2} />
-          <div className="flex gap-2 justify-end">
-            <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
-            <Button size="sm" onClick={save} className="font-semibold">Save</Button>
-          </div>
-        </div>
-      )}
+      {!editing && <Button variant="ghost" size="icon" aria-label={"Edit " + phase.phaseName} className="size-8 shrink-0"
+        onClick={() => setEditing(true)}><Pencil className="size-3.5" /></Button>}
     </div>
-  )
+    {editing ? <PhaseEditor phase={phase} cancel={() => setEditing(false)} save={save} /> : <>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium tabular-nums">
+        {phase.volumeTargets.map(target => <span key={target.sport}>{sportNames[target.sport]} {targetSummary([target])}</span>)}
+        {phase.weeklySpeedSessions != null && <span>Speed {phase.weeklySpeedSessions}/wk</span>}
+      </div>
+      {phase.notes && <p className="break-words text-xs italic leading-relaxed text-muted-foreground">{phase.notes}</p>}
+    </>}
+  </div>
 }
 
 // ─── Plan card ────────────────────────────────────────────────────────────────
 
-function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: () => void }) {
+function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: (volume?: boolean) => void }) {
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const [expanded, setExpanded] = useState(false)
@@ -263,17 +188,18 @@ function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: () => void }) {
           </div>
         )}
 
-        {plan.templateType === "custom" && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {sessions.length ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
-              className="flex flex-wrap items-center gap-1 text-left text-xs text-muted-foreground hover:text-primary">
-              <span className="font-medium text-primary">{expanded ? "Hide" : "View"} {sessions.length} {sessions.length === 1 ? "session" : "sessions"}</span>
-              {completedCount > 0 && <span>· {completedCount} completed</span>}
-              {skippedCount > 0 && <span>· {skippedCount} skipped</span>}
-            </button> : <p className="text-xs text-muted-foreground">No sessions scheduled</p>}
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={edit}><Pencil className="size-3.5" /> Edit plan & schedule</Button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {sessions.length ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+            className="flex flex-wrap items-center gap-1 text-left text-xs text-muted-foreground hover:text-primary">
+            <span className="font-medium text-primary">{expanded ? "Hide" : "View"} {sessions.length} {sessions.length === 1 ? "session" : "sessions"}</span>
+            {completedCount > 0 && <span>· {completedCount} completed</span>}
+            {skippedCount > 0 && <span>· {skippedCount} skipped</span>}
+          </button> : <p className="text-xs text-muted-foreground">No sessions scheduled</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => edit(true)}><Pencil className="size-3.5" /> Edit plan</Button>
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => edit()}><Calendar className="size-3.5" /> Schedule</Button>
           </div>
-        )}
+        </div>
 
         {expanded && (
           <div className="space-y-4 pt-2 border-t border-border/40">
@@ -327,18 +253,21 @@ function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: () => void }) {
 
 function PlansTab() {
   const [, navigate] = useLocation()
-  const editId = Number(new URLSearchParams(useSearch()).get("edit"))
-  const [creating, setCreating] = useState(false)
+  const params = new URLSearchParams(useSearch())
+  const editId = Number(params.get("edit"))
+  const step = params.get("step")
+  const creating = params.get("new") === "1"
+  const create = () => navigate("/progress?tab=plans&new=1")
   const { data: plans, isLoading, isError, refetch } = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000 })
   const { data: prebuiltTemplates = [] } = useQuery({ queryKey: ["plansPrebuilt"], queryFn: fetchPrebuiltTemplates, staleTime: Infinity })
 
-  const editing = plans?.find(p => p.id === editId && p.templateType === "custom")
-  const edit = (id: number) => {
-    navigate("/progress?tab=plans&edit=" + id)
+  const editing = plans?.find(p => p.id === editId)
+  const edit = (id: number, volume?: boolean) => {
+    navigate("/progress?tab=plans&edit=" + id + (volume ? "&step=volume" : ""))
     window.scrollTo(0, 0)
   }
-  if (creating || editing) return <PlanBuilder key={editing?.id ?? "new"} plan={editing} templates={prebuiltTemplates}
-    onClose={() => { setCreating(false); if (editId) navigate("/progress?tab=plans", { replace: true }) }} />
+  if (creating || editing) return <PlanBuilder key={(editing?.id ?? "new") + "-" + step} initialStep={step} plan={editing} templates={prebuiltTemplates}
+    onClose={() => navigate("/progress?tab=plans", { replace: true })} />
 
   const activePlans = plans?.filter((p) => p.currentWeek <= p.totalWeeks) ?? []
   const completedPlans = plans?.filter((p) => p.currentWeek > p.totalWeeks) ?? []
@@ -350,7 +279,7 @@ function PlansTab() {
           <p className="text-muted-foreground text-sm">Structure your training toward a goal or event.</p>
         </div>
         <Button className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-bold"
-          onClick={() => setCreating(true)}>
+          onClick={create}>
           <Plus className="size-4" /> New Plan
         </Button>
       </div>
@@ -369,7 +298,7 @@ function PlansTab() {
                 Create a training plan to track your progress toward a race or goal.
               </p>
             </div>
-            <Button variant="outline" onClick={() => setCreating(true)}>Create your first plan</Button>
+            <Button variant="outline" onClick={create}>Create your first plan</Button>
           </CardContent>
         </Card>
       ) : (
@@ -377,13 +306,13 @@ function PlansTab() {
           {activePlans.length > 0 && (
             <>
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active ({activePlans.length})</p>
-              {activePlans.map((plan) => <PlanCard key={plan.id} plan={plan} edit={() => edit(plan.id)} />)}
+              {activePlans.map((plan) => <PlanCard key={plan.id} plan={plan} edit={volume => edit(plan.id, volume)} />)}
             </>
           )}
           {completedPlans.length > 0 && (
             <div className="pt-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Completed ({completedPlans.length})</p>
-              {completedPlans.map((plan) => <PlanCard key={plan.id} plan={plan} edit={() => edit(plan.id)} />)}
+              {completedPlans.map((plan) => <PlanCard key={plan.id} plan={plan} edit={volume => edit(plan.id, volume)} />)}
             </div>
           )}
         </div>
@@ -401,73 +330,25 @@ export default function Progress() {
   const [weeks, setWeeks] = useState("12")
   const [liftExerciseFilter, setLiftExerciseFilter] = useState("all")
 
-  const runParams = { weeks: Number(weeks) }
-  const liftParams = liftExerciseFilter === "all" ? runParams : { ...runParams, exerciseName: liftExerciseFilter }
-  const runs = useGetRunStats(runParams, {
-    query: { queryKey: getGetRunStatsQueryKey(runParams), enabled: sport === "run" },
+  const weekParams = { weeks: Number(weeks) }
+  const liftParams = liftExerciseFilter === "all" ? weekParams : { ...weekParams, exerciseName: liftExerciseFilter }
+  const runs = useGetRunStats(weekParams, {
+    query: { queryKey: getGetRunStatsQueryKey(weekParams), enabled: !showingPlans && sport === "run" },
   })
-  const lifts = useGetLiftStats(liftParams, {
-    query: { queryKey: getGetLiftStatsQueryKey(liftParams), enabled: sport === "strength" },
+  const lifts = useGetLiftStats(weekParams, {
+    query: { queryKey: getGetLiftStatsQueryKey(weekParams), enabled: !showingPlans && sport === "strength" },
   })
+  // Exercise selection narrows tonnage only. Plan volume includes every workout.
+  const filtered = useGetLiftStats(liftParams, {
+    query: { queryKey: getGetLiftStatsQueryKey(liftParams), enabled: !showingPlans && sport === "strength" && liftExerciseFilter !== "all" },
+  })
+  const tonnage = liftExerciseFilter === "all" ? lifts : filtered
   const runStats = runs.data
   const mostFrequent = [...(runStats?.typeBreakdown ?? [])].sort((a, b) => b.count - a.count)[0]
   const liftStats = lifts.data
   const { data: exerciseNames } = useGetExerciseNames({
-    query: { queryKey: getGetExerciseNamesQueryKey(), enabled: sport === "strength" },
+    query: { queryKey: getGetExerciseNamesQueryKey(), enabled: !showingPlans && sport === "strength" },
   })
-
-  // Plans remain independent. Only running and strength have plan overlays.
-  const { data: plans } = useQuery({
-    queryKey: ["plans"], queryFn: fetchPlans, staleTime: 60_000, enabled: sport === "run" || sport === "strength",
-  })
-
-  // Pick the best active plan for each chart overlay
-  const activePlanWithMileage = useMemo(() =>
-    plans?.filter((p) => p.currentWeek > 0 && p.currentWeek <= p.totalWeeks && p.focusAreas.includes("Endurance") && p.startDate)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0] ?? null,
-    [plans]
-  )
-  const activePlanWithStrength = useMemo(() =>
-    plans?.filter((p) => p.currentWeek > 0 && p.currentWeek <= p.totalWeeks &&
-      (p.focusAreas.includes("Strength") || p.focusAreas.includes("Hypertrophy")) && p.startDate)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0] ?? null,
-    [plans]
-  )
-
-  // Merge projected mileage into run chart data
-  const runChartData = useMemo(() => {
-    if (!runStats?.weeklyMileage) return []
-    return runStats.weeklyMileage.map((w: { week: string; mileage: number }) => {
-      const proj = activePlanWithMileage
-        ? getProjectedForWeek(w.week, activePlanWithMileage).mileage
-        : null
-      return { ...w, projectedMileage: proj }
-    })
-  }, [runStats, activePlanWithMileage])
-
-  const averageTonnagePerLift = useMemo(() => {
-    const loggedWeeks = liftStats?.weeklyTonnage.filter((week) => week.sessionCount > 0) ?? []
-    const totalSessions = loggedWeeks.reduce((sum, week) => sum + week.sessionCount, 0)
-    if (totalSessions === 0) return 0
-    return loggedWeeks.reduce((sum, week) => sum + week.tonnage, 0) / totalSessions
-  }, [liftStats])
-
-  // Estimate planned weekly tonnage using the athlete's recent average per-session volume.
-  const liftChartData = useMemo(() => {
-    if (!liftStats?.weeklyTonnage) return []
-    return liftStats.weeklyTonnage.map((w: { week: string; tonnage: number }) => {
-      const plannedSessions = activePlanWithStrength
-        ? getProjectedForWeek(w.week, activePlanWithStrength).sessions
-        : null
-      const projectedTonnage = plannedSessions != null && averageTonnagePerLift > 0
-        ? Math.round(averageTonnagePerLift * plannedSessions)
-        : null
-      return { ...w, projectedTonnage }
-    })
-  }, [liftStats, activePlanWithStrength, averageTonnagePerLift])
-
-  const hasRunProjection = activePlanWithMileage != null
-  const hasLiftProjection = activePlanWithStrength != null && averageTonnagePerLift > 0
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
@@ -521,7 +402,7 @@ export default function Progress() {
             <Skeleton className="h-[400px] w-full" />
           ) : (
             <>
-              <p className="text-xs text-muted-foreground">Totals are all-time. The timeframe applies to weekly mileage.</p>
+              <p className="text-xs text-muted-foreground">Totals are all-time. The timeframe applies to weekly training.</p>
               <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 <Card className="min-w-0"><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Miles</CardTitle></CardHeader>
                   <CardContent className="p-4 pt-0">
@@ -552,54 +433,7 @@ export default function Progress() {
                 </Card>
               </div>
 
-              <Card className="bg-card border-border pt-4">
-                <CardContent>
-                  <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
-                    <h3 className="text-lg font-bold flex items-center gap-2">
-                      <ChartIcon className="size-5 text-primary" /> Weekly Mileage
-                    </h3>
-                    {hasRunProjection && (
-                      <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1.5">
-                          <span className="inline-block w-6 h-0.5 bg-primary rounded" />
-                          Actual
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <span className="inline-block w-6 border-t-2 border-dashed border-[var(--plot-run-plan)]" />
-                          Projected Plan Volume ({activePlanWithMileage!.name})
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="h-[280px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={runChartData} margin={{ top: 5, right: 20, bottom: 5, left: -20 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                        <XAxis dataKey="week" stroke="hsl(var(--muted-foreground))" fontSize={12}
-                          tickFormatter={(v) => trainingDate(v).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                          tickMargin={10} />
-                        <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12}
-                          tickFormatter={(v) => `${v} mi`} />
-                        <Tooltip content={<ChartTooltip unit="mi" />} />
-                        {hasRunProjection && <Legend verticalAlign="top" height={0} wrapperStyle={{ display: "none" }} />}
-                        <Line type="monotone" dataKey="mileage" name="Actual" stroke="hsl(var(--primary))"
-                          strokeWidth={3} dot={{ r: 4, fill: "hsl(var(--primary))", strokeWidth: 0 }}
-                          activeDot={{ r: 6 }} connectNulls />
-                        {hasRunProjection && (
-                          <Line type="stepAfter" dataKey="projectedMileage" name="Projected Plan Volume"
-                            stroke="var(--plot-run-plan)" strokeWidth={2} strokeDasharray="6 4"
-                            dot={false} activeDot={{ r: 4, fill: "var(--plot-run-plan)" }} connectNulls />
-                        )}
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                  {!hasRunProjection && (
-                    <p className="text-xs text-muted-foreground text-center mt-3">
-                      Create an Endurance plan in Progress → Plans to see projected mileage.
-                    </p>
-                  )}
-                </CardContent>
-              </Card>
+              <WeeklyVolume sport="run" actuals={runStats.weeklyMileage.map(w => ({ week: w.week, miles: w.mileage }))} />
             </>
           ))}
 
@@ -607,7 +441,7 @@ export default function Progress() {
             <Skeleton className="h-[400px] w-full" />
           ) : (
             <>
-              <p className="text-xs text-muted-foreground">Totals and records are all-time. Filters apply to weekly tonnage.</p>
+              <p className="text-xs text-muted-foreground">Totals and records are all-time. The exercise filter applies only to weekly tonnage.</p>
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
                 <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Volume</CardTitle></CardHeader>
                   <CardContent className="p-4 pt-0">
@@ -629,55 +463,10 @@ export default function Progress() {
                 </Card>
               </div>
 
-              <Card className="bg-card border-border pt-4">
-                <CardContent>
-                  <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
-                    <h3 className="text-lg font-bold flex items-center gap-2">
-                      <ChartIcon className="size-5 text-accent" /> Weekly Tonnage
-                    </h3>
-                    {hasLiftProjection && (
-                      <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1.5">
-                          <span className="inline-block w-4 h-3 rounded-sm bg-[var(--plot-lift)]/80" />
-                          Actual volume
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <span className="inline-block w-6 border-t-2 border-dashed border-[var(--plot-lift-plan)]" />
-                          Projected Plan Volume ({activePlanWithStrength!.name})
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="h-[280px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={liftChartData} margin={{ top: 5, right: 20, bottom: 5, left: -20 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                        <XAxis dataKey="week" stroke="hsl(var(--muted-foreground))" fontSize={12}
-                          tickFormatter={(v) => trainingDate(v).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                          tickMargin={10} />
-                        <YAxis yAxisId="tonnage" stroke="hsl(var(--muted-foreground))" fontSize={12}
-                          tickFormatter={(v) => `${(v / 1000).toFixed(1)}k`} />
-                        <Tooltip content={<ChartTooltip unit="lbs" />} cursor={{ fill: "hsl(var(--muted)/0.3)" }} />
-                        <Bar yAxisId="tonnage" dataKey="tonnage" name="Tonnage"
-                          fill="var(--plot-lift)" radius={[4, 4, 0, 0]} />
-                        {hasLiftProjection && (
-                          <Line yAxisId="tonnage" type="stepAfter" dataKey="projectedTonnage"
-                            name="Projected Plan Volume" stroke="var(--plot-lift-plan)" strokeWidth={2}
-                            strokeDasharray="6 4" dot={false}
-                            activeDot={{ r: 4, fill: "var(--plot-lift-plan)" }} connectNulls />
-                        )}
-                      </ComposedChart>
-                    </ResponsiveContainer>
-                  </div>
-                  {!hasLiftProjection && (
-                    <p className="text-xs text-muted-foreground text-center mt-3">
-                      {activePlanWithStrength
-                        ? "Log lifting sessions with sets and weights to establish a tonnage baseline for this plan."
-                        : "Create a Strength or Hypertrophy plan in Progress → Plans to see projected lifting volume."}
-                    </p>
-                  )}
-                </CardContent>
-              </Card>
+              <WeeklyVolume sport="strength" actuals={liftStats.weeklyTonnage.map(w => ({ week: w.week, sessions: w.sessionCount }))} />
+              {tonnage.isError ? <StatsError retry={() => tonnage.refetch()} /> : tonnage.data
+                ? <WeeklyTonnage weeks={tonnage.data.weeklyTonnage} />
+                : <Skeleton className="h-80 w-full" />}
 
               {liftStats.exerciseBests.length > 0 && (
                 <Card className="bg-card border-border">
@@ -721,7 +510,7 @@ export default function Progress() {
             </>
           ))}
 
-          {sport !== "run" && sport !== "strength" && <ActivityTrends sport={sport} weeks={Number(weeks)} />}
+          {sport !== "run" && sport !== "strength" && <ActivityTrends key={sport} sport={sport} weeks={Number(weeks)} />}
         </TabsContent>
 
         {/* ── PLANS TAB ───────────────────────────────────────────────────── */}

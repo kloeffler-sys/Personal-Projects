@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react"
 import { useGetTrainingProfile } from "@workspace/api-client-react"
-import { addDays, outlineError, programmingSchema, programmingWindow, validDate, weeksBetween, type Cadence, type PlanSession } from "@workspace/planning"
+import { addDays, volumeTargetsSchema, outlineError, programmingSchema, programmingWindow, validDate, weeksBetween, type Cadence, type PlanSession } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -14,12 +14,15 @@ import { useToast } from "@/hooks/use-toast"
 import { savePlan, type PrebuiltTemplate, type TrainingPlan } from "@/lib/plans"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
+import { ChooseTargetSports } from "@/components/volume-fields"
+import { enteredTargets, suggestedSports, targetRows } from "@/lib/volume-draft"
+import type { Sport } from "@/workout/model"
 
-const steps = ["Goal", "Outline", "Schedule"]
+const steps = ["Goal", "Phases & volume", "Schedule"]
 const focuses = ["Endurance", "Strength", "Speed", "Power", "Hypertrophy"]
 
-export function PlanBuilder({ plan: initial, templates, onClose }: {
-  plan?: TrainingPlan; templates: PrebuiltTemplate[]; onClose: () => void
+export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: {
+  plan?: TrainingPlan; initialStep?: string | null; templates: PrebuiltTemplate[]; onClose: () => void
 }) {
   // Keep the same revision while editing, even if a background refetch
   // finds a newer plan. The API will flag the conflict on save.
@@ -28,7 +31,8 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
   const client = useQueryClient()
   const { data: profile } = useGetTrainingProfile()
   const today = localDateInput()
-  const [step, setStep] = useState(plan ? 2 : 0)
+  const [step, setStep] = useState(!plan || initialStep === "goal" ? 0 : initialStep === "volume" ? 1 : 2)
+  const [validationAttempt, setValidationAttempt] = useState(0)
   const [custom, setCustom] = useState(true)
   const [key, setKey] = useState("")
   const [name, setName] = useState(plan?.name ?? "")
@@ -41,6 +45,14 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
   const [phases, setPhases] = useState<Phase[]>(plan?.phases ?? [])
   // Keep the editable schedule separate from read-only workout outcomes.
   const [original] = useState(() => plan?.programming ? programmingSchema.parse(plan.programming).sessions : [])
+  const [selection, setSelection] = useState<Sport[] | null>(() => plan
+    ? Array.from(new Set(plan.phases.flatMap(p => p.volumeTargets.map(t => t.sport)))) : null)
+  const sports = selection ?? suggestedSports(focus, profile?.primarySport)
+  function phaseValues(phase: Phase) {
+    const { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions } = phase
+    const volumeTargets = enteredTargets(targetRows(sports, phase.volumeTargets))
+    return { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions, volumeTargets }
+  }
   const [sessions, setSessions] = useState<PlanSession[]>(original)
   const [cadence, setCadence] = useState<Cadence>({
     interval: plan?.programming?.interval ?? "weeks", weeks: plan?.programming?.weeks ?? 1,
@@ -56,8 +68,8 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
     mutationFn: () => savePlan({
       name: name.trim(), eventName: event.trim() || null, startDate: start, targetDate: target || null,
       totalWeeks: weeks, focusAreas: focus, notes: notes.trim() || null, updatedAt: plan?.updatedAt,
-      templateType: custom ? "custom" : "prebuilt", prebuiltKey: custom ? null : key,
-      phases: custom ? outline : undefined,
+      templateType: plan?.templateType ?? (custom ? "custom" : "prebuilt"), prebuiltKey: plan?.prebuiltKey ?? (custom ? null : key),
+      phases: custom ? outline.map(phaseValues) : undefined,
       programming: custom ? { ...cadence, sessions } : undefined,
     }, plan?.id),
     onSuccess: async () => {
@@ -105,8 +117,9 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
     document.getElementById("plan-builder")?.scrollIntoView({ block: "start" })
   }
 
-  function advance() {
-    if (save.isPending) return
+  function advance(next = step + 1) {
+    if (save.isPending || next === step) return
+    if (next < step) return move(next)
     if (!custom && !key) return setError("Choose a template.")
     if (!name.trim()) return setError("Give your plan a name.")
     if (!validDate(start)) return setError("Choose a start date.")
@@ -114,18 +127,24 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
     if (!focus.length) return setError("Choose at least one focus.")
     if (!custom) return save.mutate()
     const issue = windowError(cadence)
-    if (issue) return setError(issue)
-    if (step === 0) {
-      if (!phases.length) setPhases([newPhase(weeks)])
-      return move(1)
+    if (issue) {
+      if (step === 2) setValidationAttempt(i => i + 1)
+      return setError(issue)
     }
-    const problem = outlineError(outline, weeks)
-    if (problem) return setError(problem)
-    if (outline.some(p => (p.weeklyMileageTarget ?? 0) < 0 || (p.weeklyMileageTarget ?? 0) > 99999.9 ||
-        [p.weeklySpeedSessions, p.weeklyStrengthSessions].some(v => v != null && (!Number.isInteger(v) || v < 0 || v > 100)))) {
-      return setError("Use non-negative mileage and whole session counts from 0 to 100.")
+    const proposed = outline.length ? outline : [newPhase(weeks)]
+    if (!phases.length) setPhases(proposed)
+    if (next === 1) return move(1)
+    const problem = outlineError(proposed, weeks)
+    if (problem) {
+      if (step !== 1) move(1)
+      return setError(problem)
     }
-    if (step === 1) {
+    if (proposed.map(phaseValues).some(p => !volumeTargetsSchema.safeParse(p.volumeTargets).success ||
+        (p.weeklySpeedSessions != null && (!Number.isInteger(p.weeklySpeedSessions) || p.weeklySpeedSessions < 0 || p.weeklySpeedSessions > 100)))) {
+      if (step !== 1) move(1)
+      return setError("Use targets from 0 to 99,999.9 and whole speed session counts from 0 to 100.")
+    }
+    if (next === 2) {
       if (scanned.length) {
         const { contains } = programmingWindow(start, end, today, cadence)
         const accepted = scanned.filter(s => contains(s.date))
@@ -136,7 +155,10 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
       return move(2)
     }
     const checked = programmingSchema.safeParse({ ...cadence, sessions })
-    if (!checked.success) return setError("Check session names, dates and durations. Use 1–1,440 whole minutes or leave the duration blank.")
+    if (!checked.success) {
+      setValidationAttempt(i => i + 1)
+      return setError("Check the highlighted session before saving.")
+    }
     save.mutate()
   }
   const score = (template: PrebuiltTemplate) => {
@@ -153,10 +175,12 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
         <CardTitle className="min-w-0 truncate text-lg">{plan ? "Edit " + name : "Create a plan"}</CardTitle>
         <Button variant="ghost" size="icon" aria-label="Close plan builder" disabled={save.isPending} onClick={onClose}><X className="size-4" /></Button>
       </div>
-      {custom && <ol className="flex gap-2 text-xs font-semibold">
-        {steps.map((label, i) => <li key={label} aria-current={i === step ? "step" : undefined}
-          className={cn("flex-1 border-t-2 pt-2", i <= step ? "border-primary text-primary" : "text-muted-foreground")}>
-          {i + 1}. {label}
+      {custom && <ol aria-label="Plan steps" className="flex gap-2 text-xs font-semibold">
+        {steps.map((label, i) => <li key={label} className={i === 1 ? "flex-[1.65]" : "flex-1"}>
+          <button type="button" aria-current={i === step ? "step" : undefined} disabled={save.isPending}
+            className={cn("w-full border-t-2 py-2 text-left leading-5 transition-colors hover:text-foreground",
+              i === step ? "border-primary text-primary" : i < step ? "border-primary/40 text-foreground" : "text-muted-foreground")}
+            onClick={() => advance(i)}>{i + 1}. {label}</button>
         </li>)}
       </ol>}
     </CardHeader>
@@ -196,12 +220,15 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
             </Button>)}
           </div>
         </fieldset>
+        {custom && <ChooseTargetSports selected={sports} onChange={setSelection} />}
+        {plan?.phases.some(p => p.volumeTargets.some(t => !sports.includes(t.sport))) &&
+          <p role="status" className="text-xs font-medium text-amber-600 dark:text-amber-400">Saving removes targets for deselected sports. Reselect them to keep their values.</p>}
         <Textarea aria-label="Plan notes" placeholder="Plan notes, preferences or constraints…" value={notes} onChange={e => setNotes(e.target.value)} />
       </>}
-      {step === 1 && <PlanOutline phases={outline} weeks={weeks} onChange={setPhases} />}
+      {step === 1 && <PlanOutline phases={outline} weeks={weeks} sports={sports} onSports={setSelection} onChange={setPhases} />}
       {step === 2 && <>
         {skipped > 0 && <p role="status" className="text-sm text-muted-foreground">{skipped} scanned {skipped === 1 ? "session was" : "sessions were"} outside this window and left out. Keep later goals in your outline.</p>}
-        <PlanSchedule start={start} target={end} today={today} cadence={cadence} sessions={sessions}
+        <PlanSchedule validationAttempt={validationAttempt} start={start} target={end} today={today} cadence={cadence} sessions={sessions}
           defaultSport={focus.includes("Strength") && !focus.includes("Endurance") ? "strength" : "run"}
           onCadence={next => {
             const problem = windowError(next)
@@ -215,8 +242,8 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
         <Button variant="ghost" className="gap-2" disabled={save.isPending} onClick={() => step ? move(step - 1) : onClose()}>
           {step ? <><ArrowLeft className="size-4" /> Back</> : "Cancel"}
         </Button>
-        <Button className="gap-2" disabled={save.isPending} onClick={advance}>
-          {save.isPending ? "Saving…" : last ? (plan ? "Save changes" : "Create plan") : step ? "Schedule sessions" : "Build outline"}
+        <Button className="gap-2" disabled={save.isPending} onClick={() => advance()}>
+          {save.isPending ? "Saving…" : last ? (plan ? "Save changes" : "Create plan") : step ? "Schedule sessions" : "Phases & volume"}
           {!last && <ArrowRight className="size-4" />}
         </Button>
       </div>

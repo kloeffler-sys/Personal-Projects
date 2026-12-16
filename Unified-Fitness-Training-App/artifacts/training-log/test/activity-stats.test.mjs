@@ -20,10 +20,10 @@ test("weekly trends respect the selected sport, local Mondays, timeframe, and su
   assert.deepEqual(activityRange(today, 4), { dateFrom: "2026-10-12", dateTo: today })
   assert.deepEqual(weeklyStats(data, "cycling", 4, today), {
     weeks: [
-      { week: "2026-10-12", seconds: 1260, sessions: 1 },
-      { week: "2026-10-19", seconds: 0, sessions: 0 },
-      { week: "2026-10-26", seconds: 26, sessions: 1 },
-      { week: "2026-11-02", seconds: 73, sessions: 2 },
+      { week: "2026-10-12", seconds: 1260, sessions: 1, distanceMiles: 0 },
+      { week: "2026-10-19", seconds: 0, sessions: 0, distanceMiles: 0 },
+      { week: "2026-10-26", seconds: 26, sessions: 1, distanceMiles: 0.1 },
+      { week: "2026-11-02", seconds: 73, sessions: 2, distanceMiles: 0.25 },
     ],
     totalSeconds: 1359, sessionCount: 4, distanceMiles: 0.35, distanceCount: 2,
   })
@@ -70,6 +70,7 @@ test("sauna stays in progress trends but is excluded from the PR picker and all 
   assert.equal(trends.sessionCount, 3)
   assert.equal(trends.totalSeconds, 1540)
   assert.equal(trends.distanceCount, 0)
+  assert.ok(trends.weeks.every(week => week.distanceMiles === 0))
   assert.deepEqual(activityRecords(data, "sauna", "2026-01-05"), {
     sessionCount: 0, duration: null, distance: null, speed: null,
   })

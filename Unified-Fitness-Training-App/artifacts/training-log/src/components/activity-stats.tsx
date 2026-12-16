@@ -1,5 +1,5 @@
 import { getListTrainingActivitiesQueryKey, useListTrainingActivities } from "@workspace/api-client-react"
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { WeeklyVolume } from "@/components/weekly-volume"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -17,10 +17,10 @@ export function StatsError({ retry }: { retry: () => void }) {
   </div>
 }
 
-function EmptyStats({ sport, weeks }: { sport: ActivityType; weeks?: number }) {
+function EmptyStats({ sport }: { sport: ActivityType }) {
   return <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-4 py-12 text-center text-sm text-muted-foreground">
     <SportIcon sport={sport} />
-    <p>No {chartLabels[sport]} sessions logged {weeks ? `in the last ${weeks} weeks` : "yet"}.</p>
+    <p>No {chartLabels[sport]} sessions logged yet.</p>
   </div>
 }
 
@@ -38,10 +38,6 @@ function formatDate(date: string) {
   return trainingDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
 }
 
-function durationTick(seconds: number) {
-  return seconds < 60 ? `${seconds}s` : `${Number((seconds / 60).toFixed(1))} min`
-}
-
 export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: number }) {
   const range = activityRange(localDateInput(), weeks)
   const query = useListTrainingActivities(range, {
@@ -50,7 +46,6 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
   if (query.isError) return <StatsError retry={() => query.refetch()} />
   if (!query.data) return <Skeleton className="h-72" />
   const stats = weeklyStats(query.data, sport, weeks, range.dateTo)
-  if (!stats.sessionCount) return <EmptyStats sport={sport} weeks={weeks} />
   const sauna = sport === "sauna"
   return <>
     <div className="grid gap-3 sm:grid-cols-3">
@@ -61,30 +56,9 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
         : <Metric label="Total distance" value={stats.distanceCount ? `${stats.distanceMiles.toFixed(2)} mi` : "—"}
             note={stats.distanceCount ? `Distance in ${stats.distanceCount} of ${stats.sessionCount} sessions` : "No distances logged"} />}
     </div>
-    <Card>
-      <CardContent className="space-y-5 p-4 sm:p-6">
-        <h3 className="flex items-center gap-2 text-lg font-bold">
-          <SportIcon sport={sport} className="size-8" />{sauna ? "Weekly sessions" : "Weekly duration"}
-        </h3>
-        <div className="h-[280px]" aria-label={`${chartLabels[sport]} by week for the last ${weeks} weeks`}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={stats.weeks}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-              <XAxis dataKey="week" stroke="hsl(var(--muted-foreground))" fontSize={12} minTickGap={20} tickMargin={8}
-                tickFormatter={date => trainingDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric" })} />
-              <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} width={sauna ? 30 : 65}
-                allowDecimals={false} tickFormatter={sauna ? undefined : durationTick} />
-              <Tooltip cursor={{ fill: "hsl(var(--muted) / 0.3)" }}
-                contentStyle={{ background: "hsl(var(--popover))", borderColor: "hsl(var(--border))", borderRadius: 8, fontSize: 13 }}
-                labelFormatter={week => `Week of ${formatDate(week)}`}
-                formatter={value => sauna ? String(value) : formatWorkoutDuration(Number(value))} />
-              <Bar dataKey={sauna ? "sessions" : "seconds"} name={sauna ? "Sessions" : "Duration"}
-                fill="hsl(var(--primary))" maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </CardContent>
-    </Card>
+    <WeeklyVolume sport={sport} actuals={stats.weeks.map(w => ({
+      week: w.week, minutes: w.seconds / 60, sessions: w.sessions, miles: w.distanceMiles,
+    }))} />
   </>
 }
 

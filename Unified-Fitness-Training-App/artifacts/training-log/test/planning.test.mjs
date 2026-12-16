@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { addDays, outlineError, programmingWindow, validDate, weeksBetween } from "../../../lib/planning/src/index.ts"
+import {
+  addDays, allowedMetrics, defaultMetric, legacyFromTargets, outlineError, programmingWindow,
+  quickFill, targetsFromLegacy, validDate, volumeTargetsSchema, weeksBetween,
+} from "../../../lib/planning/src/index.ts"
 
 test("plan dates include both ends and count partial weeks without a DST shift", () => {
   for (const start of ["2026-03-07", "2026-10-31", "2028-02-28", "2026-12-31"]) {
@@ -40,4 +43,57 @@ test("each week in an outline belongs to exactly one named phase", () => {
     [phase(1, 2), phase(4, 6)], [{ ...phase(1, 6), phaseName: " " }]]) {
     assert.ok(outlineError(bad, 6))
   }
+})
+
+test("each sport has a default volume unit and rejects unsupported metrics", () => {
+  const endurance = ["minutes", "miles", "sessions"]
+  const allowed = {
+    run: ["miles", "minutes", "sessions"], strength: ["sessions", "minutes"],
+    cycling: endurance, swimming: endurance, elliptical: endurance, stairmaster: endurance,
+    sauna: ["sessions", "minutes"],
+  }
+  for (const [sport, metrics] of Object.entries(allowed)) {
+    assert.equal(defaultMetric(sport), metrics[0])
+    assert.deepEqual(allowedMetrics(sport), metrics)
+    for (const metric of [...endurance, "yards"]) {
+      assert.equal(volumeTargetsSchema.safeParse([{ sport, metric, value: 0 }]).success, metrics.includes(metric))
+    }
+  }
+})
+
+test("weekly targets are optional and allow one finite value per sport", () => {
+  const run = { sport: "run", metric: "miles", value: 0 }
+  const bike = { sport: "cycling", metric: "minutes", value: 99999.9 }
+  assert.deepEqual(volumeTargetsSchema.parse([]), [])
+  assert.deepEqual(volumeTargetsSchema.parse([run, bike]), [run, bike])
+  for (const invalid of [[run, run], [run, { ...run, metric: "minutes" }], [{ ...run, sport: "rowing" }],
+    ...[-0.1, 100000, Infinity, NaN, null, "5"].map(value => [{ ...run, value }])]) {
+    assert.equal(volumeTargetsSchema.safeParse(invalid).success, false)
+  }
+})
+
+test("quick fill ramps through regular phases, with a separate taper and a stable single-phase start", () => {
+  assert.deepEqual(quickFill(["Base", "Build", "Peak", "Taper"], 15, 30), [15, 22.5, 30, 18])
+  assert.deepEqual(quickFill(["Base", " TaPER ", "Peak"], 3, 5), [3, 3, 5])
+  assert.deepEqual(quickFill(["Base"], 12, 30), [12])
+  assert.deepEqual(quickFill(["Taper"], 12, 30), [18])
+  assert.deepEqual(quickFill([], 15, 30), [])
+  assert.deepEqual(quickFill(["A", "B", "C", "D"], 10, 0), [10, 6.7, 3.3, 0])
+})
+
+test("legacy conversion keeps zeros, ignores speed and unrelated units, and rounds only compatibility fields", () => {
+  const legacy = { weeklyMileageTarget: 0, weeklyStrengthSessions: 3 }
+  const targets = targetsFromLegacy({ ...legacy, weeklySpeedSessions: 2 })
+  assert.deepEqual(targets, [
+    { sport: "run", metric: "miles", value: 0 }, { sport: "strength", metric: "sessions", value: 3 },
+  ])
+  assert.deepEqual(legacyFromTargets(targets), legacy)
+  assert.deepEqual(targetsFromLegacy({ weeklyMileageTarget: null }), [])
+  assert.deepEqual(legacyFromTargets([
+    { sport: "run", metric: "minutes", value: 35 }, { sport: "strength", metric: "minutes", value: 60 },
+    { sport: "cycling", metric: "miles", value: 30 },
+  ]), { weeklyMileageTarget: null, weeklyStrengthSessions: null })
+  const exact = [{ ...targets[0], value: 21.78 }, { ...targets[1], value: 2.5 }]
+  assert.deepEqual(legacyFromTargets(exact), { weeklyMileageTarget: 21.8, weeklyStrengthSessions: 3 })
+  assert.deepEqual(exact.map(t => t.value), [21.78, 2.5])
 })
