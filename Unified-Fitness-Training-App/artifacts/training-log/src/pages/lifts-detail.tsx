@@ -1,3 +1,4 @@
+import { EditSessionLink } from "@/components/edit-session-link"
 import { useQueryClient } from "@tanstack/react-query"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { useWorkout } from "@/workout/context"
@@ -103,6 +104,7 @@ export default function LiftDetail() {
           </h1>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
+          <EditSessionLink kind="lift" id={id} from="lift" />
           {!workout && <Button asChild className="flex-1 gap-2 bg-accent text-slate-950 font-semibold hover:bg-accent/90">
             <Link href={`/workout?lift=${id}`} data-testid="link-repeat-lift">
               <Repeat2 className="size-4" />Repeat workout

@@ -1,3 +1,4 @@
+import { EditSessionLink } from "@/components/edit-session-link"
 import { getGetTrainingProfileQueryKey, useGetDashboard, useGetTrainingProfile } from "@workspace/api-client-react"
 import { formatDistance, formatPace, formatTonnage } from "@/lib/utils"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
@@ -151,24 +152,26 @@ export default function Dashboard() {
                       ? "bg-amber-500/10 text-amber-400"
                       : "bg-accent/10 text-accent"
                   return (
-                    <Link
-                      key={`${activity.type}-${activity.id}`}
-                      href={activityHref(activity.type, activity.id)}
-                      data-testid={`link-dashboard-activity-${activity.type}-${activity.id}`}
-                      className="flex min-w-0 items-center gap-2.5 px-3 py-2 transition-colors hover:bg-muted/30 sm:px-4"
-                    >
-                      <span className={`grid size-7 shrink-0 place-items-center rounded-full ${tone}`}>
-                        <Icon className="size-3.5" />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-xs font-medium sm:text-sm">{activity.summary}</span>
-                      {activity.durationSeconds != null && <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                        {formatWorkoutDuration(activity.durationSeconds)}
-                      </span>}
-                      <time className="shrink-0 text-[10px] text-muted-foreground sm:text-xs">
-                        {new Date(`${activity.date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                      </time>
-                      <ArrowRight className="size-3 shrink-0 text-muted-foreground/60" />
-                    </Link>
+                    <div key={`${activity.type}-${activity.id}`} className="flex items-center gap-1 pr-2">
+                      <Link
+                        href={activityHref(activity.type, activity.id)}
+                        data-testid={`link-dashboard-activity-${activity.type}-${activity.id}`}
+                        className="flex min-w-0 flex-1 items-center gap-2 pl-3 py-2 transition-colors hover:bg-muted/30 sm:pl-4"
+                      >
+                        <span className={`grid size-7 shrink-0 place-items-center rounded-full ${tone}`}>
+                          <Icon className="size-3.5" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-xs font-medium sm:text-sm">{activity.summary}</span>
+                        {activity.durationSeconds != null && <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                          {formatWorkoutDuration(activity.durationSeconds)}
+                        </span>}
+                        <time className="shrink-0 text-[10px] text-muted-foreground sm:text-xs">
+                          {new Date(`${activity.date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                        </time>
+                        <ArrowRight className="size-3 shrink-0 text-muted-foreground/60" />
+                      </Link>
+                      <EditSessionLink kind={activity.type} id={activity.id} from="dashboard" />
+                    </div>
                   )
                 })}
               </div>

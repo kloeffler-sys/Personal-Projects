@@ -16,7 +16,6 @@ import {
 import { canImport, logEntry, possibleMatch, reviewSessions, storedMiles, type ReviewRow } from "@/lib/device-review"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
-import { localDateInput, trainingDate } from "@/lib/training"
 import { sportNames, types } from "@/workout/model"
 
 const guides = {
@@ -30,16 +29,10 @@ const guides = {
   },
 }
 
-async function getHistory(sessions: DeviceSession[]) {
-  const days = sessions.map(session => session.date).sort()
-  // A GPX may only know UTC while its equivalent account activity has the
-  // device's local day. Include neighbouring dates when comparing start times.
-  const first = trainingDate(days[0])
-  const last = trainingDate(days[days.length - 1])
-  first.setDate(first.getDate() - 1)
-  last.setDate(last.getDate() + 1)
-  const range = { dateFrom: localDateInput(first), dateTo: localDateInput(last) }
-  const [runs, lifts, activities] = await Promise.all([listRuns(range), listLiftSessions(range), listTrainingActivities(range)])
+async function getHistory() {
+  // An edited workout can be moved to any date. Compare the persistent ID and
+  // original start marker across the whole log, even for a one-day import.
+  const [runs, lifts, activities] = await Promise.all([listRuns(), listLiftSessions(), listTrainingActivities()])
   return [
     ...runs.map(run => ({ ...run, sport: "run" })),
     ...lifts.map(lift => ({ ...lift, sport: "strength" })),
@@ -68,7 +61,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
       const valid = sessions.filter(validSession)
       if (valid.length < sessions.length) errors.push("Skipped activities with an invalid date, duration or distance.")
       if (!valid.length && !errors.length) errors.push("No activities to review.")
-      const history = valid.length ? await getHistory(valid) : []
+      const history = valid.length ? await getHistory() : []
       const rows = await reviewSessions(provider, valid, history)
       setReview({ rows, history, errors })
     } catch {

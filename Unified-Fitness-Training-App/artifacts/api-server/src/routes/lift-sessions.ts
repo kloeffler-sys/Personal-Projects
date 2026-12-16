@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { nextRevision, preserveImport, revision, staleEdit } from "../lib/session-edit";
 import { workoutDate } from "../lib/workout-date";
 import { eq, and, gte, lte, desc, sql, inArray } from "drizzle-orm";
 import { db, liftSessionsTable, exercisesTable, liftSetsTable } from "@workspace/db";
@@ -7,6 +8,8 @@ import {
   GetPreviousLiftSetsQueryParams,
   GetPreviousLiftSetsResponse,
   CreateLiftSessionBody,
+  ReplaceLiftSessionBody,
+  ReplaceLiftSessionParams,
   GetLiftSessionParams,
   UpdateLiftSessionParams,
   UpdateLiftSessionBody,
@@ -25,6 +28,8 @@ import {
 
 const router: IRouter = Router();
 const createBody = CreateLiftSessionBody.extend({ date: workoutDate });
+const replaceBody = ReplaceLiftSessionBody.extend({ updatedAt: revision, date: workoutDate });
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -137,6 +142,52 @@ async function getSessionSummaries(sessions: (typeof liftSessionsTable.$inferSel
   });
 }
 
+async function insertEntries(tx: Transaction, sessionId: number, exercises: typeof replaceBody._output.exercises) {
+  for (const [i, exIn] of exercises.entries()) {
+    const [exercise] = await tx.insert(exercisesTable).values({
+      sessionId,
+      exerciseName: exIn.exerciseName,
+      orderIndex: exIn.orderIndex ?? i,
+      notes: exIn.notes,
+    }).returning();
+
+    if (exIn.sets?.length) {
+      await tx.insert(liftSetsTable).values(
+        exIn.sets.map((set, j) => ({
+          exerciseId: exercise.id,
+          setNumber: set.setNumber ?? j + 1,
+          weightLbs: String(set.weightLbs),
+          reps: set.reps,
+          rpe: set.rpe,
+        }))
+      );
+    }
+  }
+}
+
+// Fine-grained writes and full edits lock the same parent before touching any
+// children. An edit open in another tab will see a stale revision in either case.
+type Target = { sessionId: number } | { exerciseId: number } | { setId: number };
+async function changeLift<T>(target: Target, write: (tx: Transaction) => Promise<T>) {
+  return db.transaction(async tx => {
+    const parentId = "sessionId" in target ? target.sessionId : "exerciseId" in target
+      ? tx.select({ id: exercisesTable.sessionId }).from(exercisesTable)
+          .where(eq(exercisesTable.id, target.exerciseId))
+      : tx.select({ id: exercisesTable.sessionId }).from(exercisesTable)
+          .innerJoin(liftSetsTable, eq(liftSetsTable.exerciseId, exercisesTable.id))
+          .where(eq(liftSetsTable.id, target.setId));
+    const [parent] = await tx.select().from(liftSessionsTable)
+      .where(eq(liftSessionsTable.id, parentId)).for("update");
+    if (!parent) return null;
+    const result = await write(tx);
+    if (result) {
+      await tx.update(liftSessionsTable).set({ updatedAt: nextRevision(parent.updatedAt) })
+        .where(eq(liftSessionsTable.id, parent.id));
+    }
+    return result;
+  });
+}
+
 // ─── Lift Sessions ────────────────────────────────────────────────────────────
 
 router.get("/lift-sessions", async (req, res): Promise<void> => {
@@ -185,26 +236,7 @@ router.post("/lift-sessions", async (req, res): Promise<void> => {
       return { created: false, detail: saved ? await getSessionDetail(saved.id, tx) : null };
     }
 
-    for (const [i, exIn] of (exercisesInput ?? []).entries()) {
-      const [exercise] = await tx.insert(exercisesTable).values({
-        sessionId: session.id,
-        exerciseName: exIn.exerciseName,
-        orderIndex: exIn.orderIndex ?? i,
-        notes: exIn.notes,
-      }).returning();
-
-      if (exIn.sets?.length) {
-        await tx.insert(liftSetsTable).values(
-          exIn.sets.map((set, j) => ({
-            exerciseId: exercise.id,
-            setNumber: set.setNumber ?? j + 1,
-            weightLbs: String(set.weightLbs),
-            reps: set.reps,
-            rpe: set.rpe,
-          }))
-        );
-      }
-    }
+    await insertEntries(tx, session.id, exercisesInput ?? []);
     return { created: true, detail: await getSessionDetail(session.id, tx) };
   });
 
@@ -262,11 +294,39 @@ router.get("/lift-sessions/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const detail = await getSessionDetail(params.data.id);
+  const detail = await db.transaction(tx => getSessionDetail(params.data.id, tx),
+    { isolationLevel: "repeatable read", accessMode: "read only" });
   if (!detail) {
     res.status(404).json({ error: "Lift session not found" });
     return;
   }
+  res.json(detail);
+});
+
+router.put("/lift-sessions/:id/full", async (req, res): Promise<void> => {
+  const params = ReplaceLiftSessionParams.safeParse(req.params);
+  const body = replaceBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: body.error?.message ?? "Invalid lift session ID" });
+    return;
+  }
+  const { updatedAt, exercises, name, date, durationSeconds, notes } = body.data;
+  const detail = await db.transaction(async tx => {
+    const where = eq(liftSessionsTable.id, params.data.id);
+    const [current] = await tx.select().from(liftSessionsTable).where(where).for("update");
+    if (!current) return null;
+    if (updatedAt !== current.updatedAt.toISOString()) return "stale";
+    await tx.update(liftSessionsTable).set({
+      date, name: name?.trim() ?? null, durationSeconds: durationSeconds ?? null,
+      notes: preserveImport(current.notes, notes ?? null), updatedAt: nextRevision(current.updatedAt),
+    }).where(where);
+    // Deleting exercises cascades to the old sets. No partial tree is visible.
+    await tx.delete(exercisesTable).where(eq(exercisesTable.sessionId, current.id));
+    await insertEntries(tx, current.id, exercises);
+    return getSessionDetail(current.id, tx);
+  });
+  if (detail === "stale") { res.status(409).json(staleEdit); return; }
+  if (!detail) { res.status(404).json({ error: "Lift session not found" }); return; }
   res.json(detail);
 });
 
@@ -281,11 +341,18 @@ router.patch("/lift-sessions/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: body.error.message });
     return;
   }
-  const [session] = await db
-    .update(liftSessionsTable)
-    .set({ ...body.data, name: body.data.name?.trim() ?? body.data.name })
-    .where(eq(liftSessionsTable.id, params.data.id))
-    .returning();
+  const session = await db.transaction(async tx => {
+    const where = eq(liftSessionsTable.id, params.data.id);
+    const [current] = await tx.select().from(liftSessionsTable).where(where).for("update");
+    if (!current) return null;
+    const [updated] = await tx.update(liftSessionsTable).set({
+      ...body.data,
+      name: body.data.name?.trim() ?? body.data.name,
+      notes: preserveImport(current.notes, body.data.notes),
+      updatedAt: nextRevision(current.updatedAt),
+    }).where(where).returning();
+    return updated;
+  });
   if (!session) {
     res.status(404).json({ error: "Lift session not found" });
     return;
@@ -322,33 +389,32 @@ router.post("/lift-sessions/:sessionId/exercises", async (req, res): Promise<voi
     return;
   }
 
-  const [session] = await db.select().from(liftSessionsTable).where(eq(liftSessionsTable.id, params.data.sessionId));
-  if (!session) {
-    res.status(404).json({ error: "Lift session not found" });
-    return;
-  }
+  const result = await changeLift({ sessionId: params.data.sessionId }, async tx => {
+    const { sets: setsInput, ...exerciseData } = body.data;
+    const [exercise] = await tx.insert(exercisesTable).values({
+      sessionId: params.data.sessionId,
+      exerciseName: exerciseData.exerciseName,
+      orderIndex: exerciseData.orderIndex ?? 0,
+      notes: exerciseData.notes,
+    }).returning();
 
-  const { sets: setsInput, ...exerciseData } = body.data;
-  const [exercise] = await db.insert(exercisesTable).values({
-    sessionId: params.data.sessionId,
-    exerciseName: exerciseData.exerciseName,
-    orderIndex: exerciseData.orderIndex ?? 0,
-    notes: exerciseData.notes,
-  }).returning();
+    if (setsInput && setsInput.length > 0) {
+      await tx.insert(liftSetsTable).values(
+        setsInput.map((s, j) => ({
+          exerciseId: exercise.id,
+          setNumber: s.setNumber ?? j + 1,
+          weightLbs: String(s.weightLbs),
+          reps: s.reps,
+          rpe: s.rpe,
+        }))
+      );
+    }
 
-  if (setsInput && setsInput.length > 0) {
-    await db.insert(liftSetsTable).values(
-      setsInput.map((s, j) => ({
-        exerciseId: exercise.id,
-        setNumber: s.setNumber ?? j + 1,
-        weightLbs: String(s.weightLbs),
-        reps: s.reps,
-        rpe: s.rpe,
-      }))
-    );
-  }
-
-  const exSets = await db.select().from(liftSetsTable).where(eq(liftSetsTable.exerciseId, exercise.id)).orderBy(liftSetsTable.setNumber);
+    const exSets = await tx.select().from(liftSetsTable).where(eq(liftSetsTable.exerciseId, exercise.id)).orderBy(liftSetsTable.setNumber);
+    return { exercise, exSets };
+  });
+  if (!result) { res.status(404).json({ error: "Lift session not found" }); return; }
+  const { exercise, exSets } = result;
   const serializedSets = exSets.map(serializeSet);
   const tonnage = serializedSets.reduce((sum, s) => sum + s.tonnage, 0);
 
@@ -375,11 +441,14 @@ router.patch("/exercises/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: body.error.message });
     return;
   }
-  const [exercise] = await db
-    .update(exercisesTable)
-    .set(body.data)
-    .where(eq(exercisesTable.id, params.data.id))
-    .returning();
+  const exercise = await changeLift({ exerciseId: params.data.id }, async tx => {
+    const [exercise] = await tx
+      .update(exercisesTable)
+      .set(body.data)
+      .where(eq(exercisesTable.id, params.data.id))
+      .returning();
+    return exercise;
+  });
   if (!exercise) {
     res.status(404).json({ error: "Exercise not found" });
     return;
@@ -400,7 +469,10 @@ router.delete("/exercises/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [exercise] = await db.delete(exercisesTable).where(eq(exercisesTable.id, params.data.id)).returning();
+  const exercise = await changeLift({ exerciseId: params.data.id }, async tx => {
+    const [exercise] = await tx.delete(exercisesTable).where(eq(exercisesTable.id, params.data.id)).returning();
+    return exercise;
+  });
   if (!exercise) {
     res.status(404).json({ error: "Exercise not found" });
     return;
@@ -422,27 +494,29 @@ router.post("/exercises/:exerciseId/sets", async (req, res): Promise<void> => {
     return;
   }
 
-  const [exercise] = await db.select().from(exercisesTable).where(eq(exercisesTable.id, params.data.exerciseId));
-  if (!exercise) {
-    res.status(404).json({ error: "Exercise not found" });
-    return;
-  }
+  const liftSet = await changeLift({ exerciseId: params.data.exerciseId }, async tx => {
+    // A full replace may have removed this exercise while we waited for the
+    // parent lock. Check it again before inserting a new child.
+    const [exercise] = await tx.select({ id: exercisesTable.id }).from(exercisesTable)
+      .where(eq(exercisesTable.id, params.data.exerciseId));
+    if (!exercise) return null;
+    const [lastSet] = await tx
+      .select({ max: sql<number>`MAX(set_number)` })
+      .from(liftSetsTable)
+      .where(eq(liftSetsTable.exerciseId, params.data.exerciseId));
+    const nextSetNumber = body.data.setNumber ?? ((lastSet?.max ?? 0) + 1);
 
-  // Auto-assign set number if not provided
-  const [lastSet] = await db
-    .select({ max: sql<number>`MAX(set_number)` })
-    .from(liftSetsTable)
-    .where(eq(liftSetsTable.exerciseId, params.data.exerciseId));
-  const nextSetNumber = body.data.setNumber ?? ((lastSet?.max ?? 0) + 1);
+    const [liftSet] = await tx.insert(liftSetsTable).values({
+      exerciseId: params.data.exerciseId,
+      setNumber: nextSetNumber,
+      weightLbs: String(body.data.weightLbs),
+      reps: body.data.reps,
+      rpe: body.data.rpe,
+    }).returning();
 
-  const [liftSet] = await db.insert(liftSetsTable).values({
-    exerciseId: params.data.exerciseId,
-    setNumber: nextSetNumber,
-    weightLbs: String(body.data.weightLbs),
-    reps: body.data.reps,
-    rpe: body.data.rpe,
-  }).returning();
-
+    return liftSet;
+  });
+  if (!liftSet) { res.status(404).json({ error: "Exercise not found" }); return; }
   res.status(201).json(serializeSet(liftSet));
 });
 
@@ -461,11 +535,14 @@ router.patch("/sets/:id", async (req, res): Promise<void> => {
   const updateData: Record<string, unknown> = { ...rest };
   if (weightLbs !== undefined) updateData.weightLbs = String(weightLbs);
 
-  const [liftSet] = await db
-    .update(liftSetsTable)
-    .set(updateData)
-    .where(eq(liftSetsTable.id, params.data.id))
-    .returning();
+  const liftSet = await changeLift({ setId: params.data.id }, async tx => {
+    const [liftSet] = await tx
+      .update(liftSetsTable)
+      .set(updateData)
+      .where(eq(liftSetsTable.id, params.data.id))
+      .returning();
+    return liftSet;
+  });
   if (!liftSet) {
     res.status(404).json({ error: "Set not found" });
     return;
@@ -479,7 +556,10 @@ router.delete("/sets/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [liftSet] = await db.delete(liftSetsTable).where(eq(liftSetsTable.id, params.data.id)).returning();
+  const liftSet = await changeLift({ setId: params.data.id }, async tx => {
+    const [liftSet] = await tx.delete(liftSetsTable).where(eq(liftSetsTable.id, params.data.id)).returning();
+    return liftSet;
+  });
   if (!liftSet) {
     res.status(404).json({ error: "Set not found" });
     return;

@@ -1,15 +1,17 @@
+import { EditSessionLink } from "@/components/edit-session-link"
 import { useState, useCallback, useMemo } from "react"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
 import interactionPlugin from "@fullcalendar/interaction"
 import type { EventClickArg, DatesSetArg, EventContentArg } from "@fullcalendar/core"
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "wouter"
+import { Link, useSearch } from "wouter"
+import { trainingDate } from "@/lib/training"
 import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, CheckCircle2 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { compareSessions, type ScheduledWorkout } from "@workspace/planning"
+import { compareSessions, validDate, type ScheduledWorkout } from "@workspace/planning"
 import { fetchPlans } from "@/lib/plans"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import { planComparison } from "@/lib/plan-links"
@@ -119,10 +121,11 @@ function sameDayResults(sessions: ScheduledSession[]) {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function CalendarPage() {
-  const today = new Date()
-  const [year, setYear] = useState(today.getFullYear())
-  const [month, setMonth] = useState(today.getMonth() + 1)
-  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const requested = new URLSearchParams(useSearch()).get("date") ?? ""
+  const initial = validDate(requested) ? trainingDate(requested) : new Date()
+  const [year, setYear] = useState(initial.getFullYear())
+  const [month, setMonth] = useState(initial.getMonth() + 1)
+  const [selectedDate, setSelectedDate] = useState<string | null>(validDate(requested) ? requested : null)
   const monthKey = year + "-" + String(month).padStart(2, "0")
   const { data: plans, isError: plansError, isLoading: plansLoading } = useQuery({
     queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000,
@@ -207,7 +210,7 @@ export default function CalendarPage() {
     const mid = new Date((arg.start.getTime() + arg.end.getTime()) / 2)
     setYear(mid.getFullYear())
     setMonth(mid.getMonth() + 1)
-    setSelectedDate(null)
+    setSelectedDate(current => current?.startsWith(mid.getFullYear() + "-" + String(mid.getMonth() + 1).padStart(2, "0")) ? current : null)
   }, [])
 
   const handleEventClick = useCallback((arg: EventClickArg) => {
@@ -269,6 +272,7 @@ export default function CalendarPage() {
             <FullCalendar
               plugins={[dayGridPlugin, interactionPlugin]}
               initialView="dayGridMonth"
+              initialDate={initial}
               events={events}
               datesSet={handleDatesSet}
               eventClick={handleEventClick}
@@ -408,8 +412,12 @@ function DayDetailPanel({ date, day, planned, onClose }: {
               <CalendarClock className="size-3.5" /> Training plan
             </h4>
             {planned.map((session) => (
-              <ScheduledWorkoutCard key={session.planId + "-" + session.id}
-                session={session} planId={session.planId} planName={session.planName} />
+              <div key={session.planId + "-" + session.id}>
+                <ScheduledWorkoutCard session={session} planId={session.planId} planName={session.planName} />
+                {session.workout && <div className="flex justify-end">
+                  <EditSessionLink kind={session.workout.kind} id={session.workout.workoutId} from="calendar" />
+                </div>}
+              </div>
             ))}
           </section>
         )}
@@ -426,13 +434,14 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             </p>
             {other.runs.map((run) => (
               <div key={run.id} className="bg-muted/30 rounded-lg p-3 space-y-1">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span
                     className="text-xs font-bold px-2 py-0.5 rounded-full"
                     style={{ backgroundColor: getRunTypeColor(run.type) + "33", color: `light-dark(hsl(var(--foreground)), ${getRunTypeColor(run.type)})` }}
                   >
                     {run.type}
                   </span>
+                  <EditSessionLink kind="run" id={run.id} from="calendar" />
                   <Link href={`/workout?tab=history&run=${run.id}`}>
                     <span className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-0.5">
                       View <ArrowRight className="size-3" />
@@ -468,11 +477,12 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             {other.lifts.map((lift) => (
               <div key={lift.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
                 {lift.name?.trim() && <p className="text-sm font-semibold break-words">{lift.name}</p>}
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-mono text-orange-400 font-bold">
                     {lift.durationSeconds != null && <>{formatWorkoutDuration(lift.durationSeconds)} · </>}
                     {lift.tonnage >= 1000 ? `${(lift.tonnage / 1000).toFixed(1)}k` : lift.tonnage} lbs volume
                   </span>
+                  <EditSessionLink kind="lift" id={lift.id} from="calendar" />
                   <Link href={`/lifts/${lift.id}`}>
                     <span className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-0.5">
                       View <ArrowRight className="size-3" />
@@ -514,9 +524,10 @@ function DayDetailPanel({ date, day, planned, onClose }: {
                       {activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes} min`}
                     </span>
                   </div>
-                  <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3">
+                  <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3">
                     {activity.distanceMiles != null && <span>{activity.distanceMiles.toFixed(2)} mi</span>}
                     {activity.rpe != null && <span>RPE {activity.rpe}</span>}
+                    <EditSessionLink kind="activity" id={activity.id} from="calendar" />
                     <Link href={`/workout?tab=history&activity=${activity.id}`} className="ml-auto flex items-center gap-0.5 hover:text-primary">
                       View <ArrowRight className="size-3" />
                     </Link>
