@@ -203,6 +203,63 @@ test("workout and profile API", { skip }, async (t) => {
     assert.deepEqual(current.notificationPreferences, { ...defaults, activityImports: true });
   });
 
+  await t.test("custom plans derive weeks, protect the rolling window and keep programming separate from training", async () => {
+    const phase = (weekStart, weekEnd) => ({ phaseName: "Base", weekStart, weekEnd });
+    const session = date => ({ id: randomUUID(), title: "Easy ride", sport: "cycling", date, time: "07:30", durationMinutes: 45 });
+    const sessions = [session("2096-01-31"), session("2096-02-29")];
+    const body = {
+      name: "Spring", focusAreas: ["Endurance"], totalWeeks: 2,
+      startDate: "2096-01-31", targetDate: "2096-03-12", phases: [phase(1, 4), phase(5, 6)],
+      programming: { interval: "month", weeks: 1, sessions },
+    };
+    const posted = await post("plans", body);
+    assert.equal(posted.status, 201);
+    const saved = await posted.json();
+    assert.equal(saved.totalWeeks, 6);
+    assert.equal(saved.currentWeek, 0);
+    assert.equal(saved.phases[1].weekStart, 5);
+    assert.deepEqual(saved.programming.sessions, sessions);
+    assert.deepEqual((await get("calendar?year=2096&month=1")).days, {});
+
+    for (const invalid of [
+      { targetDate: "2095-12-31" }, { targetDate: "2096-02-31" }, { targetDate: "2100-03-31" },
+      { phases: [phase(1, 3), phase(3, 6)] }, { phases: [] },
+      { programming: { ...body.programming, weeks: 5 } },
+      ...["2096-03-01", "2096-01-30"].map(date => ({ programming: { ...body.programming, sessions: [session(date)] } })),
+    ]) assert.equal((await post("plans", { ...body, ...invalid })).status, 400);
+    assert.equal((await get("plans")).length, 1);
+
+    const path = "plans/" + saved.id;
+    const update = sessions => fetch(base + path, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, updatedAt: saved.updatedAt, programming: { interval: "day", weeks: 1, sessions } }),
+    });
+    assert.equal((await update([sessions[0]])).status, 400);
+    assert.equal((await update([sessions[0], { ...sessions[1], title: "Hidden edit" }])).status, 400);
+    assert.equal((await get(path)).phases[0].id, saved.phases[0].id);
+    const shortened = await update([{ ...sessions[0], title: "First day" }, sessions[1]]);
+    assert.equal(shortened.status, 200);
+    assert.deepEqual((await shortened.json()).programming.sessions[1], sessions[1]);
+    assert.equal((await update(sessions)).status, 409);
+    const revised = await get(path);
+    const patch = (id, body) => fetch(base + path + "/phases/" + id, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    assert.equal((await patch(saved.phases[0].id, { notes: "Stale phase" })).status, 404);
+    assert.equal((await patch(revised.phases[0].id, { weeklyMileageTarget: -10 })).status, 400);
+    assert.equal((await patch(revised.phases[0].id, { notes: "Revised" })).status, 200);
+    assert.equal((await get(path)).phases[0].notes, "Revised");
+
+    const short = await post("plans", { name: "Short", templateType: "prebuilt", prebuiltKey: "basic-5k",
+      startDate: "2024-03-10", targetDate: "2024-03-10" });
+    assert.equal(short.status, 201);
+    const completed = await short.json();
+    assert.equal(completed.totalWeeks, 1);
+    assert.equal(completed.phases.length, 1);
+    assert.equal(completed.phases[0].weekEnd, 1);
+    assert.ok(completed.currentWeek > completed.totalWeeks);
+  });
+
   await t.test("Strava returns to Connected apps and imports only running activities", async (t) => {
     // Only the disposable test server receives network requests. These fixtures
     // replace Strava's token exchange and activity feed inside the same process.

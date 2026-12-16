@@ -17,6 +17,11 @@ const proxy = onReplit ? undefined : { '/api': 'http://127.0.0.1:8080' };
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
+  // Prebundle lazy readers at startup. Discovering one during an import
+  // would make Vite reload the page and discard the draft under review.
+  optimizeDeps: {
+    include: ['@garmin/fitsdk', 'pdfjs-dist/legacy/build/pdf.mjs', 'tesseract.js'],
+  },
   plugins: [
     react(),
     tailwindcss(),

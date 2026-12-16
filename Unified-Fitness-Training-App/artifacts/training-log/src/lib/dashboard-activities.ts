@@ -1,48 +1,64 @@
-import type { TrainingActivity } from "@workspace/api-client-react"
+import type { LiftSession, Run, TrainingActivity } from "@workspace/api-client-react"
+import type { DashboardModality } from "./dashboard-settings.ts"
 import { localDateInput, trainingDate } from "./training.ts"
 
-export const dashboardWeeks = 26
 export type ActivityType = TrainingActivity["activityType"]
-type Activity = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes">
+type Logs = {
+  runs: Pick<Run, "date" | "distanceMiles" | "durationSeconds">[]
+  lifts: Pick<LiftSession, "date" | "totalTonnage">[]
+  activities: Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes">[]
+}
 
-// Advance by calendar days, including when the clocks change during the week.
-export function mondayOf(day: string, weeksAgo = 0) {
+function shiftDay(day: string, offset: number) {
   const date = trainingDate(day)
-  date.setDate(date.getDate() - (date.getDay() + 6) % 7 - weeksAgo * 7)
+  date.setDate(date.getDate() + offset)
   return localDateInput(date)
 }
 
-export function activityRange(today = localDateInput(), weeks = dashboardWeeks) {
-  return { dateFrom: mondayOf(today, weeks - 1), dateTo: today }
+export function mondayOf(day: string, weeksAgo = 0) {
+  return shiftDay(day, -(trainingDate(day).getDay() + 6) % 7 - weeksAgo * 7)
 }
 
-export function activityProgress(activities: Activity[], today = localDateInput()) {
-  const mondays = Array.from({ length: dashboardWeeks }, (_, i) => mondayOf(today, dashboardWeeks - 1 - i))
-  const indices = new Map(mondays.map((week, index) => [week, index]))
-  const thisMonth = today.slice(0, 7)
-  const empty = () => ({
-    weeks: mondays.map(week => ({ week, minutes: 0 })),
-    secondsThisWeek: 0, sessionsThisWeek: 0, secondsThisMonth: 0, sessionsThisMonth: 0,
-  })
-  const byType = {
-    cycling: empty(), swimming: empty(), elliptical: empty(), stairmaster: empty(), sauna: empty(),
-  } satisfies Record<ActivityType, ReturnType<typeof empty>>
+// Progress asks for Monday-based weeks. The dashboard always spans today
+// and the preceding six local calendar dates, even over a clock change.
+export function activityRange(today = localDateInput(), weeks?: number) {
+  return { dateFrom: weeks == null ? shiftDay(today, -6) : mondayOf(today, weeks - 1), dateTo: today }
+}
 
-  for (const activity of activities) {
-    if (activity.date > today || activity.date < mondays[0]) continue
-    const index = indices.get(mondayOf(activity.date))
-    if (index === undefined) continue
-    const summary = byType[activity.activityType]
-    const seconds = activity.durationSeconds ?? activity.durationMinutes * 60
-    summary.weeks[index].minutes += seconds / 60
-    if (index === dashboardWeeks - 1) {
-      summary.secondsThisWeek += seconds
-      summary.sessionsThisWeek++
-    }
-    if (activity.date.startsWith(thisMonth)) {
-      summary.secondsThisMonth += seconds
-      summary.sessionsThisMonth++
-    }
+export function dashboardProgress({ runs, lifts, activities }: Logs, today = localDateInput()) {
+  const dates = Array.from({ length: 7 }, (_, i) => shiftDay(today, i - 6))
+  const indices = new Map(dates.map((date, index) => [date, index]))
+  // Keep durations in seconds until display, including short sessions.
+  const empty = () => ({ days: dates.map(date => ({ date, value: 0, sessions: 0 })), total: 0, sessions: 0 })
+  const byType = {
+    running: empty(), strength: empty(), cycling: empty(), swimming: empty(),
+    elliptical: empty(), stairmaster: empty(), sauna: empty(),
+  } satisfies Record<DashboardModality, ReturnType<typeof empty>>
+  let workouts = 0
+  let longestRun: number | null = null
+  let runningSeconds = 0
+
+  function record(sport: DashboardModality, date: string, value: number) {
+    const index = indices.get(date)
+    if (index === undefined) return false
+    const summary = byType[sport]
+    summary.days[index].value += value
+    summary.days[index].sessions++
+    summary.total += value
+    summary.sessions++
+    workouts++
+    return true
   }
-  return byType
+
+  for (const run of runs) {
+    if (!record("running", run.date, run.distanceMiles)) continue
+    runningSeconds += run.durationSeconds
+    longestRun = Math.max(longestRun ?? 0, run.distanceMiles)
+  }
+  for (const lift of lifts) record("strength", lift.date, lift.totalTonnage)
+  for (const activity of activities) {
+    record(activity.activityType, activity.date, activity.durationSeconds ?? activity.durationMinutes * 60)
+  }
+  const avgPace = byType.running.total > 0 ? runningSeconds / 60 / byType.running.total : null
+  return { byType, workouts, longestRun, avgPace }
 }

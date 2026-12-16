@@ -16,6 +16,9 @@
   },
   "references": [
     {
+      "path": "../../lib/planning"
+    },
+    {
       "path": "../../lib/api-client-react"
     }
   ]

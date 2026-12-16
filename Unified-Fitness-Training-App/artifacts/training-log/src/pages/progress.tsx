@@ -1,12 +1,13 @@
-import { localDateInput, trainingDate } from "@/lib/training"
+import { trainingDate } from "@/lib/training"
 import { useState, useMemo } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { useForm, Controller } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
+import { useLocation, useSearch } from "wouter"
+import { PlanBuilder } from "@/components/plan-builder"
+import { fetchPlans, fetchPrebuiltTemplates, type TrainingPlan, type PlanPhase } from "@/lib/plans"
+import { sportNames } from "@/workout/model"
 import {
   getGetExerciseNamesQueryKey, getGetLiftStatsQueryKey, getGetRunStatsQueryKey,
-  useGetRunStats, useGetLiftStats, useGetExerciseNames, useGetTrainingProfile,
+  useGetRunStats, useGetLiftStats, useGetExerciseNames,
 } from "@workspace/api-client-react"
 import { ActivitySelect } from "@/components/activity-select"
 import { ActivityTrends, StatsError } from "@/components/activity-stats"
@@ -21,7 +22,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import {
   Activity, Dumbbell, LineChart as ChartIcon, Trophy, Target,
   Plus, Pencil, Trash2, ChevronDown, ChevronUp,
@@ -36,44 +36,15 @@ import { useToast } from "@/hooks/use-toast"
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
-// ─── Plan types (inline — no separate import needed) ──────────────────────────
-
-interface PlanPhase {
-  id: number; planId: number; phaseName: string
-  weekStart: number; weekEnd: number
-  weeklyMileageTarget: number | null
-  weeklyStrengthSessions: number | null; weeklySpeedSessions: number | null
-  notes: string | null
-}
-interface TrainingPlan {
-  id: number; name: string; eventName: string | null
-  targetDate: string | null; startDate: string | null
-  totalWeeks: number; focusAreas: string[]
-  templateType: string; prebuiltKey: string | null; notes: string | null
-  createdAt: string; updatedAt: string
-  currentWeek: number; daysRemaining: number | null
-  phases: PlanPhase[]
-}
-interface PrebuiltTemplate { key: string; name: string; totalWeeks: number; focusAreas: string[] }
-
-async function fetchPlans(): Promise<TrainingPlan[]> {
-  const r = await fetch(`${API}/api/plans`); if (!r.ok) throw new Error(); return r.json()
-}
-async function fetchPrebuiltTemplates(): Promise<PrebuiltTemplate[]> {
-  const r = await fetch(`${API}/api/plans/prebuilt-templates`); if (!r.ok) throw new Error(); return r.json()
-}
 async function deletePlan(id: number) {
-  await fetch(`${API}/api/plans/${id}`, { method: "DELETE" })
-}
-async function createPlan(body: object): Promise<TrainingPlan> {
-  const r = await fetch(`${API}/api/plans`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-  if (!r.ok) throw new Error(); return r.json()
+  const response = await fetch(`${API}/api/plans/${id}`, { method: "DELETE" })
+  if (!response.ok) throw new Error("Couldn’t delete plan.")
 }
 async function updatePhaseNotes(planId: number, phaseId: number, patch: object) {
-  await fetch(`${API}/api/plans/${planId}/phases/${phaseId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) })
+  return fetch(`${API}/api/plans/${planId}/phases/${phaseId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) })
 }
 async function updatePlanNotes(planId: number, notes: string) {
-  await fetch(`${API}/api/plans/${planId}/notes`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }) })
+  return fetch(`${API}/api/plans/${planId}/notes`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }) })
 }
 
 // ─── Focus area config ────────────────────────────────────────────────────────
@@ -143,12 +114,13 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
   const c = phaseColor(phase.phaseName)
 
   async function save() {
-    await updatePhaseNotes(planId, phase.id, {
+    const response = await updatePhaseNotes(planId, phase.id, {
       notes: notes || null,
       weeklyMileageTarget: mileage ? parseFloat(mileage) : null,
       weeklyStrengthSessions: strength ? parseInt(strength) : null,
       weeklySpeedSessions: speed ? parseInt(speed) : null,
-    })
+    }).catch(() => null)
+    if (!response?.ok) return void toast({ title: "Couldn’t update phase. Check your targets and try again.", variant: "destructive" })
     toast({ title: `${phase.phaseName} phase updated` })
     setEditing(false); onUpdated()
   }
@@ -156,8 +128,8 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
   return (
     <div className={`rounded-lg border p-3 space-y-2 ${c.bg} ${c.border}`}>
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <span className={`text-sm font-bold ${c.text}`}>{phase.phaseName}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-3 break-words">
+          <span className={`min-w-0 text-sm font-bold ${c.text}`}>{phase.phaseName}</span>
           <span className="text-xs text-muted-foreground">Wk {phase.weekStart}–{phase.weekEnd}</span>
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap justify-end">
@@ -170,7 +142,7 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
           {phase.weeklySpeedSessions != null && (
             <span className="flex items-center gap-1"><Zap className="size-3" />{phase.weeklySpeedSessions}× speed</span>
           )}
-          <Button variant="ghost" size="icon" className="size-6" onClick={() => setEditing(!editing)}>
+          <Button variant="ghost" size="icon" aria-label={"Edit " + phase.phaseName} className="size-6" onClick={() => setEditing(!editing)}>
             <Pencil className="size-3" />
           </Button>
         </div>
@@ -201,7 +173,7 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
 
 // ─── Plan card ────────────────────────────────────────────────────────────────
 
-function PlanCard({ plan }: { plan: TrainingPlan }) {
+function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: () => void }) {
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const [expanded, setExpanded] = useState(false)
@@ -209,7 +181,7 @@ function PlanCard({ plan }: { plan: TrainingPlan }) {
   const [notesValue, setNotesValue] = useState(plan.notes ?? "")
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  const progress = Math.min(100, Math.round(((plan.currentWeek - 1) / plan.totalWeeks) * 100))
+  const progress = Math.min(100, Math.round((Math.max(0, plan.currentWeek - 1) / plan.totalWeeks) * 100))
   const isComplete = plan.currentWeek > plan.totalWeeks
 
   const deleteMutation = useMutation({
@@ -222,7 +194,8 @@ function PlanCard({ plan }: { plan: TrainingPlan }) {
   })
 
   async function saveNotes() {
-    await updatePlanNotes(plan.id, notesValue)
+    const response = await updatePlanNotes(plan.id, notesValue).catch(() => null)
+    if (!response?.ok) return void toast({ title: "Couldn’t save notes", variant: "destructive" })
     queryClient.invalidateQueries({ queryKey: ["plans"] })
     setEditingNotes(false)
     toast({ title: "Notes saved" })
@@ -242,11 +215,11 @@ function PlanCard({ plan }: { plan: TrainingPlan }) {
             <div className="flex flex-wrap gap-3 text-xs text-muted-foreground mt-1.5">
               {plan.targetDate && <span className="flex items-center gap-1"><Target className="size-3" />{fmtDate(plan.targetDate)}</span>}
               {plan.daysRemaining != null && !isComplete && <span className="flex items-center gap-1"><Clock className="size-3" />{plan.daysRemaining}d remaining</span>}
-              <span className="flex items-center gap-1"><Calendar className="size-3" />Wk {Math.min(plan.currentWeek, plan.totalWeeks)} / {plan.totalWeeks}</span>
+              <span className="flex items-center gap-1"><Calendar className="size-3" />{plan.currentWeek ? "Wk " + Math.min(plan.currentWeek, plan.totalWeeks) + " / " + plan.totalWeeks : plan.totalWeeks + " weeks"}</span>
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            <Button variant="ghost" size="icon" className="size-7" onClick={() => setExpanded(!expanded)}>
+            <Button aria-label={expanded ? "Collapse plan" : "Expand plan"} variant="ghost" size="icon" className="size-7" onClick={() => setExpanded(!expanded)}>
               {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
             </Button>
             {confirmDelete ? (
@@ -256,7 +229,7 @@ function PlanCard({ plan }: { plan: TrainingPlan }) {
                 <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setConfirmDelete(false)}>No</Button>
               </div>
             ) : (
-              <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => setConfirmDelete(true)}>
+              <Button variant="ghost" size="icon" aria-label={"Delete " + plan.name} className="size-7 text-muted-foreground hover:text-destructive" onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="size-3.5" />
               </Button>
             )}
@@ -278,7 +251,7 @@ function PlanCard({ plan }: { plan: TrainingPlan }) {
         {!isComplete && (
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Week {plan.currentWeek} of {plan.totalWeeks}</span>
+              <span>{plan.currentWeek ? "Week " + plan.currentWeek + " of " + plan.totalWeeks : "Starts " + fmtDate(plan.startDate!)}</span>
               <span>{progress}%</span>
             </div>
             <div className="h-2 rounded-full bg-muted/50 overflow-hidden">
@@ -287,8 +260,20 @@ function PlanCard({ plan }: { plan: TrainingPlan }) {
           </div>
         )}
 
+        {plan.templateType === "custom" && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">{plan.programming?.sessions.length ?? 0} sessions scheduled</p>
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={edit}><Pencil className="size-3.5" /> Edit plan & schedule</Button>
+          </div>
+        )}
+
         {expanded && (
           <div className="space-y-4 pt-2 border-t border-border/40">
+            {plan.programming?.sessions.map(s => <div key={s.id} className="space-y-1 break-words text-sm">
+              <p className="text-xs text-muted-foreground">{fmtDate(s.date)} {s.time} · {sportNames[s.sport]}{s.durationMinutes ? " · " + s.durationMinutes + " min" : ""}</p>
+              <p className="font-semibold">{s.title}</p>
+              {s.notes && <p className="whitespace-pre-wrap text-muted-foreground">{s.notes}</p>}
+            </div>)}
             {plan.phases.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
@@ -332,185 +317,22 @@ function PlanCard({ plan }: { plan: TrainingPlan }) {
   )
 }
 
-// ─── New plan form ────────────────────────────────────────────────────────────
-
-const planFormSchema = z.object({
-  name: z.string().min(1, "Name required"),
-  eventName: z.string().optional(),
-  targetDate: z.string().optional(),
-  startDate: z.string().optional(),
-  totalWeeks: z.coerce.number().int().min(1).max(104),
-  focusAreas: z.array(z.string()).min(1, "Choose at least one focus"),
-  mode: z.enum(["custom", "prebuilt"]),
-  prebuiltKey: z.string().optional(),
-  notes: z.string().optional(),
-})
-type PlanFormValues = z.infer<typeof planFormSchema>
-
-function NewPlanForm({ onClose, prebuiltTemplates }: { onClose: () => void; prebuiltTemplates: PrebuiltTemplate[] }) {
-  const { toast } = useToast()
-  const queryClient = useQueryClient()
-  const { data: trainingProfile } = useGetTrainingProfile()
-  const [mode, setMode] = useState<"custom" | "prebuilt">("custom")
-
-  const form = useForm<PlanFormValues>({
-    resolver: zodResolver(planFormSchema),
-    defaultValues: {
-      name: "", eventName: "", targetDate: "",
-      startDate: localDateInput(),
-      totalWeeks: 12, focusAreas: [], mode: "custom", prebuiltKey: "", notes: "",
-    },
-  })
-
-  const createMutation = useMutation({
-    mutationFn: createPlan,
-    onSuccess: () => {
-      toast({ title: "Plan created!" })
-      queryClient.invalidateQueries({ queryKey: ["plans"] })
-      onClose()
-    },
-    onError: () => toast({ title: "Failed to create plan", variant: "destructive" }),
-  })
-
-  function handlePrebuiltSelect(key: string) {
-    const tmpl = prebuiltTemplates.find((t) => t.key === key)
-    if (!tmpl) return
-    form.setValue("prebuiltKey", key)
-    form.setValue("name", tmpl.name)
-    form.setValue("totalWeeks", tmpl.totalWeeks)
-    form.setValue("focusAreas", tmpl.focusAreas)
-  }
-
-  function onSubmit(values: PlanFormValues) {
-    createMutation.mutate({
-      name: values.name, eventName: values.eventName || null,
-      targetDate: values.targetDate || null, startDate: values.startDate || null,
-      totalWeeks: values.totalWeeks, focusAreas: values.focusAreas,
-      templateType: values.mode,
-      prebuiltKey: values.mode === "prebuilt" ? (values.prebuiltKey || null) : null,
-      notes: values.notes || null,
-    })
-  }
-
-  const selectedFocusAreas = form.watch("focusAreas")
-  const recommendedTemplates = [...prebuiltTemplates].sort((a, b) => {
-    const score = (template: PrebuiltTemplate) => {
-      const text = `${template.key} ${template.name}`.toLowerCase()
-      const sport = trainingProfile?.primarySport
-      const sportScore = sport === "running" ? (/(run|race|marathon|endurance|trail)/.test(text) ? 3 : 0)
-        : sport === "strength" ? (/(strength|lift|hypertrophy|power)/.test(text) ? 3 : 0)
-          : sport === "hybrid" ? (/(hybrid|balanced|run.*strength)/.test(text) ? 3 : 0) : 0
-      return sportScore + (trainingProfile?.focusAreas ?? []).filter((focus) => template.focusAreas.includes(focus)).length * 2
-    }
-    return score(b) - score(a) || a.name.localeCompare(b.name)
-  })
-
-  return (
-    <Card className="border-primary/30 bg-primary/5 animate-in slide-in-from-top-4 duration-200">
-      <CardHeader className="pb-4 flex flex-row items-center justify-between gap-4">
-        <CardTitle className="text-lg">Create New Plan</CardTitle>
-        <Button variant="ghost" size="icon" className="size-7" onClick={onClose}><X className="size-4" /></Button>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        <div className="flex gap-2">
-          <Button type="button" variant={mode === "prebuilt" ? "default" : "outline"} size="sm"
-            onClick={() => { setMode("prebuilt"); form.setValue("mode", "prebuilt") }}>Load Pre-built</Button>
-          <Button type="button" variant={mode === "custom" ? "default" : "outline"} size="sm"
-            onClick={() => { setMode("custom"); form.setValue("mode", "custom") }}>Custom Builder</Button>
-        </div>
-
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            {mode === "prebuilt" && (
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Pre-built Template</label>
-                <select className="w-full h-10 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                  onChange={(e) => handlePrebuiltSelect(e.target.value)} defaultValue="">
-                  <option value="">Choose a template…</option>
-                  {recommendedTemplates.map((t) => (
-                    <option key={t.key} value={t.key}>{t.name} ({t.totalWeeks} weeks)</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <FormField control={form.control} name="name" render={({ field }) => (
-                <FormItem><FormLabel>Plan Name *</FormLabel>
-                  <FormControl><Input placeholder="e.g. MDH 116-Miler Prep" {...field} /></FormControl>
-                  <FormMessage /></FormItem>
-              )} />
-              <FormField control={form.control} name="eventName" render={({ field }) => (
-                <FormItem><FormLabel>Event Name</FormLabel>
-                  <FormControl><Input placeholder="e.g. Moab Desert HARM" {...field} /></FormControl></FormItem>
-              )} />
-              <FormField control={form.control} name="targetDate" render={({ field }) => (
-                <FormItem><FormLabel>Race / Target Date</FormLabel>
-                  <FormControl><Input type="date" {...field} /></FormControl></FormItem>
-              )} />
-              <FormField control={form.control} name="startDate" render={({ field }) => (
-                <FormItem><FormLabel>Start Date</FormLabel>
-                  <FormControl><Input type="date" {...field} /></FormControl></FormItem>
-              )} />
-              <FormField control={form.control} name="totalWeeks" render={({ field }) => (
-                <FormItem><FormLabel>Total Weeks</FormLabel>
-                  <FormControl><Input type="number" min="1" max="104" {...field} /></FormControl>
-                  <FormMessage /></FormItem>
-              )} />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Focus Areas *</label>
-              <Controller control={form.control} name="focusAreas" render={({ field }) => (
-                <div className="flex flex-wrap gap-2">
-                  {FOCUS_AREAS.map(({ value, icon: Icon, color, bg }) => {
-                    const selected = field.value.includes(value)
-                    return (
-                      <button key={value} type="button"
-                        onClick={() => field.onChange(selected ? field.value.filter((v) => v !== value) : [...field.value, value])}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-sm font-medium transition-all ${selected ? `${bg} ${color} border-current` : "border-border/50 text-muted-foreground hover:border-border"}`}>
-                        {selected && <CheckCircle2 className="size-3" />}
-                        <Icon className="size-3.5" />{value}
-                      </button>
-                    )
-                  })}
-                </div>
-              )} />
-              {form.formState.errors.focusAreas && (
-                <p className="text-xs text-destructive">{form.formState.errors.focusAreas.message}</p>
-              )}
-            </div>
-
-            {selectedFocusAreas.length > 0 && (
-              <div className="rounded-lg bg-muted/30 border border-border/40 p-3 text-sm text-muted-foreground space-y-1">
-                <p className="font-semibold text-foreground text-xs uppercase tracking-wider mb-1.5">Generated Plan Preview</p>
-                <p>Auto-generates Base → Build → Peak → Taper phases.</p>
-                {selectedFocusAreas.includes("Endurance") && <p>• High weekly mileage with long runs.</p>}
-                {(selectedFocusAreas.includes("Strength") || selectedFocusAreas.includes("Hypertrophy")) && <p>• 2–3 strength sessions/wk; heavy compounds.</p>}
-                {(selectedFocusAreas.includes("Speed") || selectedFocusAreas.includes("Power")) && <p>• Speed/track sessions in Build & Peak phases.</p>}
-              </div>
-            )}
-
-            <div className="flex justify-end gap-3 pt-1">
-              <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-              <Button type="submit" disabled={createMutation.isPending}
-                className="bg-primary text-primary-foreground hover:bg-primary/90 font-bold px-6">
-                {createMutation.isPending ? "Generating…" : "Create Plan"}
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </CardContent>
-    </Card>
-  )
-}
-
 // ─── Plans tab content ────────────────────────────────────────────────────────
 
 function PlansTab() {
-  const [showForm, setShowForm] = useState(false)
-  const { data: plans, isLoading } = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000 })
+  const [, navigate] = useLocation()
+  const editId = Number(new URLSearchParams(useSearch()).get("edit"))
+  const [creating, setCreating] = useState(false)
+  const { data: plans, isLoading, isError, refetch } = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000 })
   const { data: prebuiltTemplates = [] } = useQuery({ queryKey: ["plansPrebuilt"], queryFn: fetchPrebuiltTemplates, staleTime: Infinity })
+
+  const editing = plans?.find(p => p.id === editId && p.templateType === "custom")
+  const edit = (id: number) => {
+    navigate("/progress?tab=plans&edit=" + id)
+    window.scrollTo(0, 0)
+  }
+  if (creating || editing) return <PlanBuilder key={editing?.id ?? "new"} plan={editing} templates={prebuiltTemplates}
+    onClose={() => { setCreating(false); if (editId) navigate("/progress?tab=plans", { replace: true }) }} />
 
   const activePlans = plans?.filter((p) => p.currentWeek <= p.totalWeeks) ?? []
   const completedPlans = plans?.filter((p) => p.currentWeek > p.totalWeeks) ?? []
@@ -521,17 +343,17 @@ function PlansTab() {
         <div>
           <p className="text-muted-foreground text-sm">Structure your training toward a goal or event.</p>
         </div>
-        <Button className="bg-primary text-primary-foreground hover:bg-primary/90 font-bold"
-          onClick={() => setShowForm(!showForm)}>
-          {showForm ? <><X className="size-4 mr-2" />Cancel</> : <><Plus className="size-4 mr-2" />New Plan</>}
+        <Button className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-bold"
+          onClick={() => setCreating(true)}>
+          <Plus className="size-4" /> New Plan
         </Button>
       </div>
 
-      {showForm && <NewPlanForm onClose={() => setShowForm(false)} prebuiltTemplates={prebuiltTemplates} />}
-
-      {isLoading ? (
+      {isError ? (
+        <p role="alert">Couldn’t load your plans. <Button variant="outline" onClick={() => refetch()}>Try again</Button></p>
+      ) : isLoading ? (
         <div className="space-y-3">{[1, 2].map((i) => <Skeleton key={i} className="h-40" />)}</div>
-      ) : activePlans.length === 0 && !showForm ? (
+      ) : activePlans.length === 0 && completedPlans.length === 0 ? (
         <Card className="border-dashed border-border/50">
           <CardContent className="p-10 flex flex-col items-center justify-center text-center gap-3">
             <Target className="size-10 text-muted-foreground/30" />
@@ -541,7 +363,7 @@ function PlansTab() {
                 Create a training plan to track your progress toward a race or goal.
               </p>
             </div>
-            <Button variant="outline" onClick={() => setShowForm(true)}>Create your first plan</Button>
+            <Button variant="outline" onClick={() => setCreating(true)}>Create your first plan</Button>
           </CardContent>
         </Card>
       ) : (
@@ -549,13 +371,13 @@ function PlansTab() {
           {activePlans.length > 0 && (
             <>
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active ({activePlans.length})</p>
-              {activePlans.map((plan) => <PlanCard key={plan.id} plan={plan} />)}
+              {activePlans.map((plan) => <PlanCard key={plan.id} plan={plan} edit={() => edit(plan.id)} />)}
             </>
           )}
           {completedPlans.length > 0 && (
             <div className="pt-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Completed ({completedPlans.length})</p>
-              {completedPlans.map((plan) => <PlanCard key={plan.id} plan={plan} />)}
+              {completedPlans.map((plan) => <PlanCard key={plan.id} plan={plan} edit={() => edit(plan.id)} />)}
             </div>
           )}
         </div>
@@ -567,6 +389,8 @@ function PlansTab() {
 // ─── Main Progress page ───────────────────────────────────────────────────────
 
 export default function Progress() {
+  const [, navigate] = useLocation()
+  const showingPlans = new URLSearchParams(useSearch()).get("tab") === "plans"
   const [sport, setSport] = useState<Sport>("run")
   const [weeks, setWeeks] = useState("12")
   const [liftExerciseFilter, setLiftExerciseFilter] = useState("all")
@@ -593,12 +417,12 @@ export default function Progress() {
 
   // Pick the best active plan for each chart overlay
   const activePlanWithMileage = useMemo(() =>
-    plans?.filter((p) => p.currentWeek <= p.totalWeeks && p.focusAreas.includes("Endurance") && p.startDate)
+    plans?.filter((p) => p.currentWeek > 0 && p.currentWeek <= p.totalWeeks && p.focusAreas.includes("Endurance") && p.startDate)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0] ?? null,
     [plans]
   )
   const activePlanWithStrength = useMemo(() =>
-    plans?.filter((p) => p.currentWeek <= p.totalWeeks &&
+    plans?.filter((p) => p.currentWeek > 0 && p.currentWeek <= p.totalWeeks &&
       (p.focusAreas.includes("Strength") || p.focusAreas.includes("Hypertrophy")) && p.startDate)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0] ?? null,
     [plans]
@@ -651,7 +475,8 @@ export default function Progress() {
         </div>
       </div>
 
-      <Tabs defaultValue="trends" className="w-full">
+      <Tabs value={showingPlans ? "plans" : "trends"} className="w-full"
+        onValueChange={value => navigate(value === "plans" ? "/progress?tab=plans" : "/progress")}>
         <TabsList aria-label="Progress" className="grid w-full max-w-sm grid-cols-2 bg-muted/50 p-1">
           <TabsTrigger value="trends" className="font-bold data-[state=active]:bg-card">
             <ChartIcon className="mr-1.5 size-4" /> Trends

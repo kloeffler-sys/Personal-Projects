@@ -1,15 +1,17 @@
-import { useState, useCallback, useRef } from "react"
+import { useState, useCallback, useMemo } from "react"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
 import interactionPlugin from "@fullcalendar/interaction"
 import type { EventClickArg, DatesSetArg, EventContentArg } from "@fullcalendar/core"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "wouter"
-import { X, Activity, Dumbbell, Calendar as CalIcon, ArrowRight } from "lucide-react"
+import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Skeleton } from "@/components/ui/skeleton"
+import { compareSessions, type PlanSession } from "@workspace/planning"
+import { fetchPlans } from "@/lib/plans"
+import { sportNames } from "@/workout/model"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import "./calendar.css"
 
@@ -55,6 +57,10 @@ interface DayData {
   totalMiles: number
   totalTonnage: number
 }
+
+type ScheduledSession = PlanSession & { planId: number; planName: string }
+
+const emptyDay: DayData = { runs: [], lifts: [], activities: [], totalMiles: 0, totalTonnage: 0 }
 
 interface CalendarData {
   year: number
@@ -108,9 +114,16 @@ export default function CalendarPage() {
   const [year, setYear] = useState(today.getFullYear())
   const [month, setMonth] = useState(today.getMonth() + 1)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
-  const calendarRef = useRef<FullCalendar>(null)
+  const monthKey = year + "-" + String(month).padStart(2, "0")
+  const { data: plans, isError: plansError, isLoading: plansLoading } = useQuery({
+    queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000,
+  })
+  const planned = useMemo(() => (plans ?? []).flatMap((plan) =>
+    (plan.programming?.sessions ?? []).filter((s) => s.date.startsWith(monthKey + "-"))
+      .map((session) => ({ ...session, planId: plan.id, planName: plan.name })),
+  ).sort(compareSessions), [monthKey, plans])
 
-  const { data, isLoading } = useQuery<CalendarData>({
+  const { data, isLoading, isError } = useQuery<CalendarData>({
     queryKey: ["calendar", year, month],
     queryFn: async () => {
       const r = await fetch(`${API}/api/calendar?year=${year}&month=${month}`)
@@ -161,11 +174,24 @@ export default function CalendarPage() {
       })
     : []
 
+  for (const session of planned) {
+    events.push({
+      id: "planned-" + session.planId + "-" + session.id,
+      title: session.title,
+      date: session.date,
+      backgroundColor: "transparent",
+      borderColor: "transparent",
+      interactive: true,
+      extendedProps: { kind: "planned", date: session.date, time: session.time },
+    })
+  }
+
   const handleDatesSet = useCallback((arg: DatesSetArg) => {
     // FullCalendar fires this on navigation — detect which month is being shown
     const mid = new Date((arg.start.getTime() + arg.end.getTime()) / 2)
     setYear(mid.getFullYear())
     setMonth(mid.getMonth() + 1)
+    setSelectedDate(null)
   }, [])
 
   const handleEventClick = useCallback((arg: EventClickArg) => {
@@ -174,12 +200,13 @@ export default function CalendarPage() {
   }, [])
 
   const handleDateClick = useCallback((arg: { dateStr: string }) => {
-    if (data?.days[arg.dateStr]) {
+    if (data?.days[arg.dateStr] || planned.some((session) => session.date === arg.dateStr)) {
       setSelectedDate(arg.dateStr)
     }
-  }, [data])
+  }, [data, planned])
 
   const selectedDay = selectedDate ? data?.days[selectedDate] : null
+  const selectedSessions = planned.filter((session) => session.date === selectedDate)
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -189,12 +216,16 @@ export default function CalendarPage() {
         </div>
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Training Calendar</h1>
-          <p className="text-muted-foreground mt-1">Runs, lifts, cross-training, and recovery at a glance.</p>
+          <p className="text-muted-foreground mt-1">See planned sessions alongside the training you’ve logged.</p>
         </div>
       </div>
 
       {/* Legend */}
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <span className="rounded border border-dashed border-primary/70 bg-primary/5 p-0.5 text-primary"><CalendarClock className="size-3" /></span>
+          Planned
+        </span>
         {[
           { label: "Easy", color: "#22c55e" }, { label: "Tempo", color: "#f59e0b" },
           { label: "Long", color: "#3b82f6" }, { label: "Race", color: "#ef4444" },
@@ -213,38 +244,37 @@ export default function CalendarPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Calendar */}
-        <div className="lg:col-span-2">
-          {isLoading ? (
-            <Skeleton className="h-[540px] rounded-xl" />
-          ) : (
-            <div className="uft-calendar rounded-xl border border-border/60 overflow-hidden bg-card">
-              <FullCalendar
-                ref={calendarRef}
-                plugins={[dayGridPlugin, interactionPlugin]}
-                initialView="dayGridMonth"
-                events={events}
-                datesSet={handleDatesSet}
-                eventClick={handleEventClick}
-                dateClick={handleDateClick}
-                headerToolbar={{
-                  left: "prev",
-                  center: "title",
-                  right: "next",
-                }}
-                eventContent={renderEventContent}
-                height="auto"
-                fixedWeekCount={false}
-              />
-            </div>
-          )}
+        <div className="min-w-0 space-y-2 lg:col-span-2">
+          {plansError && <p role="alert" className="text-sm text-destructive">Couldn’t load planned sessions.</p>}
+          {isError && <p role="alert" className="text-sm text-destructive">Couldn’t load completed activities.</p>}
+          <div className="uft-calendar rounded-xl border border-border/60 overflow-hidden bg-card" aria-busy={isLoading || plansLoading}>
+            <FullCalendar
+              plugins={[dayGridPlugin, interactionPlugin]}
+              initialView="dayGridMonth"
+              events={events}
+              datesSet={handleDatesSet}
+              eventClick={handleEventClick}
+              dateClick={handleDateClick}
+              headerToolbar={{
+                left: "prev",
+                center: "title",
+                right: "next",
+              }}
+              eventContent={renderEventContent}
+              height="auto"
+              fixedWeekCount={false}
+            />
+          </div>
+          {(isLoading || plansLoading) && <p role="status" className="text-xs text-muted-foreground">Loading sessions…</p>}
         </div>
 
         {/* Day detail panel */}
-        <div className="lg:col-span-1">
-          {selectedDate && selectedDay ? (
+        <div className="min-w-0 lg:col-span-1" aria-live="polite">
+          {selectedDate && (selectedDay || selectedSessions.length > 0) ? (
             <DayDetailPanel
               date={selectedDate}
-              day={selectedDay}
+              day={selectedDay ?? emptyDay}
+              planned={selectedSessions}
               onClose={() => setSelectedDate(null)}
             />
           ) : (
@@ -264,6 +294,17 @@ export default function CalendarPage() {
 // ─── Event content renderer ───────────────────────────────────────────────────
 
 function renderEventContent(arg: EventContentArg) {
+  if (arg.event.extendedProps.kind === "planned") {
+    const time = arg.event.extendedProps.time as string | undefined
+    const label = (time ? time + " · " : "") + arg.event.title
+    return (
+      <div className="flex items-center gap-1 rounded border border-dashed border-primary/70 bg-primary/5 px-1 py-0.5 text-[11px] font-medium text-primary" title={"Planned · " + label}>
+        <CalendarClock className="size-3 shrink-0" aria-hidden />
+        <span className="sr-only">Planned </span>
+        <span className="truncate">{label}</span>
+      </div>
+    )
+  }
   const color = arg.event.backgroundColor
   return (
     <div
@@ -277,7 +318,9 @@ function renderEventContent(arg: EventContentArg) {
 
 // ─── Day detail panel ─────────────────────────────────────────────────────────
 
-function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; onClose: () => void }) {
+function DayDetailPanel({ date, day, planned, onClose }: {
+  date: string; day: DayData; planned: ScheduledSession[]; onClose: () => void
+}) {
   const d = new Date(date + "T12:00:00")
   const activitySeconds = day.activities.reduce(
     (total, activity) => total + (activity.durationSeconds ?? activity.durationMinutes * 60),
@@ -302,8 +345,37 @@ function DayDetailPanel({ date, day, onClose }: { date: string; day: DayData; on
           </Button>
         </div>
 
-        {/* Summary badges */}
-        <div className="flex flex-wrap gap-2">
+        {planned.length > 0 && (
+          <section className="space-y-2" aria-label="Planned sessions">
+            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+              <CalendarClock className="size-3.5" /> Planned
+            </h4>
+            {planned.map((session) => (
+              <article key={session.planId + "-" + session.id} className="space-y-1.5 rounded-lg border border-dashed border-primary/50 bg-primary/5 p-3">
+                <p className="break-words text-sm font-semibold">{session.title}</p>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                  <span className="font-medium text-primary">{sportNames[session.sport]}</span>
+                  {session.time ? <time dateTime={session.date + "T" + session.time}>{session.time}</time> : <span>Time open</span>}
+                  <span>{session.durationMinutes ? session.durationMinutes + " min" : "Duration open"}</span>
+                </div>
+                {session.notes && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">{session.notes}</p>}
+                <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
+                  <span className="min-w-0 truncate text-muted-foreground">{session.planName}</span>
+                  <Link href={"/progress?tab=plans&edit=" + session.planId} className="flex shrink-0 items-center gap-1 font-medium text-primary hover:underline">
+                    Edit plan <ArrowRight className="size-3" />
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
+
+        {planned.length > 0 && (day.runs.length + day.lifts.length + day.activities.length > 0) && (
+          <h4 className="border-t pt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Completed</h4>
+        )}
+
+        {/* Summary badges use logged activities only. */}
+        <div className="flex flex-wrap gap-2 empty:hidden">
           {day.totalMiles > 0 && (
             <Badge variant="outline" className="font-mono">
               <Activity className="size-3 mr-1" />

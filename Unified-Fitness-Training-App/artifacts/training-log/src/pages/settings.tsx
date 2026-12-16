@@ -4,6 +4,7 @@ import { AppearanceSettings } from "@/components/appearance-settings"
 import { DashboardPreferences } from "@/components/dashboard-settings"
 import { NotificationSettings } from "@/components/notification-settings"
 import { StravaCard } from "@/components/strava-card"
+import { DeviceCard } from "@/components/device-card"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +23,8 @@ function ConnectedApps() {
     </div>
     <div className="grid gap-4">
       <StravaCard />
+      <DeviceCard provider="garmin" />
+      <DeviceCard provider="coros" />
     </div>
   </section>
 }
@@ -46,7 +49,7 @@ export default function SettingsPage() {
       {current.path === "/settings" && <section className="space-y-5" aria-labelledby="chart-settings">
         <div className="space-y-1">
           <h2 id="chart-settings" className="text-xl font-bold tracking-tight">At a glance</h2>
-          <p className="text-sm text-muted-foreground">Choose the activities to show in your dashboard summary and weekly charts.</p>
+          <p className="text-sm text-muted-foreground">Choose the activities to show in your dashboard summary and charts for the last seven days.</p>
         </div>
         <DashboardPreferences />
       </section>}

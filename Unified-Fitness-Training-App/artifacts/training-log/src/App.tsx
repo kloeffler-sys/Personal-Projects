@@ -12,7 +12,6 @@ import Dashboard from '@/pages/dashboard';
 import LiftDetail from '@/pages/lifts-detail';
 import Progress from '@/pages/progress';
 import CalendarPage from '@/pages/calendar';
-import Plans from '@/pages/plans';
 import Templates from '@/pages/templates';
 import TemplateForm from '@/pages/templates-new';
 import PRs from '@/pages/prs';
@@ -46,7 +45,7 @@ function Router() {
 
         <Route path="/calendar" component={CalendarPage} />
 
-        <Route path="/plans" component={Plans} />
+        <Route path="/plans"><Redirect replace to="/progress?tab=plans" /></Route>
 
         <Route path="/templates" component={Templates} />
         <Route path="/templates/new" component={TemplateForm} />

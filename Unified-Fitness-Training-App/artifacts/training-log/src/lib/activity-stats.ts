@@ -1,6 +1,9 @@
 import type { TrainingActivity } from "@workspace/api-client-react"
 import { mondayOf, type ActivityType } from "./dashboard-activities.ts"
 import { localDateInput } from "./training.ts"
+import { types } from "../workout/model.ts"
+
+export const recordSports = types.filter(sport => sport !== "sauna")
 
 type Session = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles">
 
@@ -43,20 +46,13 @@ function best(previous: RecordValue | null, value: number, date: string) {
 }
 
 export function activityRecords(sessions: Session[], sport: ActivityType, today = localDateInput()) {
-  const weeks = new Set<string>()
   let sessionCount = 0
-  let latestDate = ""
   let duration: RecordValue | null = null
   let distance: RecordValue | null = null
   let speed: RecordValue | null = null
   for (const session of sessions) {
-    if (session.activityType !== sport || session.date > today) continue
+    if (session.activityType === "sauna" || session.activityType !== sport || session.date > today) continue
     sessionCount++
-    if (session.date > latestDate) latestDate = session.date
-    if (sport === "sauna") {
-      weeks.add(mondayOf(session.date))
-      continue
-    }
     const time = seconds(session)
     if (time > 0) duration = best(duration, time, session.date)
     if (session.distanceMiles && session.distanceMiles > 0) {
@@ -64,7 +60,7 @@ export function activityRecords(sessions: Session[], sport: ActivityType, today 
       if (time > 0) speed = best(speed, session.distanceMiles * 3600 / time, session.date)
     }
   }
-  return { sessionCount, latestDate, saunaWeeks: weeks.size, duration, distance, speed }
+  return { sessionCount, duration, distance, speed }
 }
 
 // Distances are stored in miles. A swim split uses 100 of the 1,760 yards in a mile.

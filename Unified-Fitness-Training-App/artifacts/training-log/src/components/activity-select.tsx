@@ -4,15 +4,16 @@ import { cn } from "@/lib/utils"
 import { sportNames, types, type Sport } from "@/workout/model"
 import { SportIcon } from "@/workout/shared"
 
-type Props = { className?: string } & (
+type Props = { className?: string; options?: readonly Sport[] } & (
   | { includeAll?: false; value: Sport; onValueChange: (sport: Sport) => void }
   | { includeAll: true; value: Sport | "all"; onValueChange: (sport: Sport | "all") => void }
 )
 
 export function ActivitySelect(props: Props) {
+  const options = props.options ?? types
   function selectActivity(value: string) {
     if (value === "all" && props.includeAll) return props.onValueChange("all")
-    const sport = types.find(item => item === value)
+    const sport = options.find(item => item === value)
     if (sport) props.onValueChange(sport)
   }
 
@@ -27,7 +28,7 @@ export function ActivitySelect(props: Props) {
           All activities
         </span>
       </SelectItem>}
-      {types.map(sport => <SelectItem key={sport} value={sport} textValue={sportNames[sport]}
+      {options.map(sport => <SelectItem key={sport} value={sport} textValue={sportNames[sport]}
         className="min-h-11 focus:bg-muted focus:text-foreground">
         <span className="flex items-center gap-2">
           <SportIcon sport={sport} className="size-7 rounded-lg [&>svg]:size-4" />

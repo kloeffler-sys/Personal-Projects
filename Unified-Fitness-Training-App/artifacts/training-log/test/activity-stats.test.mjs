@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { activityRecords, swimPaceSeconds, weeklyStats } from "../src/lib/activity-stats.ts"
+import { activityRecords, recordSports, swimPaceSeconds, weeklyStats } from "../src/lib/activity-stats.ts"
 import { activityRange } from "../src/lib/dashboard-activities.ts"
 
 const entry = (activityType, date, durationSeconds, distanceMiles, durationMinutes = 1) =>
@@ -45,7 +45,6 @@ test("all-time records use the first achievement, distinct efforts for each metr
   assert.deepEqual(result.speed, { date: "2026-04-01", value: 3 })
   assert.equal(swimPaceSeconds(result.speed.value), 68)
   assert.equal(result.sessionCount, 4)
-  assert.equal(activityRecords(data, "swimming", "2026-08-01").latestDate, "2026-08-01")
   const tie = activityRecords(data.slice(0, 2), "swimming", "2026-08-01")
   assert.deepEqual(tie.duration, { date: "2026-07-31", value: 3600 })
 })
@@ -60,13 +59,18 @@ test("time-only sessions work without inventing distance or speed records", () =
   }
 })
 
-test("sauna shows session history without duration, distance, or speed records", () => {
+test("sauna stays in progress trends but is excluded from the PR picker and all records", () => {
   const data = [
     entry("sauna", "2026-01-05", 700, 1),
     entry("sauna", "2026-01-03", null, null, 12),
     entry("sauna", "2025-12-30", 120),
   ]
+  assert.deepEqual(recordSports, ["strength", "run", "cycling", "swimming", "elliptical", "stairmaster"])
+  const trends = weeklyStats(data, "sauna", 4, "2026-01-05")
+  assert.equal(trends.sessionCount, 3)
+  assert.equal(trends.totalSeconds, 1540)
+  assert.equal(trends.distanceCount, 0)
   assert.deepEqual(activityRecords(data, "sauna", "2026-01-05"), {
-    sessionCount: 3, saunaWeeks: 2, latestDate: "2026-01-05", duration: null, distance: null, speed: null,
+    sessionCount: 0, duration: null, distance: null, speed: null,
   })
 })

@@ -29,7 +29,7 @@ export function DashboardSettings() {
       <div className="space-y-1 pr-6">
         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">Dashboard settings</p>
         <DialogTitle className="text-2xl">At a glance</DialogTitle>
-        <DialogDescription>Choose which activities appear in your summary and weekly charts. Your training history stays the same.</DialogDescription>
+        <DialogDescription>Choose which activities appear in your summary and charts for the last seven days. Your training history stays the same.</DialogDescription>
       </div>
       <DashboardPreferences close={() => setOpen(false)} />
     </DialogContent>

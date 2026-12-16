@@ -1,53 +1,19 @@
-import { useMemo, type ReactNode } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
+import useEmblaCarousel from "embla-carousel-react"
 import { Link } from "wouter"
 import {
-  getGetRunStatsQueryKey, getListTrainingActivitiesQueryKey, useGetLiftStats, useGetRunStats, useListTrainingActivities,
+  getListLiftSessionsQueryKey, getListRunsQueryKey, getListTrainingActivitiesQueryKey,
+  useListLiftSessions, useListRuns, useListTrainingActivities,
 } from "@workspace/api-client-react"
-import { ArrowRight } from "lucide-react"
-import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react"
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { chartLabels, type DashboardModality } from "@/lib/dashboard-settings"
-import { activityProgress, activityRange, dashboardWeeks } from "@/lib/dashboard-activities"
-import { trainingDate } from "@/lib/training"
+import { activityRange, dashboardProgress } from "@/lib/dashboard-activities"
+import { localDateInput, trainingDate } from "@/lib/training"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { sports } from "@/workout/shared"
-
-const API = import.meta.env.BASE_URL.replace(/\/$/, "")
-
-interface PlanPhase {
-  weekStart: number
-  weekEnd: number
-  weeklyMileageTarget: number | null
-  weeklyStrengthSessions: number | null
-}
-
-interface TrainingPlan {
-  startDate: string | null
-  totalWeeks: number
-  currentWeek: number
-  focusAreas: string[]
-  createdAt: string
-  phases: PlanPhase[]
-}
-
-async function fetchPlans(): Promise<TrainingPlan[]> {
-  const response = await fetch(`${API}/api/plans`)
-  if (!response.ok) throw new Error("Could not load plans")
-  return response.json()
-}
-
-function phaseForWeek(week: string, plan?: TrainingPlan) {
-  if (!plan?.startDate) return undefined
-  // Date-only ISO strings use the same offset on both sides of a clock change.
-  const weekNumber = Math.floor((Date.parse(week) - Date.parse(plan.startDate)) / (7 * 86_400_000)) + 1
-  return plan.phases.find(phase => weekNumber >= phase.weekStart && weekNumber <= phase.weekEnd)
-}
-
-function formatWeek(value: string) {
-  return trainingDate(value).toLocaleDateString(undefined, { month: "short", day: "numeric" })
-}
 
 const colors: Record<DashboardModality, string> = {
   running: "hsl(var(--primary))", strength: "var(--plot-lift)",
@@ -56,13 +22,41 @@ const colors: Record<DashboardModality, string> = {
   sauna: "light-dark(#be123c, #fb7185)",
 }
 
+// Share the same three bounded queries between the charts and every summary
+// card, including the all-activity count when only one sport is displayed.
+export function useDashboardProgress() {
+  const [today, setToday] = useState(() => localDateInput())
+  useEffect(() => {
+    const update = () => setToday(localDateInput())
+    const tomorrow = trainingDate(today)
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    tomorrow.setHours(0, 0, 0, 0)
+    const timer = window.setTimeout(update, Math.max(0, tomorrow.getTime() - Date.now()) + 100)
+    document.addEventListener("visibilitychange", update)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener("visibilitychange", update)
+    }
+  }, [today])
+
+  const range = activityRange(today)
+  const runs = useListRuns(range, { query: { queryKey: getListRunsQueryKey(range), staleTime: 60_000 } })
+  const lifts = useListLiftSessions(range, { query: { queryKey: getListLiftSessionsQueryKey(range), staleTime: 60_000 } })
+  const activities = useListTrainingActivities(range, { query: { queryKey: getListTrainingActivitiesQueryKey(range), staleTime: 60_000 } })
+  const data = useMemo(() => dashboardProgress({
+    runs: runs.data ?? [], lifts: lifts.data ?? [], activities: activities.data ?? [],
+  }, today), [runs.data, lifts.data, activities.data, today])
+  const queryFor = (modality: DashboardModality) =>
+    modality === "running" ? runs : modality === "strength" ? lifts : activities
+  return { ...data, today, queryFor, allLoaded: runs.isSuccess && lifts.isSuccess && activities.isSuccess }
+}
+
+type Progress = ReturnType<typeof useDashboardProgress>
 type Unit = "mi" | "lbs" | "min"
-type Week = { week: string; value: number; projected?: number | null }
-type QueryState = { isLoading: boolean; isError: boolean }
 
 function formatValue(value: number, unit: Unit) {
   if (unit === "min") return formatWorkoutDuration(Math.round(value * 60))
-  return `${value.toLocaleString(undefined, { maximumFractionDigits: unit === "mi" ? 2 : 0 })} ${unit}`
+  return `${value.toLocaleString(undefined, { maximumFractionDigits: unit === "mi" ? 2 : 1 })} ${unit}`
 }
 
 function formatAxis(value: number, unit: Unit) {
@@ -71,139 +65,142 @@ function formatAxis(value: number, unit: Unit) {
   return `${Number(value.toFixed(2))} ${unit}`
 }
 
-function DashboardTooltip({ active, payload, label, unit }: {
-  active?: boolean
-  payload?: Array<{ name?: string; value?: number | null; color?: string }>
-  label?: string
-  unit: Unit
-}) {
-  if (!active || !payload?.length || !label) return null
-  return (
-    <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg">
-      <p className="mb-1 font-semibold">Week of {formatWeek(label)}</p>
-      {payload.map(entry => (
-        <p key={entry.name} style={{ color: entry.color }} className="flex justify-between gap-4">
-          <span>{unit === "min" ? "Duration" : entry.name}</span>
-          <span className="font-mono">{entry.value == null ? "—" : formatValue(entry.value, unit)}</span>
-        </p>
-      ))}
-    </div>
-  )
-}
+const weekday = (day: string) => trainingDate(day).toLocaleDateString(undefined, { weekday: "short" })
+const fullDay = (day: string) => trainingDate(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
+const sessionCount = (count: number) => count + (count === 1 ? " session" : " sessions")
 
-function ProgressCard({ modality, weeks, query, hasLogs, hint }: {
-  modality: DashboardModality
-  weeks: Week[]
-  query: QueryState
-  hasLogs: boolean
-  hint?: string
-}) {
+function ProgressCard({ modality, progress }: { modality: DashboardModality; progress: Progress }) {
   const color = colors[modality]
   const Icon = sports[modality === "running" ? "run" : modality].icon
   const label = chartLabels[modality]
   const unit = modality === "running" ? "mi" : modality === "strength" ? "lbs" : "min"
   const title = `${label} ${unit === "min" ? "time" : "volume"}`
-  const projected = weeks.some(week => week.projected != null)
-  const planColor = modality === "running" ? "var(--plot-run-plan)" : "var(--plot-lift-plan)"
   const testId = `chart-dashboard-${modality === "strength" ? "lifting" : modality}-volume`
-  const message = query.isError ? `${label} trends are unavailable right now.`
-    : !hasLogs && !projected ? `No ${label.toLowerCase()} sessions logged in the last ${dashboardWeeks} weeks.` : null
+  const summary = progress.byType[modality]
+  const query = progress.queryFor(modality)
+  const scale = unit === "min" ? 60 : 1
+  const days = summary.days.map(day => ({ ...day, value: day.value / scale }))
+  const description = days.map(day => fullDay(day.date) + " " + formatValue(day.value, unit)).join(", ")
 
   return (
-    <Card className="min-w-0 border-border/70" data-testid={`progress-card-${modality}`}>
+    <div data-testid={`progress-card-${modality}`}>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 px-4 pb-1 pt-4">
         <CardTitle className="flex items-center gap-2 text-sm font-semibold">
           <Icon className="size-4" style={{ color }} aria-hidden />{title}
         </CardTitle>
-        {!query.isLoading && !message && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="size-2 rounded-full" style={{ backgroundColor: color }} />Logged
-            </span>
-            {projected && <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 border-t-2 border-dashed" style={{ borderColor: planColor }} />Projected plan
-            </span>}
-          </div>
-        )}
+        {query.isSuccess && <p className="text-xs text-muted-foreground">
+          <span className="font-semibold tabular-nums text-foreground">{formatValue(summary.total / scale, unit)}</span>
+          {" · "}{sessionCount(summary.sessions)}
+        </p>}
       </CardHeader>
       <CardContent className="px-2 pb-3 pt-1">
-        {query.isLoading ? <Skeleton className="h-48 w-full" /> : message ? (
-          <p className="grid min-h-32 place-items-center px-4 text-center text-sm text-muted-foreground">{message}</p>
+        {query.isLoading ? <Skeleton className="h-48 w-full" /> : query.isError ? (
+          <p className="grid min-h-48 place-items-center px-4 text-center text-sm text-muted-foreground">{label} activity is unavailable right now.</p>
         ) : (
-          <>
-            <div className="h-48 w-full" data-testid={testId} aria-label={`${title} by week for the last ${dashboardWeeks} weeks`}>
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={weeks} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                  <XAxis dataKey="week" tickFormatter={formatWeek} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} minTickGap={22} />
-                  <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} tickFormatter={value => formatAxis(value, unit)} width={unit === "min" ? 54 : 44} />
-                  <Tooltip content={<DashboardTooltip unit={unit} />} />
-                  {modality === "running"
-                    ? <Line isAnimationActive={false} type="monotone" dataKey="value" name="Logged" stroke={color} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
-                    : <Bar isAnimationActive={false} dataKey="value" name="Logged" fill={color} radius={[3, 3, 0, 0]} maxBarSize={24} />}
-                  {projected && <Line isAnimationActive={false} type="stepAfter" dataKey="projected" name="Projected plan" stroke={planColor} strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls />}
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-            {!projected && hint && <p className="px-3 text-[11px] text-muted-foreground">{hint}</p>}
-          </>
+          <div className="relative h-48 w-full" data-testid={testId} role="img"
+            aria-label={`${title} by day for the last 7 days. ${description}`}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={days} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                <XAxis dataKey="date" tickFormatter={weekday} interval={0} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false}
+                  tickFormatter={value => formatAxis(value, unit)} width={unit === "min" ? 54 : 44} />
+                <Tooltip cursor={{ fill: "hsl(var(--muted))" }} content={({ active, payload }) => {
+                  const day = payload?.[0]?.payload
+                  if (!active || !day) return null
+                  return <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg">
+                    <p className="mb-1 font-semibold">{fullDay(day.date)}</p>
+                    <p>{formatValue(day.value, unit)} · {sessionCount(day.sessions)}</p>
+                  </div>
+                }} />
+                <Bar isAnimationActive={false} dataKey="value" name={title} fill={color} radius={[4, 4, 0, 0]} maxBarSize={48} />
+              </BarChart>
+            </ResponsiveContainer>
+            {!summary.sessions && <p className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 text-center text-sm text-muted-foreground">
+              No {label.toLowerCase()} sessions in the last 7 days.
+            </p>}
+          </div>
         )}
       </CardContent>
+    </div>
+  )
+}
+
+function ChartCarousel({ modalities, children }: { modalities: DashboardModality[]; children: ReactNode[] }) {
+  const multiple = modalities.length > 1
+  const [viewport, carousel] = useEmblaCarousel({
+    active: multiple, loop: true, align: "start",
+    breakpoints: { "(prefers-reduced-motion: reduce)": { duration: 0 } },
+  })
+  const [index, setIndex] = useState(0)
+  useEffect(() => {
+    if (!carousel) return
+    const sync = () => setIndex(carousel.selectedScrollSnap())
+    sync()
+    carousel.on("select", sync).on("reInit", sync)
+    return () => { carousel.off("select", sync).off("reInit", sync) }
+  }, [carousel])
+
+  if (!multiple) return <Card className="border-border/70">{children}</Card>
+
+  const arrowStyle = "inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+  return (
+    <Card role="region" aria-label="At a glance charts" aria-roledescription="carousel" tabIndex={0}
+      className="overflow-hidden border-border/70 focus-visible:ring-2 focus-visible:ring-primary"
+      data-testid="dashboard-chart-carousel"
+      onKeyDown={event => {
+        // Recharts uses arrows to explore the data points within a focused graph.
+        if (event.target !== event.currentTarget && !(event.target as Element).closest("button")) return
+        if (event.key === "ArrowLeft") carousel?.scrollPrev()
+        else if (event.key === "ArrowRight") carousel?.scrollNext()
+        else return
+        event.preventDefault()
+      }}>
+      <div ref={viewport} className="cursor-grab select-none overflow-hidden active:cursor-grabbing">
+        <div className="flex touch-pan-y touch-pinch-zoom">
+          {modalities.map((modality, i) => (
+            <div key={modality} className="min-w-0 shrink-0 grow-0 basis-full" role="group"
+              aria-roledescription="slide" aria-label={`${chartLabels[modality]}, ${i + 1} of ${modalities.length}`}
+              inert={i !== index}>
+              {children[i]}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-1 border-t border-border/60 px-2 py-1">
+        <button type="button" aria-label="Previous chart" className={arrowStyle} onClick={() => carousel?.scrollPrev()}>
+          <ChevronLeft aria-hidden className="size-4" /><span className="hidden sm:inline">Previous</span>
+        </button>
+        <div className="flex items-center">
+          {modalities.map((modality, i) => (
+            <button key={modality} type="button" aria-label={`Show ${chartLabels[modality]} chart`}
+              title={chartLabels[modality]} aria-current={i === index ? "true" : undefined}
+              className="group grid h-10 w-6 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-primary sm:w-8"
+              onClick={() => carousel?.scrollTo(i)}>
+              <span className={i === index ? "h-2 w-5 rounded-full bg-primary" : "size-2 rounded-full bg-muted-foreground/50 group-hover:bg-muted-foreground"} />
+            </button>
+          ))}
+        </div>
+        <button type="button" aria-label="Next chart" className={arrowStyle} onClick={() => carousel?.scrollNext()}>
+          <span className="hidden sm:inline">Next</span><ChevronRight aria-hidden className="size-4" />
+        </button>
+      </div>
+      <span role="status" className="sr-only">{chartLabels[modalities[index]]}, {index + 1} of {modalities.length}</span>
     </Card>
   )
 }
 
-function RunningChart({ plan }: { plan?: TrainingPlan }) {
-  const params = { weeks: dashboardWeeks }
-  const query = useGetRunStats(params, { query: { queryKey: getGetRunStatsQueryKey(params), staleTime: 60_000 } })
-  const weeks = query.data?.weeklyMileage.map(({ week, mileage }) => ({
-    week, value: mileage, projected: phaseForWeek(week, plan)?.weeklyMileageTarget,
-  })) ?? []
-  return <ProgressCard modality="running" weeks={weeks} query={query} hasLogs={weeks.some(week => week.value > 0)}
-    hint="Create an endurance plan to add a projected line." />
-}
-
-function LiftingChart({ plan }: { plan?: TrainingPlan }) {
-  const query = useGetLiftStats({ weeks: dashboardWeeks })
-  const logged = query.data?.weeklyTonnage ?? []
-  const sessions = logged.reduce((sum, week) => sum + week.sessionCount, 0)
-  const average = sessions ? logged.reduce((sum, week) => sum + week.tonnage, 0) / sessions : 0
-  const weeks = logged.map(({ week, tonnage }) => {
-    const target = phaseForWeek(week, plan)?.weeklyStrengthSessions
-    return { week, value: tonnage, projected: target != null && average > 0 ? Math.round(average * target) : null }
-  })
-  return <ProgressCard modality="strength" weeks={weeks} query={query} hasLogs={sessions > 0}
-    hint="A strength plan and logged lifts add a projected line." />
-}
-
-// The summary and every selected activity chart share one bounded request.
-export function useActivityProgress(enabled: boolean) {
-  const range = activityRange()
-  const query = useListTrainingActivities(range, {
-    query: { queryKey: getListTrainingActivitiesQueryKey(range), enabled, staleTime: 60_000, select: activityProgress },
-  })
-  return { data: query.data, isLoading: query.isLoading, isError: query.isError }
-}
-
-export function DashboardProgress({ modalities, settings }: { modalities: DashboardModality[]; settings: ReactNode }) {
-  const activities = useActivityProgress(modalities.some(m => m !== "running" && m !== "strength"))
-  const plans = useQuery({
-    queryKey: ["plans"],
-    queryFn: fetchPlans,
-    enabled: modalities.includes("running") || modalities.includes("strength"),
-    staleTime: 60_000,
-  })
-  const activePlans = useMemo(() => plans.data
-    ?.filter(plan => plan.currentWeek <= plan.totalWeeks && plan.startDate)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)) ?? [],
-  [plans.data])
-
+export function DashboardProgress({ modalities, settings, progress }: {
+  modalities: DashboardModality[]
+  settings: ReactNode
+  progress: Progress
+}) {
   return (
     <section className="space-y-3" aria-labelledby="dashboard-progress-title">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">At a glance</p>
-          <h2 id="dashboard-progress-title" className="text-xl font-bold tracking-tight">Progress</h2>
+          <h2 id="dashboard-progress-title" className="text-xl font-bold tracking-tight">Last 7 days</h2>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {settings}
@@ -212,19 +209,9 @@ export function DashboardProgress({ modalities, settings }: { modalities: Dashbo
           </Link>
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 xl:[&>:last-child:nth-child(odd)]:col-span-2">
-        {modalities.map(modality => {
-          if (modality === "running") {
-            return <RunningChart key={modality} plan={activePlans.find(p => p.focusAreas.includes("Endurance"))} />
-          }
-          if (modality === "strength") {
-            return <LiftingChart key={modality} plan={activePlans.find(p => p.focusAreas.includes("Strength") || p.focusAreas.includes("Hypertrophy"))} />
-          }
-          const weeks = activities.data?.[modality].weeks.map(({ week, minutes }) => ({ week, value: minutes })) ?? []
-          return <ProgressCard key={modality} modality={modality} weeks={weeks} query={activities}
-            hasLogs={weeks.some(w => w.value > 0)} hint="Minutes logged per week" />
-        })}
-      </div>
+      <ChartCarousel key={modalities.join()} modalities={modalities}>
+        {modalities.map(modality => <ProgressCard key={modality} modality={modality} progress={progress} />)}
+      </ChartCarousel>
     </section>
   )
 }
