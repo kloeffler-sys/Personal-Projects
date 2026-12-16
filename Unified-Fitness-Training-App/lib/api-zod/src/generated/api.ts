@@ -32,6 +32,7 @@ export const ListRunsResponseItem = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "distanceMiles": zod.number(),
   "durationSeconds": zod.number(),
+  "stravaId": zod.string().nullish(),
   "paceMinsPerMile": zod.number().nullish(),
   "avgHr": zod.number().nullish(),
   "maxHr": zod.number().nullish(),
@@ -97,6 +98,7 @@ export const CreateRunResponse = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "distanceMiles": zod.number(),
   "durationSeconds": zod.number(),
+  "stravaId": zod.string().nullish(),
   "paceMinsPerMile": zod.number().nullish(),
   "avgHr": zod.number().nullish(),
   "maxHr": zod.number().nullish(),
@@ -124,6 +126,7 @@ export const GetRunResponse = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "distanceMiles": zod.number(),
   "durationSeconds": zod.number(),
+  "stravaId": zod.string().nullish(),
   "paceMinsPerMile": zod.number().nullish(),
   "avgHr": zod.number().nullish(),
   "maxHr": zod.number().nullish(),
@@ -145,18 +148,45 @@ export const UpdateRunParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const updateRunBodyDistanceMilesMin = 0.001;
+export const updateRunBodyDistanceMilesMax = 99999.999;
+
+export const updateRunBodyDurationSecondsMax = 2147483647;
+export const updateRunBodyDurationSecondsMultipleOf = 1;
+
+export const updateRunBodyAvgHrMin = 0;
+export const updateRunBodyAvgHrMax = 2147483647;
+export const updateRunBodyAvgHrMultipleOf = 1;
+
+export const updateRunBodyMaxHrMin = 0;
+export const updateRunBodyMaxHrMax = 2147483647;
+export const updateRunBodyMaxHrMultipleOf = 1;
+
+export const updateRunBodyInclinePercentMin = 0;
+export const updateRunBodyInclinePercentMax = 30;
+
+export const updateRunBodyElevationGainFeetMin = 0;
+export const updateRunBodyElevationGainFeetMax = 2147483647;
+export const updateRunBodyElevationGainFeetMultipleOf = 1;
+
+export const updateRunBodyRpeMax = 10;
+export const updateRunBodyRpeMultipleOf = 1;
+
+
+
 export const UpdateRunBody = zod.object({
+  "updatedAt": zod.string().describe('Revision loaded before editing. Reload on conflict.'),
   "date": zod.string().optional(),
-  "distanceMiles": zod.number().optional(),
-  "durationSeconds": zod.number().optional(),
-  "avgHr": zod.number().nullish(),
-  "maxHr": zod.number().nullish(),
+  "distanceMiles": zod.number().min(updateRunBodyDistanceMilesMin).max(updateRunBodyDistanceMilesMax).optional(),
+  "durationSeconds": zod.number().min(1).max(updateRunBodyDurationSecondsMax).multipleOf(updateRunBodyDurationSecondsMultipleOf).optional(),
+  "avgHr": zod.number().min(updateRunBodyAvgHrMin).max(updateRunBodyAvgHrMax).multipleOf(updateRunBodyAvgHrMultipleOf).nullish(),
+  "maxHr": zod.number().min(updateRunBodyMaxHrMin).max(updateRunBodyMaxHrMax).multipleOf(updateRunBodyMaxHrMultipleOf).nullish(),
   "type": zod.string().optional(),
   "treadmill": zod.boolean().optional(),
-  "inclinePercent": zod.number().nullish(),
-  "elevationGainFeet": zod.number().nullish(),
+  "inclinePercent": zod.number().min(updateRunBodyInclinePercentMin).max(updateRunBodyInclinePercentMax).nullish(),
+  "elevationGainFeet": zod.number().min(updateRunBodyElevationGainFeetMin).max(updateRunBodyElevationGainFeetMax).multipleOf(updateRunBodyElevationGainFeetMultipleOf).nullish(),
   "notes": zod.string().nullish(),
-  "rpe": zod.number().nullish()
+  "rpe": zod.number().min(1).max(updateRunBodyRpeMax).multipleOf(updateRunBodyRpeMultipleOf).nullish()
 })
 
 export const UpdateRunResponse = zod.object({
@@ -165,6 +195,7 @@ export const UpdateRunResponse = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "distanceMiles": zod.number(),
   "durationSeconds": zod.number(),
+  "stravaId": zod.string().nullish(),
   "paceMinsPerMile": zod.number().nullish(),
   "avgHr": zod.number().nullish(),
   "maxHr": zod.number().nullish(),
@@ -314,6 +345,90 @@ export const GetPreviousLiftSetsResponseItem = zod.object({
 }))
 })
 export const GetPreviousLiftSetsResponse = zod.array(GetPreviousLiftSetsResponseItem)
+
+
+/**
+ * @summary Replace a strength session and all its exercises and sets atomically
+ */
+export const ReplaceLiftSessionParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const replaceLiftSessionBodyDurationSecondsMax = 2147483647;
+export const replaceLiftSessionBodyDurationSecondsMultipleOf = 1;
+
+export const replaceLiftSessionBodyNameMax = 120;
+
+
+export const replaceLiftSessionBodyNameRegExp = new RegExp('\\S');
+export const replaceLiftSessionBodyExercisesItemExerciseNameRegExp = new RegExp('\\S');
+export const replaceLiftSessionBodyExercisesItemOrderIndexMin = 0;
+export const replaceLiftSessionBodyExercisesItemOrderIndexMax = 2147483647;
+export const replaceLiftSessionBodyExercisesItemOrderIndexMultipleOf = 1;
+
+export const replaceLiftSessionBodyExercisesItemSetsItemWeightLbsMin = 0;
+export const replaceLiftSessionBodyExercisesItemSetsItemWeightLbsMax = 999999.99;
+
+export const replaceLiftSessionBodyExercisesItemSetsItemRepsMax = 2147483647;
+export const replaceLiftSessionBodyExercisesItemSetsItemRepsMultipleOf = 1;
+
+export const replaceLiftSessionBodyExercisesItemSetsItemRpeMax = 10;
+export const replaceLiftSessionBodyExercisesItemSetsItemRpeMultipleOf = 1;
+
+export const replaceLiftSessionBodyExercisesItemSetsItemSetNumberMax = 2147483647;
+export const replaceLiftSessionBodyExercisesItemSetsItemSetNumberMultipleOf = 1;
+
+
+
+export const ReplaceLiftSessionBody = zod.object({
+  "updatedAt": zod.string().describe('Revision loaded before editing. Reload on conflict.'),
+  "durationSeconds": zod.number().min(1).max(replaceLiftSessionBodyDurationSecondsMax).multipleOf(replaceLiftSessionBodyDurationSecondsMultipleOf).nullish(),
+  "name": zod.string().min(1).max(replaceLiftSessionBodyNameMax).regex(replaceLiftSessionBodyNameRegExp).nullish(),
+  "date": zod.string(),
+  "notes": zod.string().nullish(),
+  "exercises": zod.array(zod.object({
+  "exerciseName": zod.string().regex(replaceLiftSessionBodyExercisesItemExerciseNameRegExp),
+  "notes": zod.string().nullish(),
+  "orderIndex": zod.number().min(replaceLiftSessionBodyExercisesItemOrderIndexMin).max(replaceLiftSessionBodyExercisesItemOrderIndexMax).multipleOf(replaceLiftSessionBodyExercisesItemOrderIndexMultipleOf).optional(),
+  "sets": zod.array(zod.object({
+  "weightLbs": zod.number().min(replaceLiftSessionBodyExercisesItemSetsItemWeightLbsMin).max(replaceLiftSessionBodyExercisesItemSetsItemWeightLbsMax),
+  "reps": zod.number().min(1).max(replaceLiftSessionBodyExercisesItemSetsItemRepsMax).multipleOf(replaceLiftSessionBodyExercisesItemSetsItemRepsMultipleOf),
+  "rpe": zod.number().min(1).max(replaceLiftSessionBodyExercisesItemSetsItemRpeMax).multipleOf(replaceLiftSessionBodyExercisesItemSetsItemRpeMultipleOf).nullish(),
+  "setNumber": zod.number().min(1).max(replaceLiftSessionBodyExercisesItemSetsItemSetNumberMax).multipleOf(replaceLiftSessionBodyExercisesItemSetsItemSetNumberMultipleOf).optional()
+})).optional()
+}))
+})
+
+export const ReplaceLiftSessionResponse = zod.object({
+  "clientSessionId": zod.string().uuid().nullable(),
+  "durationSeconds": zod.number().nullable(),
+  "name": zod.string().nullable(),
+  "id": zod.number(),
+  "date": zod.string(),
+  "notes": zod.string().nullish(),
+  "totalTonnage": zod.number(),
+  "exercises": zod.array(zod.object({
+  "id": zod.number(),
+  "sessionId": zod.number(),
+  "exerciseName": zod.string(),
+  "orderIndex": zod.number(),
+  "notes": zod.string().nullish(),
+  "tonnage": zod.number(),
+  "sets": zod.array(zod.object({
+  "id": zod.number(),
+  "exerciseId": zod.number(),
+  "setNumber": zod.number(),
+  "weightLbs": zod.number(),
+  "reps": zod.number(),
+  "rpe": zod.number().nullish(),
+  "tonnage": zod.number(),
+  "createdAt": zod.string()
+})),
+  "createdAt": zod.string()
+})),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
 
 
 /**
@@ -851,6 +966,75 @@ export const CreateTrainingActivityBody = zod.object({
 })
 
 export const CreateTrainingActivityResponse = zod.object({
+  "clientSessionId": zod.string().uuid().nullable(),
+  "durationSeconds": zod.number().nullable(),
+  "id": zod.number(),
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna']),
+  "durationMinutes": zod.number(),
+  "distanceMiles": zod.number().nullish(),
+  "rpe": zod.number().nullish(),
+  "notes": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Get a timed activity
+ */
+export const GetTrainingActivityParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetTrainingActivityResponse = zod.object({
+  "clientSessionId": zod.string().uuid().nullable(),
+  "durationSeconds": zod.number().nullable(),
+  "id": zod.number(),
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna']),
+  "durationMinutes": zod.number(),
+  "distanceMiles": zod.number().nullish(),
+  "rpe": zod.number().nullish(),
+  "notes": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Update a timed activity
+ */
+export const UpdateTrainingActivityParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const updateTrainingActivityBodyDurationSecondsMax = 2147483647;
+export const updateTrainingActivityBodyDurationSecondsMultipleOf = 1;
+
+export const updateTrainingActivityBodyDurationMinutesMax = 2147483647;
+export const updateTrainingActivityBodyDurationMinutesMultipleOf = 1;
+
+export const updateTrainingActivityBodyDistanceMilesMin = 0;
+export const updateTrainingActivityBodyDistanceMilesMax = 999999.99;
+
+export const updateTrainingActivityBodyRpeMax = 10;
+export const updateTrainingActivityBodyRpeMultipleOf = 1;
+
+
+
+export const UpdateTrainingActivityBody = zod.object({
+  "updatedAt": zod.string().describe('Revision loaded before editing. Reload on conflict.'),
+  "durationSeconds": zod.number().min(1).max(updateTrainingActivityBodyDurationSecondsMax).multipleOf(updateTrainingActivityBodyDurationSecondsMultipleOf).nullish(),
+  "date": zod.string().optional(),
+  "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna']).optional(),
+  "durationMinutes": zod.number().min(1).max(updateTrainingActivityBodyDurationMinutesMax).multipleOf(updateTrainingActivityBodyDurationMinutesMultipleOf).optional(),
+  "distanceMiles": zod.number().min(updateTrainingActivityBodyDistanceMilesMin).max(updateTrainingActivityBodyDistanceMilesMax).nullish(),
+  "rpe": zod.number().min(1).max(updateTrainingActivityBodyRpeMax).multipleOf(updateTrainingActivityBodyRpeMultipleOf).nullish(),
+  "notes": zod.string().nullish()
+})
+
+export const UpdateTrainingActivityResponse = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
   "id": zod.number(),

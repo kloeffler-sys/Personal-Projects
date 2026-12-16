@@ -15,6 +15,8 @@ export interface Run {
   distanceMiles: number;
   durationSeconds: number;
   /** @nullable */
+  stravaId?: string | null;
+  /** @nullable */
   paceMinsPerMile?: number | null;
   /** @nullable */
   avgHr?: number | null;

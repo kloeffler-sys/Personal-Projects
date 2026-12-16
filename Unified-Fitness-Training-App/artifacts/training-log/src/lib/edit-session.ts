@@ -1,0 +1,103 @@
+import type {
+  LiftSessionDetail, LiftSessionReplacement, Run, RunInput, TrainingActivity, TrainingActivityInput,
+} from "@workspace/api-client-react"
+
+export type EditKind = "run" | "lift" | "activity"
+export type EditMode<Record, Payload> = {
+  session: Record
+  save: (payload: Payload) => void
+  cancel: () => void
+  changed: () => void
+  saving: boolean
+}
+
+export function splitDuration(seconds: number | null, legacyMinutes?: number) {
+  const total = seconds ?? (legacyMinutes == null ? null : legacyMinutes * 60)
+  return total == null ? { minutes: "" as const, seconds: "" as const }
+    : { minutes: Math.floor(total / 60), seconds: total % 60 }
+}
+
+export function timedDuration(minutes: number, seconds: number) {
+  const durationSeconds = minutes * 60 + seconds
+  return { durationSeconds, durationMinutes: Math.max(1, Math.round(durationSeconds / 60)) }
+}
+
+// The marker is read-only. The API restores it when updating the editable notes.
+export function importInfo(session: { notes?: string | null; stravaId?: string | null }) {
+  const notes = session.notes ?? ""
+  if (session.stravaId) return { provider: "Strava", notes }
+  const marker = notes.match(/^Imported from (Garmin|COROS) · \S+(?:\n|$)/)
+  return { provider: marker?.[1], notes: marker ? notes.slice(marker[0].length) : notes }
+}
+
+type OptionalNumber = number | "" | undefined
+const nullable = (value: OptionalNumber) => value === "" || value == null ? null : value
+
+export function runValues(run: Run) {
+  return {
+    date: run.date, type: run.type, distanceMiles: run.distanceMiles, treadmill: run.treadmill,
+    durationMinutes: Math.floor(run.durationSeconds / 60), durationSecondsPart: run.durationSeconds % 60,
+    inclinePercent: run.inclinePercent ?? "" as const, avgHr: run.avgHr ?? "" as const,
+    maxHr: run.maxHr ?? "" as const, elevationGainFeet: run.elevationGainFeet ?? "" as const,
+    rpe: run.rpe ?? "" as const, notes: importInfo(run).notes,
+  }
+}
+
+export function runPayload(values: {
+  date: string; type: string; treadmill: boolean; distanceMiles: number
+  durationMinutes: number; durationSecondsPart: number; inclinePercent: OptionalNumber
+  avgHr?: OptionalNumber; maxHr?: OptionalNumber; elevationGainFeet?: OptionalNumber
+  rpe?: OptionalNumber; notes?: string
+}): RunInput {
+  return {
+    date: values.date, distanceMiles: values.distanceMiles, type: values.type,
+    durationSeconds: values.durationMinutes * 60 + values.durationSecondsPart,
+    treadmill: values.treadmill, inclinePercent: values.treadmill ? nullable(values.inclinePercent) : null,
+    avgHr: nullable(values.avgHr), maxHr: nullable(values.maxHr), rpe: nullable(values.rpe),
+    elevationGainFeet: nullable(values.elevationGainFeet), notes: values.notes || null,
+  }
+}
+
+export function liftValues(session: LiftSessionDetail) {
+  return {
+    date: session.date, name: session.name ?? "", notes: importInfo(session).notes,
+    ...splitDuration(session.durationSeconds),
+    exercises: session.exercises.map(exercise => ({
+      exerciseName: exercise.exerciseName, notes: exercise.notes ?? "",
+      sets: exercise.sets.map(set => ({ weightLbs: set.weightLbs, reps: set.reps, rpe: set.rpe ?? "" as const })),
+    })),
+  }
+}
+
+export type LiftPayload = Omit<LiftSessionReplacement, "updatedAt">
+export function liftPayload(values: {
+  date: string; name: string; notes?: string; minutes: OptionalNumber; seconds: OptionalNumber
+  exercises: { exerciseName: string; notes?: string; sets: { weightLbs: number; reps: number; rpe?: OptionalNumber }[] }[]
+}): LiftPayload {
+  return {
+    date: values.date, name: values.name || null, notes: values.notes || null,
+    durationSeconds: (values.minutes || 0) * 60 + (values.seconds || 0) || null,
+    exercises: values.exercises.map((exercise, orderIndex) => ({
+      exerciseName: exercise.exerciseName, notes: exercise.notes || null, orderIndex,
+      sets: exercise.sets.map((set, index) => ({
+        setNumber: index + 1, weightLbs: set.weightLbs, reps: set.reps, rpe: nullable(set.rpe),
+      })),
+    })),
+  }
+}
+
+export function activityValues(activity: TrainingActivity) {
+  return {
+    date: activity.date, distance: activity.distanceMiles ?? "" as const, rpe: activity.rpe ?? "" as const,
+    ...splitDuration(activity.durationSeconds, activity.durationMinutes), notes: importInfo(activity).notes,
+  }
+}
+
+export function activityPayload(type: TrainingActivityInput["activityType"], values: {
+  date: string; minutes: number | ""; seconds: number | ""; distance: OptionalNumber; rpe: OptionalNumber; notes: string
+}): TrainingActivityInput {
+  return {
+    activityType: type, date: values.date, ...timedDuration(values.minutes || 0, values.seconds || 0),
+    distanceMiles: nullable(values.distance), rpe: nullable(values.rpe), notes: values.notes || null,
+  }
+}

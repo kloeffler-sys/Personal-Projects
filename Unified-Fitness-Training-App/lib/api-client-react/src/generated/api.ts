@@ -34,6 +34,7 @@ import type {
   LiftSession,
   LiftSessionDetail,
   LiftSessionInput,
+  LiftSessionReplacement,
   LiftSessionUpdate,
   LiftSet,
   LiftStats,
@@ -50,6 +51,7 @@ import type {
   SetUpdate,
   TrainingActivity,
   TrainingActivityInput,
+  TrainingActivityUpdate,
   TrainingProfile,
   TrainingProfileInput
 } from './api.schemas';
@@ -771,6 +773,78 @@ export function useGetPreviousLiftSets<TData = Awaited<ReturnType<typeof getPrev
 
 
 
+
+export const getReplaceLiftSessionUrl = (id: number,) => {
+
+
+
+
+  return `/api/lift-sessions/${id}/full`
+}
+
+/**
+ * @summary Replace a strength session and all its exercises and sets atomically
+ */
+export const replaceLiftSession = async (id: number,
+    liftSessionReplacement: LiftSessionReplacement, options?: RequestInit): Promise<LiftSessionDetail> => {
+
+  return customFetch<LiftSessionDetail>(getReplaceLiftSessionUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(liftSessionReplacement)
+  }
+);}
+
+
+
+
+
+export const getReplaceLiftSessionMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceLiftSession>>, TError,{id: number;data: BodyType<LiftSessionReplacement>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceLiftSession>>, TError,{id: number;data: BodyType<LiftSessionReplacement>}, TContext> => {
+
+const mutationKey = ['replaceLiftSession'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceLiftSession>>, {id: number;data: BodyType<LiftSessionReplacement>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceLiftSession(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceLiftSessionMutationResult = NonNullable<Awaited<ReturnType<typeof replaceLiftSession>>>
+    export type ReplaceLiftSessionMutationBody = BodyType<LiftSessionReplacement>
+    export type ReplaceLiftSessionMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Replace a strength session and all its exercises and sets atomically
+ */
+export const useReplaceLiftSession = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceLiftSession>>, TError,{id: number;data: BodyType<LiftSessionReplacement>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof replaceLiftSession>>,
+        TError,
+        {id: number;data: BodyType<LiftSessionReplacement>},
+        TContext
+      > => {
+      return useMutation(getReplaceLiftSessionMutationOptions(options));
+    }
 
 export const getGetLiftSessionUrl = (id: number,) => {
 
@@ -2187,6 +2261,155 @@ export const useCreateTrainingActivity = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateTrainingActivityMutationOptions(options));
+    }
+
+export const getGetTrainingActivityUrl = (id: number,) => {
+
+
+
+
+  return `/api/training-activities/${id}`
+}
+
+/**
+ * @summary Get a timed activity
+ */
+export const getTrainingActivity = async (id: number, options?: RequestInit): Promise<TrainingActivity> => {
+
+  return customFetch<TrainingActivity>(getGetTrainingActivityUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTrainingActivityQueryKey = (id: number,) => {
+    return [
+    `/api/training-activities/${id}`
+    ] as const;
+    }
+
+
+export const getGetTrainingActivityQueryOptions = <TData = Awaited<ReturnType<typeof getTrainingActivity>>, TError = ErrorType<ErrorResponse>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTrainingActivity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTrainingActivityQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTrainingActivity>>> = ({ signal }) => getTrainingActivity(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTrainingActivity>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetTrainingActivityQueryResult = NonNullable<Awaited<ReturnType<typeof getTrainingActivity>>>
+export type GetTrainingActivityQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Get a timed activity
+ */
+
+export function useGetTrainingActivity<TData = Awaited<ReturnType<typeof getTrainingActivity>>, TError = ErrorType<ErrorResponse>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTrainingActivity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetTrainingActivityQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateTrainingActivityUrl = (id: number,) => {
+
+
+
+
+  return `/api/training-activities/${id}`
+}
+
+/**
+ * @summary Update a timed activity
+ */
+export const updateTrainingActivity = async (id: number,
+    trainingActivityUpdate: TrainingActivityUpdate, options?: RequestInit): Promise<TrainingActivity> => {
+
+  return customFetch<TrainingActivity>(getUpdateTrainingActivityUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(trainingActivityUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateTrainingActivityMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTrainingActivity>>, TError,{id: number;data: BodyType<TrainingActivityUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateTrainingActivity>>, TError,{id: number;data: BodyType<TrainingActivityUpdate>}, TContext> => {
+
+const mutationKey = ['updateTrainingActivity'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateTrainingActivity>>, {id: number;data: BodyType<TrainingActivityUpdate>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateTrainingActivity(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateTrainingActivityMutationResult = NonNullable<Awaited<ReturnType<typeof updateTrainingActivity>>>
+    export type UpdateTrainingActivityMutationBody = BodyType<TrainingActivityUpdate>
+    export type UpdateTrainingActivityMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Update a timed activity
+ */
+export const useUpdateTrainingActivity = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTrainingActivity>>, TError,{id: number;data: BodyType<TrainingActivityUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateTrainingActivity>>,
+        TError,
+        {id: number;data: BodyType<TrainingActivityUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateTrainingActivityMutationOptions(options));
     }
 
 export const getDeleteTrainingActivityUrl = (id: number,) => {

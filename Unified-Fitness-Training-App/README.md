@@ -11,6 +11,7 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Workflow | What you can do | Current limit |
 | --- | --- | --- |
 | Log Activity | Choose Strength, Run, Bike, Swim, Elliptical, StairMaster or Sauna and record a completed session. | Manual entries are saved when submitted. Use Workout for a timer and a recoverable draft. |
+| Edit a workout | Correct any of the seven sports from History, Calendar or the dashboard. Reorder exercises and sets, update exact durations and review the revised totals. | You can switch among the five timed activities. Moving between running, strength and timed activities requires deleting and logging again. |
 | Active workout | Choose a sport, load a strength template or repeat a workout from searchable history. Pause and resume the timer. | One draft per browser and site address. No GPS recording or cross-device sync. |
 | Strength | Compare the last weight and reps for each set, check off sets and see completed volume. Save a named session, review the details and repeat it. | Templates provide one default set pattern per exercise. Repeat a saved workout to reuse different numbers for each set. |
 | Running | Record time, distance, pace, run type, heart rate, elevation, treadmill incline, effort and notes. Review mileage and personal records. | Strava import is manual and run-focused. Live authorization and import still need testing. |
@@ -25,9 +26,15 @@ For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) 
 
 [Log Activity](http://127.0.0.1:5173/activities/new) opens the same seven choices as Quick start. Choose a sport to enter a completed session without starting a timer. On a phone, look for **+ Log Activity** at the top. On a larger screen, use the sidebar. The activity dropdown above the form lets you change sports. Leaving the page clears an unsaved manual entry.
 
-- [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by exercise, workout, date or notes. Open a row for more details or to delete it after confirmation. **View sets** opens a strength session. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
+- [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by exercise, workout, date or notes. Open a row for details, **Edit** or a confirmed delete. **View sets** opens a strength session. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
 - [Progress → Trends](http://127.0.0.1:5173/progress) has an activity dropdown and a timeframe. Running and strength show all-time totals above weekly mileage and volume. Strength also has an exercise filter for the chart. Other activities show totals for the selected weeks. **Plans** stays separate.
 - [PRs](http://127.0.0.1:5173/prs) offers six activities. Running keeps its distance benchmarks and strength shows records by exercise. Other endurance sessions show longest duration, farthest recorded distance and best full-session average speed, or pace per 100 yards for swimming. Speed and pace need a recorded distance. Sauna remains in logging, history and trends. It has no PR category.
+
+### Correct a saved workout
+
+Select **Edit** on a recent activity, an expanded History row, a completed Calendar entry or a strength detail page. Change the saved fields and choose **Save changes**. For strength, use the arrows to reorder exercises or sets. The dashboard, calendar, trends and records refresh after the save. Opening an edit leaves the active timer and templates alone.
+
+The editor asks before you discard unsaved changes. If another tab saves first, your draft stays open. Copy any changes you want to keep, then select **Reload session** and confirm to load the latest version. Editing an imported workout keeps the original source and duplicate checks. Changes stay in this log and do not sync back to the provider.
 
 ## Try an active workout
 
@@ -117,7 +124,7 @@ Open [the dashboard](http://127.0.0.1:5173/). Vite forwards `/api` to Express on
 ## Next milestones
 
 1. **Link plans to results.** Start a workout from a scheduled session, attach a template, skip it or link it to a completed entry. A scheduled 45-minute ride that took 38 minutes should count as one ride and 38 minutes.
-2. **Extend the activity history.** Add editing and export across all sports to the searchable workout history. Preserve pace and distance for endurance, sets and load for strength, and time for recovery. Add background sync after validating real provider accounts and choosing a durable credential store.
+2. **Export the combined log.** Extend the existing run and lift exports to cover all seven sports. Preserve pace and distance for endurance, sets and load for strength, and time for recovery. Add background sync after validating real provider accounts and choosing a durable credential store.
 3. **Make progress interpretable.** Add a VO₂ max trend only when an estimate has a known source, date, sport and units. Show missing data honestly. Keep running, cycling and lifting metrics distinct.
 4. **Turn goals into scheduled sessions.** Use availability, recent training, equipment and event dates to select and scale reviewed plans. Show the proposed week before adding it to the calendar.
 
@@ -130,6 +137,7 @@ Before inviting another athlete, add sign-in, per-athlete data ownership, author
 | [Training log](artifacts/training-log/src/) | React, Vite, Tailwind, React Query, FullCalendar and Recharts |
 | [Settings](artifacts/training-log/src/pages/settings.tsx) | Dashboard controls, browser theme, future mobile notification preferences and connected services |
 | [Log Activity](artifacts/training-log/src/pages/activities-new.tsx) | Manual activity picker, sport-specific forms and saved session links |
+| [Workout editor](artifacts/training-log/src/pages/activities-edit.tsx) | Shared manual forms, revision checks, reload and unsaved changes |
 | [Active workout](artifacts/training-log/src/workout/) | Timer, draft, templates, searchable history, strength checklist and finish review |
 | [Activity statistics](artifacts/training-log/src/lib/activity-stats.ts) | Weekly summaries and records for cross-training and recovery |
 | [Planning rules](lib/planning/src/index.ts) | Shared date math, phase coverage and programming limits |

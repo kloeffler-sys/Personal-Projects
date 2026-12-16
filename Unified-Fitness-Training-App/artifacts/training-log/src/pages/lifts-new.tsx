@@ -1,18 +1,19 @@
 import { liftingVolume, localDateInput } from "@/lib/training"
-import { useState, useRef } from "react"
+import { useEffect, useState, useRef } from "react"
 import { useLocation } from "wouter"
-import { useForm, useFieldArray } from "react-hook-form"
+import { useForm, useFieldArray, type UseFormReturn } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useCreateLiftSession, useGetExerciseNames } from "@workspace/api-client-react"
+import { useCreateLiftSession, useGetExerciseNames, type LiftSessionDetail } from "@workspace/api-client-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
+import { liftPayload, liftValues, type LiftPayload, type EditMode } from "@/lib/edit-session"
 import { invalidateTraining } from "@/lib/invalidate-training"
-import { Plus, Trash2, Dumbbell, ClipboardList, CheckCircle2 } from "lucide-react"
+import { ArrowDown, ArrowUp, Plus, Trash2, Dumbbell, ClipboardList, CheckCircle2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { formatTonnage } from "@/lib/utils"
 import { fetchTemplates } from "./templates"
@@ -23,28 +24,37 @@ const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 const setSchema = z.object({
   weightLbs: z.coerce.number().min(0, "Weight required"),
-  reps: z.coerce.number().min(1, "Reps required"),
+  reps: z.coerce.number().int().min(1, "Reps required"),
   rpe: z.coerce.number().min(1).max(10).optional().or(z.literal("")),
 })
 
 const exerciseSchema = z.object({
   exerciseName: z.string().trim().min(1, "Exercise name required").max(100),
-  sets: z.array(setSchema).min(1, "At least one set required"),
+  notes: z.string().optional(),
+  sets: z.array(setSchema),
 })
 
 const formSchema = z.object({
   date: z.string().min(1, "Date is required"),
   name: z.string().trim().max(120),
-  minutes: z.literal("").or(z.coerce.number().int().positive().max(35791394)),
+  minutes: z.literal("").or(z.coerce.number().int().min(0).max(35791394)),
+  seconds: z.literal("").or(z.coerce.number().int().min(0).max(59)),
   notes: z.string().optional(),
-  exercises: z.array(exerciseSchema).min(1, "Add at least one exercise"),
+  exercises: z.array(exerciseSchema),
+})
+
+// Imported strength sessions can have duration and notes but no sets.
+const newWorkoutSchema = formSchema.extend({
+  exercises: z.array(exerciseSchema.extend({
+    sets: z.array(setSchema).min(1, "At least one set required"),
+  })).min(1, "Add at least one exercise"),
 })
 
 type FormValues = z.infer<typeof formSchema>
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export default function LogLiftForm() {
+export default function LogLiftForm({ edit }: { edit?: EditMode<LiftSessionDetail, LiftPayload> }) {
   const [, setLocation] = useLocation()
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -61,21 +71,28 @@ export default function LogLiftForm() {
   const { data: templates } = useQuery({
     queryKey: ["templates"],
     queryFn: fetchTemplates,
+    enabled: !edit,
     staleTime: 30_000,
   })
 
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
+    resolver: zodResolver(edit ? formSchema : newWorkoutSchema),
+    defaultValues: edit ? liftValues(edit.session) : {
       date: localDateInput(),
       name: "",
       minutes: "",
+      seconds: "",
       notes: "",
       exercises: [{ exerciseName: "", sets: [{ weightLbs: 0, reps: 0, rpe: "" }] }],
     },
   })
 
-  const { fields: exercises, append: appendExercise, remove: removeExercise, replace: replaceExercises } = useFieldArray({
+  const { isDirty } = form.formState
+  useEffect(() => {
+    if (isDirty) edit?.changed()
+  }, [isDirty, edit])
+
+  const { fields: exercises, move: moveExercise, append: appendExercise, remove: removeExercise, replace: replaceExercises } = useFieldArray({
     control: form.control,
     name: "exercises",
   })
@@ -108,26 +125,11 @@ export default function LogLiftForm() {
   // ─── Submit ────────────────────────────────────────────────────────────────
 
   function onSubmit(values: FormValues) {
+    const data = liftPayload(values)
+    if (edit) return edit.save(data)
     submittedValuesRef.current = values
     createLiftSession.mutate(
-      {
-        data: {
-          date: values.date,
-          name: values.name || null,
-          durationSeconds: values.minutes ? values.minutes * 60 : null,
-          notes: values.notes || undefined,
-          exercises: values.exercises.map((ex, exIdx) => ({
-            exerciseName: ex.exerciseName,
-            orderIndex: exIdx,
-            sets: ex.sets.map((set, setIdx) => ({
-              weightLbs: set.weightLbs,
-              reps: set.reps,
-              rpe: set.rpe ? Number(set.rpe) : undefined,
-              setNumber: setIdx + 1,
-            })),
-          })),
-        },
-      },
+      { data },
       {
         onSuccess: (data) => {
           invalidateTraining(queryClient)
@@ -191,7 +193,7 @@ export default function LogLiftForm() {
     <>
       <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in duration-300">
         {/* Template loader */}
-        {templates && templates.length > 0 && (
+        {!edit && templates && templates.length > 0 && (
           <Card className="border-border/50 bg-muted/20">
             <CardContent className="p-4">
               <div className="flex flex-wrap items-center gap-3">
@@ -245,7 +247,7 @@ export default function LogLiftForm() {
                     <FormMessage />
                   </FormItem>
                 )} />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1fr] gap-4">
                   <FormField
                     control={form.control}
                     name="date"
@@ -262,7 +264,14 @@ export default function LogLiftForm() {
                   <FormField control={form.control} name="minutes" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Duration (min)</FormLabel>
-                      <FormControl><Input {...field} type="number" min="1" placeholder="Optional" /></FormControl>
+                      <FormControl><Input {...field} type="number" min="0" placeholder="Optional" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="seconds" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Seconds</FormLabel>
+                      <FormControl><Input {...field} type="number" min="0" max="59" placeholder="Optional" /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
@@ -296,10 +305,13 @@ export default function LogLiftForm() {
               {form.formState.errors.exercises?.message && <p role="alert" className="text-sm text-destructive">{form.formState.errors.exercises.message}</p>}
               {exercises.map((exercise, exIndex) => (
                 <ExerciseFieldset
-                  key={exercise.id}
+                  key={exercise.id + "-" + exIndex}
                   exIndex={exIndex}
                   form={form}
                   removeExercise={() => removeExercise(exIndex)}
+                  edit={!!edit}
+                  moveUp={exIndex > 0 ? () => moveExercise(exIndex, exIndex - 1) : undefined}
+                  moveDown={exIndex < exercises.length - 1 ? () => moveExercise(exIndex, exIndex + 1) : undefined}
                   commonExerciseNames={commonExerciseNames || []}
                 />
               ))}
@@ -317,15 +329,15 @@ export default function LogLiftForm() {
               </Button>
 
               <div className="flex gap-4 w-full sm:w-auto">
-                <Button type="button" variant="ghost" onClick={() => setLocation("/activities/new")} className="flex-1 sm:flex-none">
+                <Button type="button" variant="ghost" onClick={edit ? edit.cancel : () => setLocation("/activities/new")} className="flex-1 sm:flex-none">
                   Cancel
                 </Button>
                 <Button
                   type="submit"
-                  disabled={createLiftSession.isPending}
+                  disabled={createLiftSession.isPending || edit?.saving}
                   className="flex-1 sm:flex-none font-bold bg-accent text-accent-foreground hover:bg-accent/90"
                 >
-                  {createLiftSession.isPending ? "Saving…" : "Save workout"}
+                  {createLiftSession.isPending || edit?.saving ? "Saving…" : edit ? "Save changes" : "Save workout"}
                 </Button>
               </div>
             </div>
@@ -374,20 +386,35 @@ export default function LogLiftForm() {
   )
 }
 
-// ─── ExerciseFieldset (unchanged) ─────────────────────────────────────────────
+function MoveButtons({ label, up, down }: { label: string; up?: () => void; down?: () => void }) {
+  return <div className="flex shrink-0">
+    <Button type="button" size="icon" variant="ghost" className="size-8" aria-label={"Move " + label + " up"} disabled={!up} onClick={up}>
+      <ArrowUp className="size-4" />
+    </Button>
+    <Button type="button" size="icon" variant="ghost" className="size-8" aria-label={"Move " + label + " down"} disabled={!down} onClick={down}>
+      <ArrowDown className="size-4" />
+    </Button>
+  </div>
+}
 
 function ExerciseFieldset({
   exIndex,
+  edit,
+  moveUp,
+  moveDown,
   form,
   removeExercise,
   commonExerciseNames,
 }: {
   exIndex: number
-  form: any
+  edit: boolean
+  moveUp?: () => void
+  moveDown?: () => void
+  form: UseFormReturn<FormValues>
   removeExercise: () => void
   commonExerciseNames: string[]
 }) {
-  const { fields: sets, append: appendSet, remove: removeSet } = useFieldArray({
+  const { fields: sets, move: moveSet, append: appendSet, remove: removeSet } = useFieldArray({
     control: form.control,
     name: `exercises.${exIndex}.sets`,
   })
@@ -400,7 +427,7 @@ function ExerciseFieldset({
 
   return (
     <Card className="border-border/50 bg-card overflow-hidden">
-      <div className="bg-muted/30 p-4 border-b border-border/50 flex items-start justify-between gap-4">
+      <div className="bg-muted/30 px-3 py-3 border-b border-border/50 flex items-center justify-between gap-1 sm:gap-3">
         <div className="min-w-0 flex-1 relative">
           <FormField
             control={form.control}
@@ -426,7 +453,7 @@ function ExerciseFieldset({
                             className="px-3 py-2 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground"
                             onMouseDown={(e) => {
                               e.preventDefault()
-                              form.setValue(`exercises.${exIndex}.exerciseName`, name)
+                              form.setValue(`exercises.${exIndex}.exerciseName`, name, { shouldDirty: true })
                               setShowSuggestions(false)
                             }}
                           >
@@ -442,6 +469,7 @@ function ExerciseFieldset({
             )}
           />
         </div>
+        {edit && (moveUp || moveDown) && <MoveButtons label={"exercise " + (exIndex + 1)} up={moveUp} down={moveDown} />}
         <Button
           type="button"
           variant="ghost"
@@ -455,6 +483,12 @@ function ExerciseFieldset({
       </div>
 
       <div className="p-2 sm:p-4 space-y-4">
+        {edit && <FormField control={form.control} name={`exercises.${exIndex}.notes`} render={({ field }) => (
+          <FormItem>
+            <FormControl><Input {...field} aria-label={"Exercise " + (exIndex + 1) + " notes"} placeholder="Exercise notes (optional)" /></FormControl>
+            <FormMessage />
+          </FormItem>
+        )} />}
         <div className="grid grid-cols-12 gap-1 sm:gap-2 text-[10px] sm:text-xs font-semibold text-muted-foreground uppercase tracking-wide sm:px-2">
           <div className="col-span-1 text-center">Set</div>
           <div className="col-span-4">Weight (lbs)</div>
@@ -475,7 +509,7 @@ function ExerciseFieldset({
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Input aria-label={`Weight, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" step="0.5" min="0" placeholder="0" className="px-1 sm:px-3 font-mono text-right bg-background" {...field} />
+                      <Input aria-label={`Weight, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" step="0.01" min="0" placeholder="0" className="px-1 sm:px-3 font-mono text-right bg-background" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -517,12 +551,17 @@ function ExerciseFieldset({
                 size="icon"
                 onClick={() => removeSet(setIndex)}
                 aria-label={`Remove set ${setIndex + 1}`}
-                disabled={sets.length === 1}
+                disabled={!edit && sets.length === 1}
                 className="size-8 text-muted-foreground hover:text-destructive"
               >
                 <Trash2 className="size-3" />
               </Button>
             </div>
+            {edit && sets.length > 1 && <div className="col-span-12 flex justify-end">
+              <MoveButtons label={`set ${setIndex + 1} in exercise ${exIndex + 1}`}
+                up={setIndex > 0 ? () => moveSet(setIndex, setIndex - 1) : undefined}
+                down={setIndex < sets.length - 1 ? () => moveSet(setIndex, setIndex + 1) : undefined} />
+            </div>}
           </div>
         ))}
 

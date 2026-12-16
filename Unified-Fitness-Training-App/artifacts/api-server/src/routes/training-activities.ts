@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { nextRevision, preserveImport, revision, staleEdit } from "../lib/session-edit";
 import { workoutDate } from "../lib/workout-date";
 import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { db, trainingActivitiesTable } from "@workspace/db";
@@ -6,12 +7,21 @@ import {
   CreateTrainingActivityBody,
   CreateTrainingActivityResponse,
   DeleteTrainingActivityParams,
+  GetTrainingActivityParams,
+  UpdateTrainingActivityParams,
+  UpdateTrainingActivityBody,
   ListTrainingActivitiesQueryParams,
   ListTrainingActivitiesResponse,
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
 const createBody = CreateTrainingActivityBody.extend({ date: workoutDate });
+const editBody = UpdateTrainingActivityBody.extend({ updatedAt: revision, date: workoutDate.optional() })
+  .refine(({ durationMinutes, durationSeconds }) => {
+    if (durationSeconds != null) return true;
+    if (durationMinutes != null) return durationMinutes * 60 <= 2147483647;
+    return durationSeconds === undefined;
+  }, "Provide a positive duration within the supported range.");
 
 function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect) {
   return {
@@ -75,6 +85,43 @@ router.post("/training-activities", async (req, res): Promise<void> => {
     return;
   }
   res.json(CreateTrainingActivityResponse.parse(serializeActivity(existing)));
+});
+
+router.get("/training-activities/:id", async (req, res): Promise<void> => {
+  const params = GetTrainingActivityParams.safeParse(req.params);
+  if (!params.success) { res.status(400).json({ error: "Invalid activity ID" }); return; }
+  const [activity] = await db.select().from(trainingActivitiesTable).where(eq(trainingActivitiesTable.id, params.data.id));
+  if (!activity) { res.status(404).json({ error: "Training activity not found" }); return; }
+  res.json(serializeActivity(activity));
+});
+
+router.patch("/training-activities/:id", async (req, res): Promise<void> => {
+  const params = UpdateTrainingActivityParams.safeParse(req.params);
+  const body = editBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: body.error?.message ?? "Invalid activity ID" });
+    return;
+  }
+  const { updatedAt, durationSeconds, durationMinutes, distanceMiles, notes, ...rest } = body.data;
+  const seconds = durationSeconds ?? (durationMinutes === undefined ? undefined : durationMinutes * 60);
+  const activity = await db.transaction(async tx => {
+    const where = eq(trainingActivitiesTable.id, params.data.id);
+    const [current] = await tx.select().from(trainingActivitiesTable).where(where).for("update");
+    if (!current) return null;
+    if (updatedAt !== current.updatedAt.toISOString()) return "stale";
+    const [saved] = await tx.update(trainingActivitiesTable).set({
+      ...rest,
+      updatedAt: nextRevision(current.updatedAt),
+      durationSeconds: seconds,
+      durationMinutes: seconds === undefined ? undefined : Math.max(1, Math.round(seconds / 60)),
+      distanceMiles: distanceMiles == null ? distanceMiles : String(distanceMiles),
+      notes: preserveImport(current.notes, notes),
+    }).where(where).returning();
+    return saved;
+  });
+  if (activity === "stale") { res.status(409).json(staleEdit); return; }
+  if (!activity) { res.status(404).json({ error: "Training activity not found" }); return; }
+  res.json(serializeActivity(activity));
 });
 
 router.delete("/training-activities/:id", async (req, res): Promise<void> => {

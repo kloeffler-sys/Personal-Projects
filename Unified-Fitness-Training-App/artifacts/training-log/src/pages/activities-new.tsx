@@ -2,13 +2,14 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useLocation, useSearch } from "wouter"
 import { ArrowLeft, ChevronRight, History, Timer } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
-import { useCreateTrainingActivity, type TrainingActivityInput } from "@workspace/api-client-react"
+import { useCreateTrainingActivity, type TrainingActivity, type TrainingActivityInput } from "@workspace/api-client-react"
 import { ActivitySelect } from "@/components/activity-select"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
+import { activityPayload, activityValues, type EditMode } from "@/lib/edit-session"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -84,7 +85,12 @@ export default function NewActivity() {
   </div>
 }
 
-function ActivityForm({ activityType }: { activityType: TrainingActivityInput["activityType"] }) {
+export function ActivityForm({ activityType: initialType, edit }: {
+  activityType: TrainingActivityInput["activityType"]
+  edit?: EditMode<TrainingActivity, TrainingActivityInput>
+}) {
+  const [activityType, setActivityType] = useState(initialType)
+  const initial = edit ? activityValues(edit.session) : undefined
   const [, navigate] = useLocation()
   const { toast } = useToast()
   const create = useCreateTrainingActivity()
@@ -94,19 +100,19 @@ function ActivityForm({ activityType }: { activityType: TrainingActivityInput["a
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
-    const seconds = Number(fields.get("minutes")) * 60 + Number(fields.get("seconds"))
-    if (!seconds) {
+    const data = activityPayload(activityType, {
+      date: String(fields.get("date")), minutes: Number(fields.get("minutes")), seconds: Number(fields.get("seconds")),
+      distance: fields.get("distance") ? Number(fields.get("distance")) : "",
+      rpe: fields.get("rpe") ? Number(fields.get("rpe")) : "",
+      notes: String(fields.get("notes")),
+    })
+    if (!data.durationSeconds) {
       setError("Enter a duration of at least one second.")
       return
     }
     setError("")
-    create.mutate({ data: {
-      date: String(fields.get("date")), activityType,
-      durationMinutes: Math.max(1, Math.round(seconds / 60)), durationSeconds: seconds,
-      distanceMiles: activityType !== "sauna" && fields.get("distance") ? Number(fields.get("distance")) : null,
-      rpe: fields.get("rpe") ? Number(fields.get("rpe")) : null,
-      notes: String(fields.get("notes")).trim() || null,
-    } }, {
+    if (edit) return edit.save(data)
+    create.mutate({ data }, {
       onSuccess: saved => {
         invalidateTraining(queryClient)
         toast({ duration: 2200, title: `${sportNames[activityType]} saved`, description: "Added to workout history." })
@@ -119,32 +125,42 @@ function ActivityForm({ activityType }: { activityType: TrainingActivityInput["a
   return <Card className="rounded-2xl">
     <CardContent className="p-4 sm:p-6">
       <form onSubmit={submit} onChange={() => setError("")} className="space-y-5">
+        {edit && <div className="space-y-2">
+          <p className="text-sm font-medium">Activity</p>
+          <ActivitySelect value={activityType} options={types.filter(type => type !== "strength" && type !== "run")}
+            onValueChange={value => {
+              if (value !== "strength" && value !== "run") {
+                setActivityType(value)
+                edit.changed()
+              }
+            }} />
+        </div>}
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="block min-w-0 space-y-2 text-sm font-medium">Date
-            <Input data-testid="input-activity-date" name="date" type="date" required defaultValue={localDateInput()} />
+            <Input data-testid="input-activity-date" name="date" type="date" required defaultValue={initial?.date ?? localDateInput()} />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="min-w-0 space-y-2 text-sm font-medium">Duration (min)
-              <Input data-testid="input-activity-duration" name="minutes" type="number" min="0" placeholder="0" />
+              <Input data-testid="input-activity-duration" name="minutes" defaultValue={initial?.minutes} type="number" min="0" placeholder="0" />
             </label>
             <label className="min-w-0 space-y-2 text-sm font-medium">Seconds
-              <Input name="seconds" type="number" min="0" max="59" placeholder="0" />
+              <Input name="seconds" defaultValue={initial?.seconds} type="number" min="0" max="59" placeholder="0" />
             </label>
           </div>
-          {activityType !== "sauna" && <label className="block space-y-2 text-sm font-medium">Distance (miles)
-            <Input data-testid="input-activity-distance" name="distance" type="number" min="0" max="999999.99" step="0.01" placeholder="Optional" />
+          {(activityType !== "sauna" || (initialType === "sauna" && edit?.session.distanceMiles != null)) && <label className="block space-y-2 text-sm font-medium">Distance (miles)
+            <Input data-testid="input-activity-distance" name="distance" defaultValue={initial?.distance} type="number" min="0" max="999999.99" step="0.01" placeholder="Optional" />
           </label>}
           <label className="block space-y-2 text-sm font-medium">Effort (RPE 1–10)
-            <Input data-testid="input-activity-rpe" name="rpe" type="number" min="1" max="10" placeholder="Optional" />
+            <Input data-testid="input-activity-rpe" name="rpe" defaultValue={initial?.rpe} type="number" min="1" max="10" placeholder="Optional" />
           </label>
         </div>
         <label className="block space-y-2 text-sm font-medium">Notes
-          <Textarea data-testid="input-activity-notes" name="notes" rows={3} placeholder="How did it feel?" className="resize-none" />
+          <Textarea data-testid="input-activity-notes" name="notes" defaultValue={initial?.notes} rows={3} placeholder="How did it feel?" className="resize-none" />
         </label>
         {error && <p role="alert" data-testid="status-activity-error" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-red-400">{error}</p>}
         <div className="flex justify-end gap-2 border-t border-border/50 pt-4">
-          <Button type="button" variant="ghost" onClick={() => navigate("/activities/new")}>Cancel</Button>
-          <Button type="submit" disabled={create.isPending} data-testid="button-save-activity">{create.isPending ? "Saving…" : "Save activity"}</Button>
+          <Button type="button" variant="ghost" onClick={edit ? edit.cancel : () => navigate("/activities/new")}>Cancel</Button>
+          <Button type="submit" disabled={create.isPending || edit?.saving} data-testid="button-save-activity">{create.isPending || edit?.saving ? "Saving…" : edit ? "Save changes" : "Save activity"}</Button>
         </div>
       </form>
     </CardContent>

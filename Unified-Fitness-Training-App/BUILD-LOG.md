@@ -129,3 +129,19 @@ Manual entries still need to be submitted before leaving the page. The next hist
 - Built a two-phase plan, scheduled two sessions, changed one from the calendar and confirmed the other survived a narrower window. The API rejected a session beyond the month boundary and preserved the saved outline after a rejected edit. The existing local plan survived migration.
 - A sample PDF and a printed English image each produced two editable sessions in Chrome without sending the source to a service. A separate pasted plan kept later dates outside the first month. Tested a TCX import and duplicate detection across both file pickers using a separate database.
 - Provider access, refresh, cancellation, disconnection and error behavior were exercised using fixtures. Real Garmin and COROS sign-in, device-specific files and physical touchscreens still need validation.
+
+## December 16, 2026 · Editing saved workouts
+
+All seven sports now have **Edit** in Workout history, on completed Calendar entries and beside recent dashboard activities. The strength detail page offers the same editor. The manual forms load saved fields, including exact seconds, run incline, heart rate, exercise notes and effort for each set. Strength workouts support adding, removing and moving exercises and sets. Saving refreshes history, totals, charts and records. Unsaved edits prompt before leaving.
+
+The API accepts timed activity updates and full strength replacements. All three edit paths compare the loaded revision under a row lock. A stale save returns HTTP 409 and the editor offers **Reload session**. A full strength replacement commits the session, exercises and sets together. Individual exercise and set changes also advance the session revision. All three tables already have `updated_at`, so no migration was needed.
+
+Imported workouts retain Strava IDs, retry IDs and the original device start marker. File and account previews check the full log for those keys because a workout can move to a different date. Changes stay local to the training log. Timed activities can switch between Bike, Swim, Elliptical, StairMaster and Sauna. Switching between those activities, a run and a strength workout requires deleting and logging again.
+
+### Verification
+
+- Regenerated the API client and validators. The frozen install, workspace type checks and production build passed. The existing Vite tooltip source map and bundle size warnings remain.
+- All 50 client tests passed in each of America/Chicago, UTC and Pacific/Auckland. Coverage includes duration rounding, minute-only records, zero elevation, set ordering, optional fields and device import matching.
+- All 32 API tests passed using a disposable PostgreSQL database and simulated provider responses. Tests covered every timed sport, concurrent run saves, stale edits, changes through individual set routes, rollback after a forced database failure and a repeated Strava import after an edit. The cycling test compared records and weekly totals computed from the API list responses, plus the Calendar response, before and after changing distance and time.
+
+Combined export and real provider testing remain open.

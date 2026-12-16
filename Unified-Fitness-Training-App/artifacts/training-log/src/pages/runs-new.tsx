@@ -3,7 +3,8 @@ import { useLocation } from "wouter"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { useCreateRun } from "@workspace/api-client-react"
+import { type EditMode, runPayload, runValues } from "@/lib/edit-session"
+import { useCreateRun, type Run, type RunInput } from "@workspace/api-client-react"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { useQueryClient } from "@tanstack/react-query"
 import { Card, CardContent } from "@/components/ui/card"
@@ -24,9 +25,9 @@ const formSchema = z.object({
   durationMinutes: z.coerce.number().int().nonnegative(),
   durationSecondsPart: z.coerce.number().int().min(0).max(59).default(0),
   type: z.string().min(1, "Type is required"),
-  avgHr: z.coerce.number().min(30).max(250).optional().or(z.literal('')),
-  maxHr: z.coerce.number().min(30).max(250).optional().or(z.literal('')),
-  elevationGainFeet: z.coerce.number().min(0).optional().or(z.literal('')),
+  avgHr: z.literal("").or(z.coerce.number().int().min(0)).optional(),
+  maxHr: z.literal("").or(z.coerce.number().int().min(0)).optional(),
+  elevationGainFeet: z.literal("").or(z.coerce.number().int().min(0)).optional(),
   rpe: z.coerce.number().min(1).max(10).optional().or(z.literal('')),
   treadmill: z.boolean().default(false),
   inclinePercent: z.literal("").or(z.coerce.number().min(0).max(30)),
@@ -35,7 +36,7 @@ const formSchema = z.object({
   path: ["durationMinutes"], message: "Enter a duration of at least one second.",
 })
 
-export default function LogRunForm() {
+export default function LogRunForm({ edit }: { edit?: EditMode<Run, RunInput> }) {
   const [, setLocation] = useLocation()
   const { toast } = useToast()
   const createRun = useCreateRun()
@@ -43,7 +44,7 @@ export default function LogRunForm() {
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: {
+    defaultValues: edit ? runValues(edit.session) : {
       date: localDateInput(),
       distanceMiles: 0,
       durationMinutes: 0,
@@ -68,23 +69,9 @@ export default function LogRunForm() {
   const pace = distance > 0 && totalSeconds > 0 ? (totalSeconds / 60) / distance : null
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    const totalSecs = (values.durationMinutes * 60) + values.durationSecondsPart
-
-    createRun.mutate({
-      data: {
-        date: values.date,
-        distanceMiles: values.distanceMiles,
-        durationSeconds: totalSecs,
-        type: values.type,
-        treadmill: values.treadmill,
-        inclinePercent: values.treadmill && values.inclinePercent !== "" ? Number(values.inclinePercent) : null,
-        avgHr: values.avgHr ? Number(values.avgHr) : undefined,
-        maxHr: values.maxHr ? Number(values.maxHr) : undefined,
-        elevationGainFeet: values.elevationGainFeet ? Number(values.elevationGainFeet) : undefined,
-        rpe: values.rpe ? Number(values.rpe) : undefined,
-        notes: values.notes || undefined,
-      }
-    }, {
+    const data = runPayload(values)
+    if (edit) return edit.save(data)
+    createRun.mutate({ data }, {
       onSuccess: saved => {
         invalidateTraining(queryClient)
         toast({ duration: 2200, title: "Run saved", description: "Added to workout history." })
@@ -124,14 +111,14 @@ export default function LogRunForm() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Run Type</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <Select onValueChange={value => { field.onChange(value); edit?.changed() }} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select type" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {runTypes.map(t => (
+                          {Array.from(new Set([...runTypes, field.value])).map(t => (
                             <SelectItem key={t} value={t}>{t}</SelectItem>
                           ))}
                         </SelectContent>
@@ -182,7 +169,7 @@ export default function LogRunForm() {
                       <FormItem>
                         <FormLabel>Distance (miles)</FormLabel>
                         <FormControl>
-                          <Input type="number" step="0.01" min="0" placeholder="0.00" {...field} className="font-mono text-lg" />
+                          <Input type="number" step="0.001" min="0" placeholder="0.00" {...field} className="font-mono text-lg" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -296,9 +283,9 @@ export default function LogRunForm() {
               />
 
               <div className="flex justify-end gap-4 pt-4 border-t border-border/50">
-                <Button type="button" variant="ghost" onClick={() => setLocation("/activities/new")}>Cancel</Button>
-                <Button type="submit" disabled={createRun.isPending} className="font-bold">
-                  {createRun.isPending ? "Saving..." : "Save run"}
+                <Button type="button" variant="ghost" onClick={edit ? edit.cancel : () => setLocation("/activities/new")}>Cancel</Button>
+                <Button type="submit" disabled={createRun.isPending || edit?.saving} className="font-bold">
+                  {createRun.isPending || edit?.saving ? "Saving…" : edit ? "Save changes" : "Save run"}
                 </Button>
               </div>
             </form>

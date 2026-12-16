@@ -17,6 +17,7 @@ import TemplateForm from '@/pages/templates-new';
 import PRs from '@/pages/prs';
 import Profile from '@/pages/profile';
 import SettingsPage from '@/pages/settings';
+import EditActivity from '@/pages/activities-edit';
 import NewActivity from '@/pages/activities-new';
 
 const queryClient = new QueryClient();
@@ -34,6 +35,7 @@ function Router() {
         </Route>
         <Route path="/runs/new"><Redirect replace to="/activities/new?type=run" /></Route>
         <Route path="/activities/new" component={NewActivity} />
+        <Route path="/activities/:kind/:id/edit" component={EditActivity} />
         <Route path="/profile" component={Profile} />
         <Route path="/settings/:section?" component={SettingsPage} />
         

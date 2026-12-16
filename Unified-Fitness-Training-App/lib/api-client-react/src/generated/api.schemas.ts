@@ -22,6 +22,8 @@ export interface Run {
   distanceMiles: number;
   durationSeconds: number;
   /** @nullable */
+  stravaId?: string | null;
+  /** @nullable */
   paceMinsPerMile?: number | null;
   /** @nullable */
   avgHr?: number | null;
@@ -92,22 +94,52 @@ export interface RunInput {
 }
 
 export interface RunUpdate {
+  /** Revision loaded before editing. Reload on conflict. */
+  updatedAt: string;
   date?: string;
+  /**
+     * @minimum 0.001
+     * @maximum 99999.999
+     */
   distanceMiles?: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   durationSeconds?: number;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
   avgHr?: number | null;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
   maxHr?: number | null;
   type?: string;
   treadmill?: boolean;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 30
+     * @nullable
+     */
   inclinePercent?: number | null;
-  /** @nullable */
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
   elevationGainFeet?: number | null;
   /** @nullable */
   notes?: string | null;
-  /** @nullable */
+  /**
+     * @minimum 1
+     * @maximum 10
+     * @nullable
+     */
   rpe?: number | null;
 }
 
@@ -169,6 +201,49 @@ export interface TrainingActivityInput {
      * @maximum 2147483647
      */
   durationMinutes: number;
+  /**
+     * @minimum 0
+     * @maximum 999999.99
+     * @nullable
+     */
+  distanceMiles?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 10
+     * @nullable
+     */
+  rpe?: number | null;
+  /** @nullable */
+  notes?: string | null;
+}
+
+export type TrainingActivityUpdateActivityType = typeof TrainingActivityUpdateActivityType[keyof typeof TrainingActivityUpdateActivityType];
+
+
+export const TrainingActivityUpdateActivityType = {
+  swimming: 'swimming',
+  cycling: 'cycling',
+  elliptical: 'elliptical',
+  stairmaster: 'stairmaster',
+  sauna: 'sauna',
+} as const;
+
+export interface TrainingActivityUpdate {
+  /** Revision loaded before editing. Reload on conflict. */
+  updatedAt: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  durationSeconds?: number | null;
+  date?: string;
+  activityType?: TrainingActivityUpdateActivityType;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  durationMinutes?: number;
   /**
      * @minimum 0
      * @maximum 999999.99
@@ -460,6 +535,28 @@ export interface LiftSessionInput {
   /** @nullable */
   notes?: string | null;
   exercises?: ExerciseInputWithSets[];
+}
+
+export interface LiftSessionReplacement {
+  /** Revision loaded before editing. Reload on conflict. */
+  updatedAt: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  durationSeconds?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     * @nullable
+     * @pattern \S
+     */
+  name?: string | null;
+  date: string;
+  /** @nullable */
+  notes?: string | null;
+  exercises: ExerciseInputWithSets[];
 }
 
 export interface LiftSessionUpdate {
