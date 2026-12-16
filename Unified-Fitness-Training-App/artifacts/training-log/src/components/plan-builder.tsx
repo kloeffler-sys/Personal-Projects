@@ -39,7 +39,8 @@ export function PlanBuilder({ plan: initial, templates, onClose }: {
   const [focus, setFocus] = useState(plan?.focusAreas ?? [])
   const [notes, setNotes] = useState(plan?.notes ?? "")
   const [phases, setPhases] = useState<Phase[]>(plan?.phases ?? [])
-  const original = plan?.programming?.sessions ?? []
+  // Keep the editable schedule separate from read-only workout outcomes.
+  const [original] = useState(() => plan?.programming ? programmingSchema.parse(plan.programming).sessions : [])
   const [sessions, setSessions] = useState<PlanSession[]>(original)
   const [cadence, setCadence] = useState<Cadence>({
     interval: plan?.programming?.interval ?? "weeks", weeks: plan?.programming?.weeks ?? 1,

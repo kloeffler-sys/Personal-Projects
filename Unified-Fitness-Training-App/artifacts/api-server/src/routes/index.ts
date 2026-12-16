@@ -8,6 +8,7 @@ import stravaRouter from "./strava";
 import templatesRouter from "./templates";
 import prsRouter from "./prs";
 import calendarRouter from "./calendar";
+import planLinksRouter from "./plan-links";
 import plansRouter from "./plans";
 import profileRouter from "./profile";
 import trainingActivitiesRouter from "./training-activities";
@@ -24,6 +25,7 @@ router.use(templatesRouter);
 router.use(prsRouter);
 router.use(calendarRouter);
 router.use(plansRouter);
+router.use(planLinksRouter);
 router.use(profileRouter);
 router.use(trainingActivitiesRouter);
 

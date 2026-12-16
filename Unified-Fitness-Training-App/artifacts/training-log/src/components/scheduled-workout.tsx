@@ -1,0 +1,132 @@
+import { useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Link } from "wouter"
+import { CalendarClock, CheckCircle2, ExternalLink, Link2, Play, SkipForward, Undo2 } from "lucide-react"
+import { listLiftSessions, listRuns, listTrainingActivities } from "@workspace/api-client-react"
+import type { ScheduledWorkout } from "@workspace/planning"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Textarea } from "@/components/ui/textarea"
+import { useToast } from "@/hooks/use-toast"
+import { canLink, matchingDates, planComparison, sessionStatus } from "@/lib/plan-links"
+import { changePlanLink, type PlanAction, type TrainingPlan } from "@/lib/plans"
+import { localDateInput } from "@/lib/training"
+import { cn } from "@/lib/utils"
+import { historyItems, shortDate } from "@/workout/history"
+import { sportNames } from "@/workout/model"
+import { dialogStyle } from "@/workout/shared"
+
+async function nearbyWorkouts(session: ScheduledWorkout) {
+  const range = matchingDates(session.date)
+  const rows = session.sport === "run" ? historyItems([], await listRuns(range), [])
+    : session.sport === "strength" ? historyItems(await listLiftSessions(range), [], [])
+    : historyItems([], [], await listTrainingActivities(range))
+  return rows.filter(row => canLink(session, row))
+}
+
+function MatchList({ session, pending, submit }: {
+  session: ScheduledWorkout; pending: boolean; submit: (action: PlanAction) => void
+}) {
+  const client = useQueryClient()
+  const query = useQuery({
+    queryKey: ["nearby-workouts", session.sport, session.date],
+    queryFn: () => nearbyWorkouts(session), retry: 1, gcTime: 0,
+  })
+  if (query.isLoading) return <p role="status">Checking your history…</p>
+  if (query.isError) return <p role="alert">Couldn’t load your history. <Button variant="outline" onClick={() => query.refetch()}>Retry</Button></p>
+  if (!query.data?.length) return <p className="text-sm">No matching workouts. Use Log as done to add one.</p>
+  const taken = new Set(client.getQueryData<TrainingPlan[]>(["plans"])?.flatMap(plan =>
+    plan.programming.sessions.flatMap(s => s.workout ? [s.workout.kind + ":" + s.workout.workoutId] : [])))
+  return <div className="space-y-2">
+    {query.data.map(row => {
+      const linked = taken.has(row.kind + ":" + row.id)
+      return <button key={row.id} disabled={pending || linked}
+        className="block w-full rounded-xl border p-3 text-left text-sm enabled:hover:border-primary enabled:hover:bg-primary/5 disabled:opacity-50"
+        onClick={() => submit({ type: "link", kind: row.kind, workoutId: row.id })}>
+        <span className="block font-semibold">{shortDate(row.date)} · {row.name}</span>
+        <span className="block text-muted-foreground">{row.summary}</span>
+        {linked && <span className="text-xs">Already linked</span>}
+      </button>
+    })}
+  </div>
+}
+
+type Props = { planId: number; session: ScheduledWorkout; planName?: string }
+
+export function ScheduledWorkoutCard({ planId, session, planName }: Props) {
+  const [dialog, setDialog] = useState<"skip" | "link" | null>(null)
+  const [reason, setReason] = useState("")
+  const client = useQueryClient()
+  const { toast } = useToast()
+  const status = sessionStatus(session)
+  const completed = status === "completed"
+  const skipped = status === "skipped"
+  const query = new URLSearchParams({ type: session.sport, planId: String(planId), sessionId: session.id })
+  const change = useMutation({
+    mutationFn: (action: PlanAction) => changePlanLink({ planId, sessionId: session.id }, action),
+    onSuccess: async (_, action) => {
+      await client.invalidateQueries({ queryKey: ["plans"] })
+      setDialog(null)
+      setReason("")
+      toast({ title: action.type === "link" ? "Workout linked" : action.type === "skip" ? "Session skipped" : "Returned to planned" })
+    },
+    onError: () => { void client.invalidateQueries({ queryKey: ["plans"] }) },
+  })
+  const failure = change.isError && <p role="alert" className="text-sm text-destructive">{change.error.message}</p>
+  const workout = session.workout
+  const Icon = completed ? CheckCircle2 : skipped ? SkipForward : CalendarClock
+  return <article className={cn("space-y-2 rounded-xl border p-3 text-sm",
+    completed ? "border-emerald-500/40 bg-emerald-500/5" : skipped ? "bg-muted/30" : "border-dashed border-primary/50 bg-primary/5")}>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <span className={cn("inline-flex items-center gap-1 font-semibold", completed ? "text-emerald-700 dark:text-emerald-400" : !skipped && "text-primary")}>
+        <Icon className="size-3.5" />{completed ? "Completed" : skipped ? "Skipped" : "Planned"}
+      </span>
+      {!planName && <span>{shortDate(session.date)}</span>}
+      {session.time && <time dateTime={session.date + "T" + session.time}>{session.time}</time>}
+      <span>{sportNames[session.sport]}</span>
+      {!completed && session.durationMinutes != null && <span>{session.durationMinutes} min</span>}
+    </div>
+    <p className={cn("break-words font-semibold", skipped && "text-muted-foreground line-through")}>{session.title}</p>
+    {session.notes && <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{session.notes}</p>}
+    {skipped && session.skipReason && <p className="break-words text-xs">{session.skipReason}</p>}
+    {workout && <div>
+      <p className="font-medium">{planComparison(session.durationMinutes, workout)}</p>
+      <Link className="inline-flex items-center gap-1 py-1 text-xs font-medium text-primary hover:underline"
+        href={workout.kind === "lift" ? "/lifts/" + workout.workoutId : "/workout?tab=history&" + workout.kind + "=" + workout.workoutId}>
+        View workout{workout.date !== session.date && " · " + shortDate(workout.date)}<ExternalLink className="size-3" />
+      </Link>
+    </div>}
+    {status !== "planned" ?
+      <Button size="sm" variant="outline" disabled={change.isPending} className="gap-1.5 text-xs" onClick={() => change.mutate({ type: "unlink" })}>
+        <Undo2 className="size-3.5" />{completed ? "Unlink workout" : "Undo skip"}
+      </Button> : session.date <= localDateInput() && (
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" className="gap-1.5 text-xs" asChild><Link href={"/workout?" + query}><Play className="size-3.5" />Start workout</Link></Button>
+        <Button size="sm" variant="outline" className="text-xs" asChild><Link href={"/activities/new?" + query}>Log as done</Link></Button>
+        <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => setDialog("link")}><Link2 className="size-3.5" />Link existing</Button>
+        <Button size="sm" variant="ghost" className="text-xs" onClick={() => setDialog("skip")}>Skip</Button>
+      </div>
+    )}
+    {!dialog && failure}
+    {planName && <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
+      <span className="min-w-0 truncate text-muted-foreground">{planName}</span>
+      <Link href={"/progress?tab=plans&edit=" + planId} className="shrink-0 font-medium text-primary hover:underline">Edit plan</Link>
+    </div>}
+    <Dialog open={dialog !== null} onOpenChange={open => {
+      if (!open && !change.isPending) { setDialog(null); setReason(""); change.reset() }
+    }}>
+      <DialogContent className={dialogStyle}>
+        <DialogTitle className="mr-6 break-words">{dialog === "skip" ? "Skip " + session.title + "?" : "Link a saved workout"}</DialogTitle>
+        {dialog === "skip" ? <>
+          <DialogDescription>This keeps your plan intact. You can undo the skip at any time.</DialogDescription>
+          <Textarea aria-label="Skip reason" maxLength={500} placeholder="Reason (optional)" value={reason} onChange={e => setReason(e.target.value)} />
+          <Button disabled={change.isPending} onClick={() => change.mutate({ type: "skip", reason })}>Skip session</Button>
+        </> : <>
+          <DialogDescription>Choose a {sportNames[session.sport].toLowerCase()} workout within two days of {shortDate(session.date)}.</DialogDescription>
+          {dialog === "link" && <MatchList session={session} pending={change.isPending} submit={action => change.mutate(action)} />}
+        </>}
+        {failure}
+      </DialogContent>
+    </Dialog>
+  </article>
+}

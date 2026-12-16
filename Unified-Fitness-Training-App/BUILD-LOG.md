@@ -129,3 +129,18 @@ Manual entries still need to be submitted before leaving the page. The next hist
 - Built a two-phase plan, scheduled two sessions, changed one from the calendar and confirmed the other survived a narrower window. The API rejected a session beyond the month boundary and preserved the saved outline after a rejected edit. The existing local plan survived migration.
 - A sample PDF and a printed English image each produced two editable sessions in Chrome without sending the source to a service. A separate pasted plan kept later dates outside the first month. Tested a TCX import and duplicate detection across both file pickers using a separate database.
 - Provider access, refresh, cancellation, disconnection and error behavior were exercised using fixtures. Real Garmin and COROS sign-in, device-specific files and physical touchscreens still need validation.
+
+## December 16, 2026 · Scheduled workouts and results
+
+**Calendar** and **Progress → Plans** now share a session card. On the scheduled day or later, start a timed workout, log an activity manually, attach a saved workout of the same sport within two days, or skip with an optional reason. A strength session can use a template. The browser draft keeps the plan and session IDs through a reload.
+
+A check mark pairs the target with the actual result. A skipped session is struck through. Undoing a skip or unlinking a workout restores the plan without changing History. If saving succeeds but linking fails, a message directs the athlete to the existing workout to avoid entering it twice.
+
+[Migration 0005](lib/db/migrations/0005_plan_session_links.sql) stores each result separately from the schedule. Unique indexes prevent a second session from claiming the same workout. The API reads current metrics from the workout. Deleting a workout clears its link, and a plan edit removes obsolete links in the same transaction. Fresh database setup also installs the deletion trigger.
+
+### Verification
+
+- The frozen install, workspace type checks and production build passed. Vite still reported the tooltip source map and large bundle warnings.
+- All 51 frontend tests passed in America/Chicago, UTC and Pacific/Auckland. New cases cover sport and date matching, exact durations, attaching a strength template and restoring a draft with its plan IDs.
+- All 31 API checks passed. A disposable PostgreSQL database exercised the fresh schema push and two applications of migration 0005 over a populated 0004 schema. The original plan and workout counts were preserved.
+- A scheduled 45-minute ride linked to a 38-minute result kept one ride and 2,280 seconds in the activity data for Dashboard and Progress. Calendar totals stayed at 38 minutes. The API also rejected conflicting links, stale edits and changes outside the programming window. Unlinking, skipping, removing a session and deleting a workout all preserved the expected history.

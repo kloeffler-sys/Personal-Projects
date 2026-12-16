@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
-import { and, eq, desc, asc } from "drizzle-orm";
-import { db, trainingPlansTable, trainingPlanPhasesTable } from "@workspace/db";
+import { and, eq, desc, asc, inArray } from "drizzle-orm";
+import { withOutcomes } from "./plan-links";
+import { db, trainingPlansTable, trainingPlanPhasesTable, planSessionLinksTable as links } from "@workspace/db";
 import { isDeepStrictEqual } from "node:util";
 import { addDays, compareSessions, dateSchema, outlineError, programmingSchema, programmingWindow, weeksBetween } from "@workspace/planning";
 import { z } from "zod";
@@ -85,7 +86,7 @@ async function getFullPlan(planId: number) {
     createdAt: plan.createdAt.toISOString(),
     updatedAt: plan.updatedAt.toISOString(),
     currentWeek,
-    programming: plan.programming,
+    programming: await withOutcomes(plan.id, plan.programming),
     daysRemaining,
     phases: phases.map(serializePhase),
   };
@@ -242,9 +243,10 @@ async function savePlan(body: unknown, id?: number) {
       if (!startDate) return { error: "Choose a start date to schedule sessions.", status: 400 };
       const end = targetDate ?? addDays(startDate, values.totalWeeks * 7 - 1);
       const window = programmingWindow(startDate, end, localDay(), schedule);
-      const before = new Map(existing?.programming.sessions.map(s => [s.id, s]));
+      const before = new Map(existing?.programming.sessions.map(s => [s.id.toLowerCase(), s]));
+      const changedSports: string[] = [];
       for (const session of schedule.sessions) {
-        const previous = before.get(session.id);
+        const previous = before.get(session.id.toLowerCase());
         if (session.date < startDate || session.date > end) {
           return { error: "Keep all sessions within the plan dates.", status: 400 };
         }
@@ -252,10 +254,20 @@ async function savePlan(body: unknown, id?: number) {
             && !isDeepStrictEqual(previous, session)) {
           return { error: "Only sessions in the selected programming window can change.", status: 400 };
         }
-        before.delete(session.id);
+        if (previous && previous.sport !== session.sport) changedSports.push(session.id);
+        before.delete(session.id.toLowerCase());
       }
       if ([...before.values()].some(s => !window.contains(s.date))) {
         return { error: "Keep previously saved sessions outside this window.", status: 400 };
+      }
+      if (existing && changedSports.length) {
+        const [linked] = await tx.select({ id: links.id }).from(links).where(and(
+          eq(links.planId, existing.id), inArray(links.sessionId, changedSports), eq(links.status, "completed"),
+        )).limit(1);
+        if (linked) return { error: "Unlink the workout before changing its sport.", status: 409 };
+      }
+      if (existing && before.size) {
+        await tx.delete(links).where(and(eq(links.planId, existing.id), inArray(links.sessionId, [...before.keys()])));
       }
       schedule.sessions.sort(compareSessions);
     }

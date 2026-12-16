@@ -41,7 +41,7 @@ export const programmingSchema = z.object({
   interval: z.enum(["day", "weeks", "month"]),
   weeks: z.number().int().min(1).max(4),
   sessions: z.array(sessionSchema),
-}).refine(p => new Set(p.sessions.map(s => s.id)).size === p.sessions.length, "Duplicate session ID.")
+}).refine(p => new Set(p.sessions.map(s => s.id.toLowerCase())).size === p.sessions.length, "Duplicate session ID.")
 
 export type PlanSession = z.infer<typeof sessionSchema>
 export type Programming = z.infer<typeof programmingSchema>
@@ -68,4 +68,23 @@ export function outlineError(phases: { phaseName: string; weekStart: number; wee
 
 export function compareSessions(a: PlanSession, b: PlanSession) {
   return (a.date + (a.time ?? "")).localeCompare(b.date + (b.time ?? ""))
+}
+
+// Outcomes come from the relational link, never from user-supplied schedule JSON.
+export type WorkoutKind = "run" | "lift" | "activity"
+export type PlanTarget = { planId: number; sessionId: string }
+export type WorkoutSummary = {
+  kind: WorkoutKind; workoutId: number; date: string
+  durationSeconds: number | null; distanceMiles?: number | null; tonnage?: number
+}
+export type SessionOutcome =
+  | { status: "planned"; workout: null; skipReason: null }
+  | { status: "skipped"; workout: null; skipReason: string | null }
+  | { status: "completed"; workout: WorkoutSummary; skipReason: null }
+export type ScheduledWorkout = PlanSession & SessionOutcome
+
+export function sportMatches(sport: PlanSession["sport"], kind: WorkoutKind, activityType?: string) {
+  if (sport === "strength") return kind === "lift"
+  if (sport === "run") return kind === "run"
+  return kind === "activity" && sport === activityType
 }

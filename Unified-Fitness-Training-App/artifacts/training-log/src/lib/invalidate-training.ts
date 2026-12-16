@@ -12,7 +12,7 @@ export function invalidateTraining(client: QueryClient) {
     getGetDashboardQueryKey(), getListLiftSessionsQueryKey(), getListRunsQueryKey(),
     getListTrainingActivitiesQueryKey(), getGetLiftStatsQueryKey(), getGetRunStatsQueryKey(),
     getGetExerciseNamesQueryKey(), getGetPreviousLiftSetsQueryKey(),
-    ["calendar"], ["prsRuns"], ["prsLifts"],
+    ["calendar"], ["plans"], ["nearby-workouts"], ["prsRuns"], ["prsLifts"],
   ]) {
     void client.invalidateQueries({ queryKey })
   }

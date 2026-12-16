@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -203,6 +203,46 @@ test("workout and profile API", { skip }, async (t) => {
     assert.deepEqual(current.notificationPreferences, { ...defaults, activityImports: true });
   });
 
+  await t.test("a fresh schema push handles legacy minutes and direct deletion before any upgrade", async () => {
+    const sessionId = randomUUID();
+    const program = { interval: "day", weeks: 1, sessions: [{ id: sessionId, sport: "cycling", date, title: "Easy" }] };
+    const { rows: [plan] } = await pool.query(
+      "insert into training_plans(name, programming) values ('Legacy ride', $1) returning id", [program]);
+    const { rows: [ride] } = await pool.query(
+      "insert into training_activities(date,activity_type,duration_minutes) values ($1,'cycling',38) returning id", [date]);
+    await pool.query("insert into plan_session_links(plan_id,session_id,status,training_activity_id) values ($1,$2,'completed',$3)",
+      [plan.id, sessionId, ride.id]);
+    const session = async () => (await get("plans/" + plan.id)).programming.sessions[0];
+    assert.equal((await session()).workout.durationSeconds, 2280);
+    await pool.query("update training_activities set duration_seconds = 2290 where id=$1", [ride.id]);
+    assert.equal((await session()).workout.durationSeconds, 2290);
+    await pool.query("delete from training_activities where id=$1", [ride.id]);
+    assert.equal((await session()).status, "planned");
+    await pool.query("delete from training_plans where id=$1", [plan.id]);
+  });
+
+  await t.test("0005 upgrades a populated 0004 twice and keeps every existing workout and plan", async () => {
+    const program = { interval: "month", weeks: 1, sessions: [{ id: randomUUID(), sport: "run", date, title: "Tempo" }] };
+    const { rows: [existing] } = await pool.query(
+      "insert into training_plans(name, programming) values ('Original', $1) returning *", [program]);
+    const sample = async () => (await pool.query(
+      "select (select count(*) from runs) as runs, (select count(*) from lift_sessions) as lifts, (select count(*) from training_activities) as timed"
+    )).rows[0];
+    const before = await sample();
+    // Recreate the pre-migration state only in this test's disposable database.
+    await pool.query("drop table plan_session_links; drop function reset_deleted_workout_link()");
+    const migration = await readFile(join(root, "lib/db/migrations/0005_plan_session_links.sql"), "utf8");
+    await pool.query(migration);
+    await pool.query(migration);
+    assert.deepEqual(await sample(), before);
+    assert.deepEqual((await pool.query("select * from training_plans where id = $1", [existing.id])).rows[0], existing);
+    assert.equal((await get("plans/" + existing.id)).programming.sessions[0].status, "planned");
+    const insert = "insert into plan_session_links(plan_id,session_id,status) values ($1,$2,$3)";
+    await assert.rejects(pool.query(insert, [existing.id, randomUUID(), "completed"]), { code: "23514" });
+    await assert.rejects(pool.query(insert, [existing.id, randomUUID(), "invalid"]), { code: "23514" });
+    await pool.query("delete from training_plans where id = $1", [existing.id]);
+  });
+
   await t.test("custom plans derive weeks, protect the rolling window and keep programming separate from training", async () => {
     const phase = (weekStart, weekEnd) => ({ phaseName: "Base", weekStart, weekEnd });
     const session = date => ({ id: randomUUID(), title: "Easy ride", sport: "cycling", date, time: "07:30", durationMinutes: 45 });
@@ -218,7 +258,8 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(saved.totalWeeks, 6);
     assert.equal(saved.currentWeek, 0);
     assert.equal(saved.phases[1].weekStart, 5);
-    assert.deepEqual(saved.programming.sessions, sessions);
+    const planned = s => ({ ...s, status: "planned", workout: null, skipReason: null });
+    assert.deepEqual(saved.programming.sessions, sessions.map(planned));
     assert.deepEqual((await get("calendar?year=2096&month=1")).days, {});
 
     for (const invalid of [
@@ -239,7 +280,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await get(path)).phases[0].id, saved.phases[0].id);
     const shortened = await update([{ ...sessions[0], title: "First day" }, sessions[1]]);
     assert.equal(shortened.status, 200);
-    assert.deepEqual((await shortened.json()).programming.sessions[1], sessions[1]);
+    assert.deepEqual((await shortened.json()).programming.sessions[1], planned(sessions[1]));
     assert.equal((await update(sessions)).status, 409);
     const revised = await get(path);
     const patch = (id, body) => fetch(base + path + "/phases/" + id, {
@@ -258,6 +299,96 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(completed.phases.length, 1);
     assert.equal(completed.phases[0].weekEnd, 1);
     assert.ok(completed.currentWeek > completed.totalWeeks);
+  });
+
+  await t.test("link one actual, handle conflicts, skip, restore and remove links without double-counting", async () => {
+    const day = "2096-04-11";
+    const sessions = ["cycling", "cycling", "strength", "run", "swimming"].map(sport =>
+      ({ id: randomUUID(), date: day, sport, title: sport, durationMinutes: 45 }));
+    const body = { name: "Links", startDate: day, totalWeeks: 1, phases: [{ phaseName: "Build", weekStart: 1, weekEnd: 1 }],
+      programming: { interval: "weeks", weeks: 1, sessions } };
+    const plan = await (await post("plans", body)).json();
+    const other = await (await post("plans", { ...body, name: "Other" })).json();
+    const path = "plans/" + plan.id;
+    const session = async i => (await get(path)).programming.sessions[i];
+    const put = (route, data) => fetch(base + route, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+    const del = route => fetch(base + route, { method: "DELETE" });
+    const action = (i, command = "link", id = plan.id) =>
+      "plans/" + id + "/sessions/" + (sessions[i]?.id ?? randomUUID()) + "/" + command;
+    const create = async (route, data) => {
+      const response = await post(route, { date: day, ...data });
+      assert.equal(response.status, 201);
+      return (await response.json()).id;
+    };
+    const ride = { kind: "activity", workoutId: await create("training-activities",
+      { activityType: "cycling", durationMinutes: 38, durationSeconds: 2280, distanceMiles: 10 }) };
+    const run = { kind: "run", workoutId: await create("runs", { type: "Easy", distanceMiles: 5, durationSeconds: 3000 }) };
+    const lift = { kind: "lift", workoutId: await create(lifts, { exercises: [block("Row", set(50))] }) };
+    const skip = action(1, "skip");
+    const calendar = async () => (await get("calendar?year=2096&month=4")).days[day];
+    const before = await calendar();
+    const dashboard = await get("dashboard");
+    const trendData = () => get("training-activities?dateFrom=" + day + "&dateTo=" + day);
+    const activities = await trendData();
+    assert.equal(activities.length, 1);
+    assert.equal(activities[0].durationSeconds, 2280);
+    assert.deepEqual(dashboard.recentActivity.filter(a => a.type === "activity" && a.date === day)
+      .map(a => a.durationSeconds), [2280]);
+
+    assert.equal((await put(action(0), { kind: "other", workoutId: 1 })).status, 400);
+    assert.equal((await put(action(0), { ...ride, workoutId: 2000000000 })).status, 404);
+    assert.equal((await put(action(9), ride)).status, 404);
+    assert.equal((await put(action(0), run)).status, 400);
+    assert.equal((await put(action(4), ride)).status, 400);
+    assert.equal((await put(action(0), ride)).status, 204);
+    assert.equal((await put(action(0), ride)).status, 204);
+    assert.equal((await put(action(1), ride)).status, 409);
+    assert.equal((await put(action(1, "link", other.id), ride)).status, 409);
+    const completed = await session(0);
+    assert.equal(completed.status, "completed");
+    assert.deepEqual(completed.workout, { ...ride, date: day, durationSeconds: 2280, distanceMiles: 10 });
+    assert.equal(completed.durationMinutes, 45);
+    assert.deepEqual((await get("plans")).find(p => p.id === plan.id).programming.sessions[0], completed);
+    assert.equal((await put(action(0, "skip"), {})).status, 409);
+    assert.equal((await put(skip, { reason: "Travel" })).status, 204);
+    assert.equal((await session(1)).skipReason, "Travel");
+    assert.equal((await session(1)).status, "skipped");
+    assert.equal((await del(action(1))).status, 204);
+    assert.equal((await session(1)).status, "planned");
+    assert.equal((await put(skip, {})).status, 204);
+    assert.equal((await put(action(2), lift)).status, 204);
+    assert.equal((await session(2)).workout.tonnage, 250);
+    assert.equal((await put(action(3), run)).status, 204);
+    assert.equal((await session(3)).workout.distanceMiles, 5);
+    assert.deepEqual(await calendar(), before);
+    assert.deepEqual(await get("dashboard"), dashboard);
+    assert.deepEqual(await trendData(), activities);
+    assert.equal(before.activities.length, 1);
+    assert.equal(before.totalActivityMinutes, 38);
+
+    // A link cannot be kept after a sport change or a stale write.
+    const original = await get(path);
+    const edit = changes => put(path, { ...body, updatedAt: original.updatedAt, programming: { ...body.programming, sessions: changes } });
+    assert.equal((await edit([{ ...sessions[0], sport: "swimming" }, ...sessions.slice(1)])).status, 409);
+    assert.equal((await del(action(0))).status, 204);
+    assert.equal((await session(0)).status, "planned");
+    assert.equal((await put(action(0), ride)).status, 204);
+    assert.equal((await del("training-activities/" + ride.workoutId)).status, 204);
+    assert.equal((await session(0)).status, "planned");
+    await pool.query("delete from lift_sessions where id = $1", [lift.workoutId]);
+    assert.equal((await session(2)).status, "planned");
+
+    assert.equal((await edit([sessions[0], sessions[2], sessions[4]])).status, 200);
+    assert.equal((await edit(sessions)).status, 409);
+    const count = async id => (await pool.query("select * from plan_session_links where plan_id=$1", [id])).rowCount;
+    assert.equal(await count(plan.id), 0); // Both the skipped session and linked run are gone.
+    assert.equal((await get("runs/" + run.workoutId)).id, run.workoutId);
+    assert.equal((await put(action(3, "link", other.id), run)).status, 204);
+    assert.equal((await del("plans/" + other.id)).status, 204);
+    assert.equal(await count(other.id), 0);
+    assert.equal((await get("runs/" + run.workoutId)).id, run.workoutId);
   });
 
   await t.test("Strava returns to Connected apps and imports only running activities", async (t) => {

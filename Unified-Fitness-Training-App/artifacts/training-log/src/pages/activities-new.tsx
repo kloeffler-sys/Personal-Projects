@@ -1,15 +1,16 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useLocation, useSearch } from "wouter"
 import { ArrowLeft, ChevronRight, History, Timer } from "lucide-react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { useCreateTrainingActivity, type TrainingActivityInput } from "@workspace/api-client-react"
 import { ActivitySelect } from "@/components/activity-select"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { useToast } from "@/hooks/use-toast"
-import { invalidateTraining } from "@/lib/invalidate-training"
+import { useLoggedWorkout } from "@/hooks/use-logged-workout"
+import { fetchPlannedStart, type PlannedStart } from "@/lib/plans"
+import { shortDate } from "@/workout/history"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
 import { useWorkout } from "@/workout/context"
@@ -49,14 +50,22 @@ function ActivityPicker() {
 
 export default function NewActivity() {
   const [, navigate] = useLocation()
-  const type = new URLSearchParams(useSearch()).get("type")
+  const query = useSearch()
+  const params = new URLSearchParams(query)
+  const type = params.get("type")
   const sport = types.find(value => value === type)
+  const fromPlan = !!sport && (params.has("planId") || params.has("sessionId"))
+  const plan = useQuery({
+    queryKey: ["planned-start", query], queryFn: () => fetchPlannedStart(params, sport!),
+    enabled: fromPlan, retry: false, gcTime: 0, refetchOnWindowFocus: false,
+  })
+  const planned = plan.data
   const page = useRef<HTMLDivElement>(null)
   const edited = useRef(false)
   useLayoutEffect(() => {
     edited.current = false
     page.current?.closest("main")?.scrollTo(0, 0)
-  }, [sport])
+  }, [query])
 
   function canChangeActivity() {
     return !edited.current || window.confirm("Discard your unsaved entry and change activity?")
@@ -66,7 +75,7 @@ export default function NewActivity() {
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3">
         {sport && <Button asChild variant="outline" size="icon" className="rounded-xl">
-          <Link href="/activities/new" aria-label="Back to activity choices"
+          <Link href={fromPlan ? "/progress?tab=plans" : "/activities/new"} aria-label={fromPlan ? "Back to plans" : "Back to activity choices"}
             onClick={event => { if (!canChangeActivity()) event.preventDefault() }}><ArrowLeft className="size-5" /></Link>
         </Button>}
         <div>
@@ -74,21 +83,31 @@ export default function NewActivity() {
           {!sport && <p className="mt-1 text-muted-foreground">Choose the activity you completed.</p>}
         </div>
       </div>
-      {sport && <ActivitySelect value={sport} className="w-full sm:w-48"
+      {sport && !fromPlan && <ActivitySelect value={sport} className="w-full sm:w-48"
         onValueChange={value => { if (canChangeActivity()) navigate(`/activities/new?type=${value}`, { replace: true }) }} />}
     </header>
-    {!sport ? <ActivityPicker /> : <div onChangeCapture={() => { edited.current = true }}>
-      {sport === "strength" ? <LogLiftForm /> : sport === "run" ? <LogRunForm /> :
-        <ActivityForm key={sport} activityType={sport} />}
-    </div>}
+    {!sport ? <ActivityPicker /> : fromPlan && !planned
+      ? plan.isError ? <p role="alert">{plan.error.message} <Button variant="outline" onClick={() => plan.refetch()}>Retry</Button></p>
+        : <p role="status">Loading planned session…</p>
+      : <div key={query} className="space-y-4" onChangeCapture={() => { edited.current = true }}>
+        {planned && <div className="flex items-center gap-3 rounded-xl bg-primary/5 p-4">
+          <SportIcon sport={sport} />
+          <div className="min-w-0">
+            <h2 className="break-words font-semibold">{planned.title}</h2>
+            <p className="text-sm text-muted-foreground">{sportNames[sport]} · {shortDate(planned.date)}
+              {planned.durationMinutes && " · Planned " + planned.durationMinutes + " min"}</p>
+          </div>
+        </div>}
+        {sport === "strength" ? <LogLiftForm planned={planned} /> : sport === "run" ? <LogRunForm planned={planned} /> :
+          <ActivityForm activityType={sport} planned={planned} />}
+      </div>}
   </div>
 }
 
-function ActivityForm({ activityType }: { activityType: TrainingActivityInput["activityType"] }) {
+function ActivityForm({ activityType, planned }: { activityType: TrainingActivityInput["activityType"]; planned?: PlannedStart }) {
   const [, navigate] = useLocation()
-  const { toast } = useToast()
-  const create = useCreateTrainingActivity()
-  const queryClient = useQueryClient()
+  const { clientSessionId, mutation } = useLoggedWorkout(planned, "activity", sportNames[activityType] + " saved")
+  const create = useCreateTrainingActivity({ mutation })
   const [error, setError] = useState("")
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -101,15 +120,13 @@ function ActivityForm({ activityType }: { activityType: TrainingActivityInput["a
     }
     setError("")
     create.mutate({ data: {
-      date: String(fields.get("date")), activityType,
+      date: String(fields.get("date")), activityType, clientSessionId,
       durationMinutes: Math.max(1, Math.round(seconds / 60)), durationSeconds: seconds,
       distanceMiles: activityType !== "sauna" && fields.get("distance") ? Number(fields.get("distance")) : null,
       rpe: fields.get("rpe") ? Number(fields.get("rpe")) : null,
       notes: String(fields.get("notes")).trim() || null,
     } }, {
       onSuccess: saved => {
-        invalidateTraining(queryClient)
-        toast({ duration: 2200, title: `${sportNames[activityType]} saved`, description: "Added to workout history." })
         navigate(`/workout?tab=history&activity=${saved.id}`, { replace: true })
       },
       onError: () => setError("Your session could not be saved. Check your connection and try again."),
@@ -121,7 +138,7 @@ function ActivityForm({ activityType }: { activityType: TrainingActivityInput["a
       <form onSubmit={submit} onChange={() => setError("")} className="space-y-5">
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="block min-w-0 space-y-2 text-sm font-medium">Date
-            <Input data-testid="input-activity-date" name="date" type="date" required defaultValue={localDateInput()} />
+            <Input data-testid="input-activity-date" name="date" type="date" required defaultValue={planned?.date ?? localDateInput()} />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="min-w-0 space-y-2 text-sm font-medium">Duration (min)

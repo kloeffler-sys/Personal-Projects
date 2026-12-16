@@ -1,4 +1,7 @@
-import type { Programming } from "@workspace/planning"
+import type { PlanTarget, Programming, ScheduledWorkout, WorkoutKind } from "@workspace/planning"
+
+import { localDateInput } from "./training"
+import type { Sport } from "@/workout/model"
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
@@ -17,7 +20,7 @@ export interface TrainingPlan {
   createdAt: string; updatedAt: string
   currentWeek: number; daysRemaining: number | null
   phases: PlanPhase[]
-  programming: Programming
+  programming: Omit<Programming, "sessions"> & { sessions: ScheduledWorkout[] }
 }
 export interface PrebuiltTemplate { key: string; name: string; totalWeeks: number; focusAreas: string[] }
 
@@ -37,5 +40,53 @@ export async function savePlan(body: object, id?: number) {
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
     throw new Error(problem?.error || "Couldn’t save the plan. Try again.")
+  }
+}
+
+export type PlannedStart = PlanTarget & Pick<ScheduledWorkout, "title" | "date" | "durationMinutes" | "notes">
+
+// Resolve IDs against the current plan. Bookmarks must not silently start an
+// unlinked workout when the athlete has since edited or removed the session.
+export async function fetchPlannedStart(params: URLSearchParams, sport: Sport): Promise<PlannedStart> {
+  const planId = Number(params.get("planId"))
+  const sessionId = params.get("sessionId")
+  if (!Number.isSafeInteger(planId) || planId < 1 || !sessionId) throw new Error("Invalid plan link.")
+  const response = await fetch(API + "/api/plans/" + planId)
+  if (!response.ok) throw new Error("Couldn’t load this plan.")
+  const plan: TrainingPlan = await response.json()
+  const session = plan.programming.sessions.find(s => s.id === sessionId)
+  if (!session || session.status !== "planned" || session.sport !== sport || session.date > localDateInput()) {
+    throw new Error("This session is no longer available to log. Check the plan for changes.")
+  }
+  return { planId, sessionId, title: session.title, date: session.date,
+    durationMinutes: session.durationMinutes, notes: session.notes }
+}
+
+export type PlanAction =
+  | { type: "link"; kind: WorkoutKind; workoutId: number }
+  | { type: "skip"; reason?: string }
+  | { type: "unlink" }
+
+export async function changePlanLink(target: PlanTarget, action: PlanAction) {
+  const { type, ...data } = action
+  const path = "/api/plans/" + target.planId + "/sessions/" + target.sessionId + (type === "skip" ? "/skip" : "/link")
+  const response = await fetch(API + path, type === "unlink" ? { method: "DELETE" } : {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  })
+  if (!response.ok) {
+    const issue = await response.json().catch(() => null)
+    throw new Error(issue?.error ?? "Couldn’t update the plan. Try again.")
+  }
+}
+
+// A completed workout is already in history if the second request fails.
+// Never resend its POST or tell the athlete they lost their log.
+export async function linkAfterSave(target: PlanTarget | undefined, kind: WorkoutKind, workoutId: number) {
+  if (!target) return
+  try {
+    await changePlanLink(target, { type: "link", kind, workoutId })
+    return undefined
+  } catch {
+    return "Your workout is in History. Check the plan and use Link existing if it’s still planned."
   }
 }

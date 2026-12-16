@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
+import { linkAfterSave } from "@/lib/plans"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { cn, formatTonnage } from "@/lib/utils"
 import { finishIssue, finishPayload, sportNames, toggleTimer, totals, type Workout } from "./model"
@@ -35,7 +36,7 @@ function Endurance({ workout, update }: Props) {
   return <section className={cn(panel, "space-y-5 p-5 sm:p-6")}>
     <div className="flex items-center gap-3">
       <SportIcon sport={workout.sport} />
-      <div><h2 className="text-xl font-bold">{sportNames[workout.sport]}</h2>
+      <div className="min-w-0"><h2 className="break-words text-xl font-bold">{workout.name}</h2>
         {workout.reference && <p className="text-sm text-muted-foreground">Last time · {workout.reference}</p>}
       </div>
     </div>
@@ -105,21 +106,17 @@ export function ActiveSession({ workout }: { workout: Workout }) {
     setError("")
     try {
       const payload = finishPayload(workout)
-      let path: string
-      if (payload.kind === "strength") {
-        const saved = await createLiftSession(payload.body)
-        path = `/lifts/${saved.id}`
-      } else if (payload.kind === "run") {
-        const saved = await createRun(payload.body)
-        path = `/workout?tab=history&run=${saved.id}`
-      } else {
-        const saved = await createTrainingActivity(payload.body)
-        path = `/workout?tab=history&activity=${saved.id}`
-      }
+      const saved = payload.kind === "strength" ? await createLiftSession(payload.body)
+        : payload.kind === "run" ? await createRun(payload.body) : await createTrainingActivity(payload.body)
+      const path = payload.kind === "strength" ? `/lifts/${saved.id}`
+        : `/workout?tab=history&${payload.kind}=${saved.id}`
+      const target = workout.planId && workout.sessionId ? { planId: workout.planId, sessionId: workout.sessionId } : undefined
+      const linkWarning = await linkAfterSave(target, payload.kind === "strength" ? "lift" : payload.kind, saved.id)
       invalidateTraining(client)
       update(null)
       navigate(path, { replace: true })
-      toast({ duration: 2500, title: "Workout saved", description: `${workout.name.trim() || sportNames[workout.sport]} added to your training history.` })
+      toast({ duration: linkWarning ? 9000 : 2500, title: "Workout saved",
+        description: linkWarning ?? `${workout.name.trim() || sportNames[workout.sport]} added to your training history.` })
     } catch {
       setError("Couldn’t confirm the save. Your session is still here. Check your connection and try again.")
       setSaving(false)
