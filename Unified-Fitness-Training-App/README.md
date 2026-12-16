@@ -12,13 +12,14 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | --- | --- | --- |
 | Accounts | Create an account with email and password, return to your previous screen after signing in and sign out from Settings. | No email verification or password recovery yet. |
 | Log Activity | Choose Strength, Run, Bike, Swim, Elliptical, StairMaster or Sauna and record a completed session. | Manual entries are saved when submitted. Use Workout for a timer and a recoverable draft. |
-| Edit a workout | Correct any of the seven sports from History, Calendar or the dashboard. Reorder exercises and sets, update exact durations and review the revised totals. | You can switch among the five timed activities. Moving between running, strength and timed activities requires deleting and logging again. |
+| Edit a workout | Correct any of the seven sports from History, Calendar or the dashboard. Reorder exercises and sets, update exact durations and review the revised totals. | Unlink a planned workout before changing its sport. You can switch among the five timed activities. Moving between running, strength and timed activities requires deleting and logging again. |
 | Active workout | Start from a sport, scheduled session, template or previous workout. Pause and resume the timer. A scheduled workout keeps its plan link across reloads. | One draft per browser and site address. No GPS recording or cross-device sync. |
 | Strength | Compare the last weight and reps for each set, check off sets and see completed volume. Save a named session, review the details and repeat it. | Templates provide one default set pattern per exercise. Repeat a saved workout to reuse different numbers for each set. |
 | Running | Record time, distance, pace, run type, heart rate, elevation, treadmill incline, effort and notes. Review mileage and personal records. | Strava import is manual and run-focused. Live authorization and import still need testing. |
 | Cross-training | Record cycling, swimming, elliptical, StairMaster and sauna sessions with duration, optional effort and notes. | Optional distances use miles. No automatic GPS, lap or stair counts. |
 | Review | **Dashboard** shows a swipeable seven-day view and five recent activities. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
-| Plans | Outline a custom plan, scan a document or choose one of seven presets ordered by profile fit. | Detailed custom programming covers up to a month ahead. Presets provide phase targets. |
+| Plans | Choose sports, estimate weekly volume by phase and schedule individual days. Scan a plan or use a preset. | Schedule up to a month ahead. Set rough targets for the full plan. |
+| Weekly targets | Compare logged workouts with the most recently updated active plan for each sport. Switch on **Show plan ahead** to see future targets. | One metric per sport per phase. Charts look ahead to the plan end or 12 weeks, whichever comes first. |
 | Scheduled sessions | From Calendar or Plans, start a timer, log the actual workout, link a saved entry or skip with an optional reason. | Actions appear on the scheduled day and afterward. **Link existing** searches the same sport within two days either side. Each workout can satisfy one session. |
 | Device imports | Review activities from Garmin Connect or COROS and save selected summaries. | Imports run on request. Account previews cover up to 10 recent activities from the last seven days. Files work without connecting a device account. |
 
@@ -29,7 +30,7 @@ For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) 
 [Log Activity](http://127.0.0.1:5173/activities/new) opens the same seven choices as Quick start. Choose a sport to enter a completed session without starting a timer. On a phone, look for **+ Log Activity** at the top. On a larger screen, use the sidebar. The activity dropdown above the form lets you change sports. Leaving the page clears an unsaved manual entry.
 
 - [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by exercise, workout, date or notes. Open a row for details, **Edit** or a confirmed delete. **View sets** opens a strength session. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
-- [Progress → Trends](http://127.0.0.1:5173/progress) has an activity dropdown and a timeframe. Running and strength show all-time totals above weekly mileage and volume. Strength also has an exercise filter for the chart. Other activities show totals for the selected weeks. **Plans** stays separate.
+- [Progress → Trends](http://127.0.0.1:5173/progress) has an activity dropdown and a timeframe. Running and strength show all-time totals above weekly mileage and volume. The strength exercise filter changes the tonnage chart. Weekly targets count every strength workout, including unweighted sessions. Other activities show totals for the selected weeks. **Plans** stays separate.
 - [PRs](http://127.0.0.1:5173/prs) offers six activities. Running keeps its distance benchmarks and strength shows records by exercise. Other endurance sessions show longest duration, farthest recorded distance and best full-session average speed, or pace per 100 yards for swimming. Speed and pace need a recorded distance. Sauna remains in logging, history and trends. It has no PR category.
 
 ### Correct a saved workout
@@ -72,10 +73,11 @@ Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorit
 ## Build a training plan
 
 1. Open [Progress → Plans](http://127.0.0.1:5173/progress?tab=plans) and choose **New Plan**. Enter a name, focus, start and target date. Both dates count. Seven days make one week, and an eighth day starts week two. Without a target, enter a duration from 1 to 104 weeks.
-2. Choose **Build outline**. Name the first phase, then use **Add phase** to split it. Adjust the end weeks and add optional volume estimates and goals. Every week belongs to one phase.
-3. Choose **Schedule sessions**. Program one day, one to four weeks, or one calendar month at a time. The window starts today or on the plan start, whichever is later. It stops at the target. A month starting December 16 runs through January 15. When the corresponding date is missing, the window stops on the last day of the next month.
-4. Select dates and add a session name and activity. Start time, duration and details are optional. Leave rest days empty. Save the plan and return through **Edit plan & schedule** as the window advances. Narrowing the window preserves other saved sessions. Use the outline for longer-range estimates.
-5. Open a date on [Calendar](http://127.0.0.1:5173/calendar) or expand the plan in **Progress → Plans**. Dashed entries are still planned. For a session scheduled today or earlier, choose how to record the result.
+2. Choose sports under **Goal** or select **Skip for now**. The defaults follow your focus and profile. Open **Phases & volume** to name your phases and set their end weeks. **Add phase** splits a phase. For plans of four weeks or more, **Use four phases** divides the outline into Base, Build, Peak and Taper.
+3. Enter weekly estimates by sport or use **Quick fill**. A start of 15 miles and peak of 30 miles gives 15, 22.5, 30 and 18 miles per week across those four phases. Taper uses 60% of peak. A single regular phase takes the start value. Edit any estimate or leave it blank. Speed sessions are tracked separately.
+4. Choose **Schedule sessions**. Program one day, one to four weeks, or one calendar month at a time. The window starts today or on the plan start, whichever is later. It stops at the target. A month starting December 16 runs through January 15. When the corresponding date is missing, the window stops on the last day of the next month.
+5. Select a date in the Monday–Sunday grid. Only **Add session** creates an entry. Use it again to add another workout to the same day. The activity supplies a default name. You can change the name, date, time, duration and notes. Save and return through **Schedule** for workouts or **Edit plan** for volume. Narrowing the window preserves previously saved sessions. Completed and skipped sessions are read-only in the builder.
+6. Open a date on [Calendar](http://127.0.0.1:5173/calendar) or expand the plan in **Progress → Plans**. Dashed entries are still planned. For a session scheduled today or earlier, choose how to record the result.
 
 - **Start workout** opens the timer preview with the session title. Strength sessions can use a saved template. The timer records the day you start. Refreshing the browser keeps the plan and session IDs in the draft.
 - **Log as done** presets the sport and scheduled date. Enter the actual numbers and adjust the date if necessary. Saving a timed or manual workout also links it to the plan.
@@ -83,6 +85,12 @@ Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorit
 - **Skip** accepts an optional reason. **Undo skip** and **Unlink workout** return a session to planned. Removing a scheduled session leaves the workout in History. Deleting a linked workout restores the planned session.
 
 A check mark shows a completed session. For example, **Planned 45 min · Did 38 min** contributes one 38-minute ride to Calendar, Dashboard and Progress. If the days differ, the result appears alongside the target and counts on the actual workout date. Planned and skipped sessions contribute nothing to training totals or records.
+
+### Compare targets with training
+
+In **Progress → Trends**, the dashed line shows the weekly plan target. The current week is marked. Hover or tap to compare logged training with the target and see the percentage completed. **Show plan ahead** starts on when a target is available. Future weeks show targets only.
+
+Trends uses the most recently updated active plan with a target for that sport, regardless of training focus. A Monday–Sunday chart week takes the target of the plan week covering most of its days. If a plan changes units between phases, each metric has its own chart. Lifting tonnage remains available separately. Click the pencil beside a phase to adjust a target, or clear a value to remove it.
 
 ### Review a document
 
@@ -119,7 +127,7 @@ Open [Create account](http://127.0.0.1:5173/create-account). Use an email addres
 ### Upgrading an existing log
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
-2. Apply any missing migrations through [0004](lib/db/migrations/0004_plan_programming.sql) in order. Skip these commands if already at 0004.
+2. Apply only the missing migrations in order through [0006](lib/db/migrations/0006_plan_volume_targets.sql). [0004](lib/db/migrations/0004_plan_programming.sql) adds programming, [0005](lib/db/migrations/0005_plan_session_links.sql) links scheduled sessions to results, and 0006 copies legacy mileage and strength goals into weekly targets. An installation at 0004 needs the last two commands in this block before the account upgrade.
 
   ```sh
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0001_active_workouts.sql
@@ -127,6 +135,7 @@ Open [Create account](http://127.0.0.1:5173/create-account). Use an email addres
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0003_notification_preferences.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0004_plan_programming.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0005_plan_session_links.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0006_plan_volume_targets.sql
   ```
 
 3. Run [0007_accounts.sql](lib/db/migrations/0007_accounts.sql) once, using the original athlete’s email in place of the example. This transaction assigns existing data to one owner. It can safely be rerun. If you omit the email setting, the owner starts as `owner@bootstrap.invalid` and the first successful claim sets the address.
@@ -166,7 +175,7 @@ Open [Create account](http://127.0.0.1:5173/create-account). Use an email addres
 | [Active workout](artifacts/training-log/src/workout/) | Timer, draft, templates, searchable history, strength checklist and finish review |
 | [Activity statistics](artifacts/training-log/src/lib/activity-stats.ts) | Weekly summaries and records for cross-training and recovery |
 | [Planning rules](lib/planning/src/index.ts) | Shared date math, phase coverage and programming limits |
-| [Plan builder](artifacts/training-log/src/components/plan-builder.tsx) | Goals, outlines, schedules and document review |
+| [Plan builder](artifacts/training-log/src/components/plan-builder.tsx) | Goals, phase targets, daily sessions and document review |
 | [Device connections](artifacts/api-server/src/routes/devices.ts) | Garmin and COROS authorization, temporary sessions and previews |
 | [API routes](artifacts/api-server/src/routes/) | Express routes, history, totals, templates, plans and Strava |
 | [Database schema](lib/db/src/schema/) | PostgreSQL tables defined with Drizzle |

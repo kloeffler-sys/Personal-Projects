@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
 import { CalendarDays, Plus, Trash2 } from "lucide-react"
 import { addDays, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
+import { ScheduledWorkoutActions, ScheduledWorkoutCard } from "@/components/scheduled-workout"
+import type { TrainingPlan } from "@/lib/plans"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { sportNames, types, type Sport } from "@/workout/model"
@@ -17,7 +19,10 @@ const dayHeading = (date: string) => trainingDate(date).toLocaleDateString(undef
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const sessionCount = (count: number) => count + (count === 1 ? " session" : " sessions")
 
-export function PlanSchedule({ start, target, today, cadence, sessions, defaultSport, onCadence, onChange, validationAttempt = 0 }: {
+export function PlanSchedule({
+  start, target, today, cadence, sessions, defaultSport, onCadence, onChange, validationAttempt = 0, savedPlan, actionHint,
+}: {
+  savedPlan?: TrainingPlan; actionHint?: string
   start: string; target: string; today: string; cadence: Cadence; sessions: PlanSession[]; defaultSport: Sport
   onCadence: (next: Cadence) => void; onChange: (sessions: PlanSession[]) => void; validationAttempt?: number
 }) {
@@ -29,6 +34,7 @@ export function PlanSchedule({ start, target, today, cadence, sessions, defaultS
   const visible = sessions.filter(s => contains(s.date))
   const hidden = sessions.length - visible.length
   const onDay = sessionsForDay(visible, day)
+  const saved = new Map(savedPlan?.programming.sessions.map(session => [session.id, session]))
   const counts = new Map<string, number>()
   for (const session of visible) counts.set(session.date, (counts.get(session.date) ?? 0) + 1)
 
@@ -138,11 +144,26 @@ export function PlanSchedule({ start, target, today, cadence, sessions, defaultS
       </div>
       {notice && <p role="status" className="text-sm text-primary">{notice}</p>}
       {!onDay.length && <p className="text-sm text-muted-foreground">Rest day. Nothing planned.</p>}
-      {onDay.map((session, index) => <SessionEditor key={session.id} session={session} number={index + 1}
-        from={from} to={to} onChange={update} onRemove={() => {
-          setNotice("")
-          onChange(sessions.filter(s => s.id !== session.id))
-        }} />)}
+      {actionHint && day <= today && onDay.some(s => saved.get(s.id)?.status === "planned") &&
+        <p role="status" className="text-xs text-muted-foreground">{actionHint}</p>}
+      {onDay.map((session, index) => {
+        const record = saved.get(session.id)
+        if (savedPlan && record && record.status !== "planned") {
+          return <div key={session.id} className="space-y-2">
+            <h4 className="text-xs font-semibold text-primary">Session {index + 1}</h4>
+            <ScheduledWorkoutCard planId={savedPlan.id} session={record} readOnly />
+          </div>
+        }
+        return <div key={session.id} className="space-y-3">
+          <SessionEditor session={session} number={index + 1} from={from} to={to} onChange={update}
+            onRemove={() => {
+              setNotice("")
+              onChange(sessions.filter(s => s.id !== session.id))
+            }} />
+          {savedPlan && record && !actionHint && record.date <= today &&
+            <ScheduledWorkoutActions planId={savedPlan.id} session={record} />}
+        </div>
+      })}
     </section>
   </div>
 }

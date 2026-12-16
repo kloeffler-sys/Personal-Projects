@@ -179,3 +179,22 @@ Combined export and real provider testing remain open.
 - The frozen install and workspace build passed. All 46 client checks passed in America/Chicago, UTC and Pacific/Auckland. All 41 API checks passed against isolated PostgreSQL 16 and simulated provider responses. No OpenAPI definitions changed.
 - Tested the existing-data upgrade twice, claim protection, token rotation, expiry, logout, request origins, throttling, signed-out route coverage, cross-account reads and writes, reports, exports and import ownership.
 - Chrome checks at mobile and desktop widths covered signup, secure cookie attributes, two independent histories, recovery after expiry, clearing a workout on sign-out, restoring a filtered route and rejecting an external return address. Real provider logins and outbound email were outside these tests.
+
+## December 16, 2026 · Day-first scheduling and weekly volume targets
+
+**Goal → Phases & volume → Schedule** lets athletes pick any of seven sports and enter optional estimates for the entire plan. Quick fill ramps from a starting value to a peak, with 60% of the peak in a Taper phase. The four-phase shortcut is available from four weeks onward. Each phase can use different units. Speed work remains a separate optional count.
+
+**Schedule** opens on the first available date. The Monday–Sunday grid selects a day without adding a workout or moving the page. Add multiple sessions to the same day, move them to other dates and correct errors at the highlighted field. Saved sessions due today or earlier retain the start, logging, linking and skip actions. Completed and skipped sessions are read-only in this editor.
+
+**Trends** shows logged workouts against the latest active plan for each sport. A dashed target line can extend up to 12 weeks ahead. Charts use the plan week covering most of each Monday–Sunday interval, even across daylight saving changes. Each unit has its own series. Lifting tonnage stays separate from session targets.
+
+**Integration** combines scheduled workout links, saved workout editing and accounts. A linked workout’s edited numbers update the displayed result. Unlink it before changing sports. Authentication and ownership checks apply to the new editing and scheduling routes. The upgrade order is [0005 for links](lib/db/migrations/0005_plan_session_links.sql), [0006 for volume](lib/db/migrations/0006_plan_volume_targets.sql) and [0007 for accounts](lib/db/migrations/0007_accounts.sql). The two original drafts both proposed number 0005. The account migration moved to 0007 after links reached main. See the [upgrade steps](README.md#upgrading-an-existing-log) before opening an existing log.
+
+### Verification
+
+- `pnpm install --frozen-lockfile` and `pnpm run build` passed on Node 24 and pnpm 10.33.0. Vite still reports source map and chunk size warnings.
+- `TZ=America/Chicago pnpm test`, `TZ=UTC pnpm test` and `TZ=Pacific/Auckland pnpm test` each passed all 77 tests.
+- `UFT_TEST_POSTGRES_URL=postgresql://127.0.0.1:5432/template1 node --test artifacts/api-server/test/*.test.mjs` passed all 53 checks with no skips. Tests cover access across two accounts, linked metrics, rollback, import identity, protected windows, revision conflicts and migration replays.
+- Rehearsed upgrades separately from the original 0004 schema on a disposable PostgreSQL 16 database. Reapplication preserved a 38-minute workout link, 25.3 miles and three strength sessions per week, and one owner for the original log.
+- Chrome at 375 and 1280 pixels covered creating a plan with Power focus, filling Run and Bike estimates, selecting days without scrolling or adding entries, adding three sessions on a day, moving one and saving two. Verified phase edits, inline errors, reopening, dashed target lines, current-week markers and toggling future weeks. Tooltips showed 12 of 15 miles and 38 of 55 minutes.
+- Further signed-in Chrome checks covered scanning pasted plan text, preserving newer edits on a stale save, linked timer recovery after reload, read-only results, linked workout edits, reorderable strength sets and canceling Back navigation. Tests used synthetic training data and simulated providers. Physical phones, live provider authorization and a production rollout remain untested.

@@ -1,4 +1,4 @@
--- Run on an existing database at 0004 before accepting new traffic.
+-- Run on an existing database at 0006 before accepting new traffic.
 -- Set the optional uft.bootstrap_email GUC as described in README.md.
 -- Claiming the legacy history also requires UFT_BOOTSTRAP_TOKEN on the API.
 BEGIN;

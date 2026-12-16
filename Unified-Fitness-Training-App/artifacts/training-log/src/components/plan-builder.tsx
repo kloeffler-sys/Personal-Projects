@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react"
 import { useGetTrainingProfile } from "@workspace/api-client-react"
 import { addDays, volumeTargetsSchema, outlineError, programmingSchema, programmingWindow, validDate, weeksBetween, type Cadence, type PlanSession } from "@workspace/planning"
@@ -64,6 +64,21 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
   const validWeeks = Number.isInteger(weeks) && weeks >= 1 && weeks <= 104
   const end = target || (validDate(start) && validWeeks ? addDays(start, weeks * 7 - 1) : "")
   const outline = alignPhases(phases, weeks)
+  // Action links leave the builder. Compare the whole draft, including earlier
+  // steps, so starting a workout never drops unsaved goals or targets.
+  const draft = plan && JSON.stringify([name, event, start, target, manualWeeks, focus, notes, phases, selection, cadence, sessions])
+  const [loadedDraft] = useState(draft)
+  const changingOutcome = useIsMutating({ mutationKey: ["plan-result", plan?.id] }) > 0
+  // Plan edits keep their original revision, but link/skip results are stored
+  // separately. Respect fresh outcomes even when a refetch leaves that revision unchanged.
+  const locked = new Set(initial?.programming.sessions.filter(s => s.status !== "planned").map(s => s.id))
+  const conflicts = original.filter(s => locked.has(s.id) && !sessions.includes(s))
+  function restoreResolvedSessions() {
+    const byId = new Map(conflicts.map(s => [s.id, s]))
+    const restored = sessions.map(s => byId.get(s.id) ?? s)
+    setSessions([...restored, ...conflicts.filter(s => !restored.includes(s))])
+    setError("")
+  }
   const save = useMutation({
     mutationFn: () => savePlan({
       name: name.trim(), eventName: event.trim() || null, startDate: start, targetDate: target || null,
@@ -118,7 +133,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
   }
 
   function advance(next = step + 1) {
-    if (save.isPending || next === step) return
+    if (save.isPending || changingOutcome || next === step) return
     if (next < step) return move(next)
     if (!custom && !key) return setError("Choose a template.")
     if (!name.trim()) return setError("Give your plan a name.")
@@ -154,6 +169,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
       }
       return move(2)
     }
+    if (conflicts.length) return
     const checked = programmingSchema.safeParse({ ...cadence, sessions })
     if (!checked.success) {
       setValidationAttempt(i => i + 1)
@@ -228,7 +244,14 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
       {step === 1 && <PlanOutline phases={outline} weeks={weeks} sports={sports} onSports={setSelection} onChange={setPhases} />}
       {step === 2 && <>
         {skipped > 0 && <p role="status" className="text-sm text-muted-foreground">{skipped} scanned {skipped === 1 ? "session was" : "sessions were"} outside this window and left out. Keep later goals in your outline.</p>}
+        {conflicts.length > 0 && <div role="alert" className="space-y-2 rounded-xl border border-amber-500/50 p-3 text-sm">
+          <p>A session you changed was completed or skipped elsewhere. Keep its saved details before saving your other changes.</p>
+          <Button size="sm" variant="outline" onClick={restoreResolvedSessions}>Keep saved session details</Button>
+        </div>}
         <PlanSchedule validationAttempt={validationAttempt} start={start} target={end} today={today} cadence={cadence} sessions={sessions}
+          savedPlan={initial}
+          actionHint={initial?.updatedAt !== plan?.updatedAt ? "This plan changed. Reopen it to use workout actions."
+            : save.isPending ? "Saving your plan…" : draft !== loadedDraft ? "Save your plan changes before using workout actions." : undefined}
           defaultSport={focus.includes("Strength") && !focus.includes("Endurance") ? "strength" : "run"}
           onCadence={next => {
             const problem = windowError(next)
@@ -242,7 +265,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
         <Button variant="ghost" className="gap-2" disabled={save.isPending} onClick={() => step ? move(step - 1) : onClose()}>
           {step ? <><ArrowLeft className="size-4" /> Back</> : "Cancel"}
         </Button>
-        <Button className="gap-2" disabled={save.isPending} onClick={() => advance()}>
+        <Button className="gap-2" disabled={save.isPending || changingOutcome || (last && conflicts.length > 0)} onClick={() => advance()}>
           {save.isPending ? "Saving…" : last ? (plan ? "Save changes" : "Create plan") : step ? "Schedule sessions" : "Phases & volume"}
           {!last && <ArrowRight className="size-4" />}
         </Button>
