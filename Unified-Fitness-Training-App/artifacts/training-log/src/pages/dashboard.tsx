@@ -1,4 +1,4 @@
-import { getGetRunStatsQueryKey, getGetTrainingProfileQueryKey, useGetDashboard, useGetRunStats, useGetTrainingProfile } from "@workspace/api-client-react"
+import { getGetTrainingProfileQueryKey, useGetDashboard, useGetTrainingProfile } from "@workspace/api-client-react"
 import { formatDistance, formatPace, formatTonnage } from "@/lib/utils"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -9,8 +9,7 @@ import { useWorkout } from "@/workout/context"
 import { DashboardSettings } from "@/components/dashboard-settings"
 import { chartLabels, dashboardCharts } from "@/lib/dashboard-settings"
 import { sports } from "@/workout/shared"
-import { dashboardWeeks } from "@/lib/dashboard-activities"
-import { DashboardProgress, useActivityProgress } from "@/components/dashboard-progress"
+import { DashboardProgress, useDashboardProgress } from "@/components/dashboard-progress"
 
 function activityHref(type: string, id: number) {
   if (type === "lift") return `/lifts/${id}`
@@ -22,10 +21,7 @@ export default function Dashboard() {
   const { data, isLoading } = useGetDashboard()
   const { data: profile, isLoading: loadingProfile } = useGetTrainingProfile({ query: { queryKey: getGetTrainingProfileQueryKey(), staleTime: 60_000 } })
   const modalities = dashboardCharts(profile?.dashboardModalities)
-  const { data: runStats } = useGetRunStats({ weeks: dashboardWeeks }, {
-    query: { queryKey: getGetRunStatsQueryKey({ weeks: dashboardWeeks }), enabled: !loadingProfile && modalities.includes("running"), staleTime: 60_000 },
-  })
-  const activities = useActivityProgress(modalities.some(m => m !== "running" && m !== "strength"))
+  const progress = useDashboardProgress()
 
   if (isLoading || loadingProfile) {
     return (
@@ -34,10 +30,7 @@ export default function Dashboard() {
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-24" />)}
         </div>
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          <Skeleton className="h-72" />
-          <Skeleton className="h-72" />
-        </div>
+        <Skeleton className="h-72" />
       </div>
     )
   }
@@ -48,53 +41,55 @@ export default function Dashboard() {
   </div>
 
   const summaryCards = modalities.flatMap(modality => {
+    const query = progress.queryFor(modality)
+    const { total, sessions } = progress.byType[modality]
+    const detail = query.isSuccess ? `${sessions} session${sessions === 1 ? "" : "s"} · Last 7 days`
+      : query.isError ? "Unavailable" : "Loading…"
     if (modality === "running") return [
       {
         title: "Total miles",
-        value: runStats ? `${formatDistance(runStats.totalMiles)} mi` : "—",
-        detail: `${formatDistance(data.runMileageThisWeek)} mi this week`,
+        value: query.isSuccess ? `${formatDistance(total)} mi` : "—",
+        detail,
         icon: Activity,
         tone: "text-primary",
         testId: "stat-dashboard-total-miles",
       },
       ...(modalities.length <= 2 ? [{
         title: "Longest run",
-        value: runStats?.longestRun != null ? `${formatDistance(runStats.longestRun)} mi` : "—",
-        detail: runStats?.avgPace != null ? `${formatPace(runStats.avgPace)} avg pace` : "Average pace —",
+        value: query.isSuccess && progress.longestRun != null ? `${formatDistance(progress.longestRun)} mi` : "—",
+        detail: query.isSuccess && progress.avgPace != null ? `${formatPace(progress.avgPace)} avg pace` : "Last 7 days",
         icon: Trophy,
         tone: "text-amber-400",
         testId: "stat-dashboard-longest-run",
       }] : []),
     ]
     if (modality === "strength") return [{
-      title: "Weekly tonnage",
-      value: formatTonnage(data.tonnageThisWeek),
-      detail: `${formatTonnage(data.tonnageThisMonth)} this month`,
+      title: "Lifting volume",
+      value: query.isSuccess ? formatTonnage(total) : "—",
+      detail,
       icon: Dumbbell,
       tone: "text-accent",
       testId: "stat-dashboard-weekly-tonnage",
     }]
-    const activity = activities.data?.[modality]
     return [{
       title: chartLabels[modality],
-      value: activity ? formatWorkoutDuration(activity.secondsThisWeek) : "—",
-      detail: activity ? `This week · ${activity.sessionsThisWeek} session${activity.sessionsThisWeek === 1 ? "" : "s"}`
-        : activities.isError ? "Time unavailable" : "Loading time…",
+      value: query.isSuccess ? formatWorkoutDuration(total) : "—",
+      detail,
       icon: sports[modality].icon,
       tone: sports[modality].tone.split(" ").find(token => token.startsWith("text-")) ?? "text-primary",
       testId: `stat-dashboard-${modality}`,
     }]
   })
   summaryCards.push({
-    title: "Workouts this week",
-    value: String(data.workoutsThisWeek),
-    detail: `${data.workoutsThisMonth} this month · All activities`,
+    title: "Workouts",
+    value: progress.allLoaded ? String(progress.workouts) : "—",
+    detail: "All activities · Last 7 days",
     icon: Flame,
     tone: "text-rose-400",
     testId: "stat-dashboard-weekly-workouts",
   })
 
-  const recentActivity = data.recentActivity.slice(0, 5)
+  const recentActivity = data.recentActivity.filter(activity => activity.date <= progress.today).slice(0, 5)
 
   return (
     <div className="space-y-5 pb-3 animate-in fade-in zoom-in-95 duration-500">
@@ -119,14 +114,14 @@ export default function Dashboard() {
               <Icon className={`size-4 shrink-0 ${tone}`} />
             </CardHeader>
             <CardContent className="px-3 pb-3 pt-0 sm:px-4">
-              <p className="truncate font-mono text-xl font-bold sm:text-2xl">{value}</p>
+              <p className="font-mono text-[clamp(0.95rem,4.8vw,1.25rem)] font-bold sm:text-xl xl:text-2xl">{value}</p>
               <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-xs">{detail}</p>
             </CardContent>
           </Card>
         ))}
       </section>
 
-      <DashboardProgress modalities={modalities} settings={<DashboardSettings />} />
+      <DashboardProgress modalities={modalities} settings={<DashboardSettings />} progress={progress} />
 
       <div className="grid grid-cols-1 items-start gap-3">
         <Card className="min-w-0 border-border/70">

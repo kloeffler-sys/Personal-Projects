@@ -111,3 +111,21 @@ Browser checks covered all four sections at six widths from 320 to 1440 pixels, 
 - A new cycling distance record updated both Progress and PRs. Deleting the test entry removed the record. Checked the seven dropdown choices, independent Plans tab, old bookmarks and layouts from 320 to 1440 pixels. These checks used simulated browser widths. Physical devices remain untested.
 
 Manual entries still need to be submitted before leaving the page. The next history improvement is editing saved sessions and exporting the combined log.
+
+## December 16, 2026 · Seven-day dashboard, custom plans and imports
+
+**At a glance** shows one activity at a time. Swipes, arrow buttons, keyboard controls and dots move between selected sports. Both the charts and summary cards use the last seven local dates ending today. Each bar represents one day of logged training. Long-term charts and plan estimates stay in Progress. Sauna is still available for logging and trends and has been removed from PRs.
+
+**Custom plans** now begin with the goal, dates and a complete outline. The builder calculates duration from the dates and accepts optional estimates for later phases. Detailed sessions can be entered one day, one to four weeks or one calendar month ahead. The calendar marks planned sessions separately from actual training. [Migration 0004](lib/db/migrations/0004_plan_programming.sql) adds an empty schedule to existing plans. Plan and outline edits save together, with checks for overlapping phases, stale edits and changes outside the selected date window.
+
+**Scan plan** reads text, PDFs and images on the device. It previews recognizable dates, activities, times and durations, lets the athlete correct them and highlights potential mismatches with profile preferences. The checks use rules. No documents are used for model training.
+
+**Connected apps** adds Garmin Personal API access, COROS authorization and local FIT, TCX and GPX imports. Account previews are requested by the athlete and cover up to ten recent activities over seven days. The review screens identify previous imports and flag possible matches. Connections expire in memory. Background sync and multi-user accounts remain future work.
+
+### Verification
+
+- The frozen dependency install, workspace type checks and production build passed. The existing Vite source map and bundle size warnings remain. All 44 client tests passed in America/Chicago, UTC and Pacific/Auckland. All 28 API checks passed, including the isolated PostgreSQL suite and simulated provider requests.
+- Chrome checks at mobile and desktop widths covered the seven daily values, filtered requests, single and multiple chart choices, drag, wraparound, arrow keys and the independent long-term Progress view. Sauna was absent from the PR options.
+- Built a two-phase plan, scheduled two sessions, changed one from the calendar and confirmed the other survived a narrower window. The API rejected a session beyond the month boundary and preserved the saved outline after a rejected edit. The existing local plan survived migration.
+- A sample PDF and a printed English image each produced two editable sessions in Chrome without sending the source to a service. A separate pasted plan kept later dates outside the first month. Tested a TCX import and duplicate detection across both file pickers using a separate database.
+- Provider access, refresh, cancellation, disconnection and error behavior were exercised using fixtures. Real Garmin and COROS sign-in, device-specific files and physical touchscreens still need validation.

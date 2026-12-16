@@ -1,54 +1,86 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { activityProgress, activityRange } from "../src/lib/dashboard-activities.ts"
+import { activityRange, dashboardProgress, mondayOf } from "../src/lib/dashboard-activities.ts"
 
-function entry(date, activityType, durationSeconds, durationMinutes = 1) {
-  return { date, activityType, durationSeconds, durationMinutes }
-}
+const entry = (date, activityType, durationSeconds, durationMinutes = 1) =>
+  ({ date, activityType, durationSeconds, durationMinutes })
+const run = (date, distanceMiles, durationSeconds) => ({ date, distanceMiles, durationSeconds })
+const lift = (date, totalTonnage) => ({ date, totalTonnage })
 
-test("the activity window includes 26 local Mondays and excludes tomorrow and older weeks", () => {
-  const today = "2026-12-15"
-  assert.deepEqual(activityRange(today), { dateFrom: "2026-06-22", dateTo: today })
-  const { cycling } = activityProgress([
-    entry("2026-06-21", "cycling", 900),
-    entry("2026-06-22", "cycling", 60),
-    entry("2026-12-13", "cycling", 120),
-    entry("2026-12-14", "cycling", 180),
-    entry("2026-12-16", "cycling", 3600),
-  ], today)
-  assert.equal(cycling.weeks.length, 26)
-  assert.deepEqual(cycling.weeks[0], { week: "2026-06-22", minutes: 1 })
-  assert.deepEqual(cycling.weeks.slice(-2), [
-    { week: "2026-12-07", minutes: 2 }, { week: "2026-12-14", minutes: 3 },
-  ])
-  assert.equal(cycling.secondsThisMonth, 300)
-  assert.equal(cycling.sessionsThisMonth, 2)
-  assert.equal(cycling.sessionsThisWeek, 1)
-})
-
-test("summary periods stay independent where a Monday week crosses a year boundary", () => {
-  const progress = activityProgress([
-    entry("2026-12-31", "swimming", 70),
-    entry("2027-01-01", "swimming", 20),
-    entry("2027-01-03", "swimming", null, 30),
-    entry("2027-01-03", "sauna", 600),
-    entry("2027-01-04", "swimming", 120),
-  ], "2027-01-03")
-  assert.deepEqual(progress.swimming.weeks.at(-1), { week: "2026-12-28", minutes: 31.5 })
-  assert.equal(progress.swimming.secondsThisWeek, 1890)
-  assert.equal(progress.swimming.sessionsThisWeek, 3)
-  assert.equal(progress.swimming.secondsThisMonth, 1820)
-  assert.equal(progress.swimming.sessionsThisMonth, 2)
-  assert.equal(progress.sauna.weeks.at(-1).minutes, 10)
-  assert.ok(progress.elliptical.weeks.every(week => week.minutes === 0))
-})
-
-test("the spring and fall clock changes keep Sunday sessions in the preceding week", () => {
-  for (const [sunday, monday] of [["2026-03-08", "2026-03-09"], ["2026-11-01", "2026-11-02"]]) {
-    const progress = activityProgress([entry(sunday, "stairmaster", 75), entry(monday, "elliptical", 150)], monday)
-    assert.equal(progress.stairmaster.weeks.at(-2).minutes, 1.25)
-    assert.equal(progress.stairmaster.secondsThisWeek, 0)
-    assert.equal(progress.elliptical.weeks.at(-1).week, monday)
-    assert.equal(progress.elliptical.weeks.at(-1).minutes, 2.5)
+test("all seven charts show the past seven local dates with zeroes on rest days", () => {
+  const today = "2026-12-16"
+  const oldest = "2026-12-10"
+  const earlier = "2026-12-09"
+  const future = "2026-12-17"
+  assert.deepEqual(activityRange(today), { dateFrom: oldest, dateTo: today })
+  const sports = ["cycling", "swimming", "elliptical", "stairmaster", "sauna"]
+  const { byType, workouts } = dashboardProgress({
+    runs: [run(earlier, 50, 15000), run(oldest, 3, 1440), run(today, 1, 510), run(future, 30, 14400)],
+    lifts: [lift(earlier, 30000), lift(oldest, 1234), lift(today, 5600), lift(future, 13000)],
+    activities: sports.flatMap(type => [
+      entry(earlier, type, 1200), entry(oldest, type, 75), entry(today, type, null, 32), entry(future, type, 1800),
+    ]),
+  }, today)
+  assert.equal(workouts, 14)
+  assert.deepEqual(Object.keys(byType), ["running", "strength", ...sports])
+  for (const [sport, summary] of Object.entries(byType)) {
+    assert.equal(summary.sessions, 2)
+    assert.deepEqual(summary.days.map(day => day.date), [
+      "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16",
+    ])
+    const [first, last] = sport === "running" ? [3, 1] : sport === "strength" ? [1234, 5600] : [75, 1920]
+    assert.deepEqual(summary.days.map(day => day.value), [first, 0, 0, 0, 0, 0, last])
+    assert.equal(summary.total, first + last)
   }
+})
+
+test("same-day sessions add to the daily bars without combining individual longest runs", () => {
+  const day = "2027-01-01"
+  const progress = dashboardProgress({
+    runs: [run(day, 3, 1260), run(day, 5, 2550), run("2026-12-30", 6, 2910), run("2026-12-24", 22, 10200)],
+    lifts: [lift(day, 100.5), lift(day, 250.25), lift(day, 0)],
+    activities: [entry(day, "swimming", 77), entry(day, "swimming", null, 32)],
+  }, day)
+  assert.equal(progress.workouts, 8)
+  assert.equal(progress.longestRun, 6)
+  assert.equal(progress.avgPace, 8)
+  assert.deepEqual(progress.byType.running.days.at(-1), { date: day, value: 8, sessions: 2 })
+  assert.deepEqual(progress.byType.strength.days.at(-1), { date: day, value: 350.75, sessions: 3 })
+  assert.deepEqual(progress.byType.swimming.days.at(-1), { date: day, value: 1997, sessions: 2 })
+  assert.equal(progress.byType.running.days[0].date, "2026-12-26")
+})
+
+test("a rest week never shows old workouts, pace, a longest run or planned mileage", () => {
+  const progress = dashboardProgress({
+    runs: [run("2026-12-06", 8, 3600)],
+    lifts: [], activities: [],
+  }, "2026-12-16")
+  assert.equal(progress.avgPace, null)
+  assert.equal(progress.longestRun, null)
+  assert.equal(progress.workouts, 0)
+  for (const summary of Object.values(progress.byType)) {
+    assert.equal(summary.days.length, 7)
+    assert.ok(summary.days.every(day => day.value === 0 && day.sessions === 0))
+  }
+})
+
+test("the spring and fall clock changes keep seven distinct calendar dates", () => {
+  for (const [first, sunday, monday] of [
+    ["2026-03-03", "2026-03-08", "2026-03-09"],
+    ["2026-10-27", "2026-11-01", "2026-11-02"],
+  ]) {
+    assert.deepEqual(activityRange(monday), { dateFrom: first, dateTo: monday })
+    const { byType } = dashboardProgress({
+      runs: [], lifts: [], activities: [entry(sunday, "stairmaster", 75), entry(monday, "elliptical", 150)],
+    }, monday)
+    assert.equal(new Set(byType.stairmaster.days.map(day => day.date)).size, 7)
+    assert.deepEqual(byType.stairmaster.days.at(-2), { date: sunday, value: 75, sessions: 1 })
+    assert.deepEqual(byType.elliptical.days.at(-1), { date: monday, value: 150, sessions: 1 })
+  }
+})
+
+test("explicit week ranges still start on Mondays in long-term Progress", () => {
+  assert.equal(mondayOf("2026-11-01"), "2026-10-26")
+  assert.deepEqual(activityRange("2026-12-15", 26), { dateFrom: "2026-06-22", dateTo: "2026-12-15" })
+  assert.deepEqual(activityRange("2027-01-03", 1), { dateFrom: "2026-12-28", dateTo: "2027-01-03" })
 })

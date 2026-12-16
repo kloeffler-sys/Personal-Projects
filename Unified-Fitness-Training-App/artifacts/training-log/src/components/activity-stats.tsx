@@ -88,23 +88,14 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
   </>
 }
 
-export function ActivityRecords({ sport }: { sport: ActivityType }) {
+export function ActivityRecords({ sport }: { sport: Exclude<ActivityType, "sauna"> }) {
   const query = useListTrainingActivities(undefined, {
     query: { queryKey: getListTrainingActivitiesQueryKey(), staleTime: 60_000 },
   })
   if (query.isError) return <StatsError retry={() => query.refetch()} />
   if (!query.data) return <Skeleton className="h-48" />
-  const { sessionCount, latestDate, saunaWeeks, duration, distance, speed } = activityRecords(query.data, sport)
+  const { sessionCount, duration, distance, speed } = activityRecords(query.data, sport)
   if (!sessionCount) return <EmptyStats sport={sport} />
-  if (sport === "sauna") return <section className="space-y-4">
-    <h2 className="text-lg font-semibold">Sauna history</h2>
-    <div className="grid gap-3 sm:grid-cols-3">
-      <Metric label="Sessions logged" value={sessionCount} />
-      <Metric label="Weeks logged" value={saunaWeeks} />
-      <Metric label="Last session" value={formatDate(latestDate)} />
-    </div>
-    <p className="text-sm text-muted-foreground">Sauna sessions are tracked for recovery. Time in the heat isn’t ranked.</p>
-  </section>
   return <section className="space-y-4">
     <h2 className="text-lg font-semibold">{chartLabels[sport]} records</h2>
     <div className="grid gap-3 sm:grid-cols-3">

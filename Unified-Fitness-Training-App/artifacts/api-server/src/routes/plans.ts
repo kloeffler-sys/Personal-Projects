@@ -1,6 +1,8 @@
 import { Router, type IRouter } from "express";
-import { eq, desc, asc } from "drizzle-orm";
+import { and, eq, desc, asc } from "drizzle-orm";
 import { db, trainingPlansTable, trainingPlanPhasesTable } from "@workspace/db";
+import { isDeepStrictEqual } from "node:util";
+import { addDays, compareSessions, dateSchema, outlineError, programmingSchema, programmingWindow, weeksBetween } from "@workspace/planning";
 import { z } from "zod";
 
 const router: IRouter = Router();
@@ -8,26 +10,28 @@ const router: IRouter = Router();
 // ─── Validation ───────────────────────────────────────────────────────────────
 
 const phaseSchema = z.object({
-  phaseName: z.string().min(1),
+  phaseName: z.string().trim().min(1).max(100),
   weekStart: z.number().int().min(1),
   weekEnd: z.number().int().min(1),
-  weeklyMileageTarget: z.number().min(0).nullable().optional(),
-  weeklyStrengthSessions: z.number().int().min(0).nullable().optional(),
-  weeklySpeedSessions: z.number().int().min(0).nullable().optional(),
+  weeklyMileageTarget: z.number().min(0).max(99999.9).nullable().optional(),
+  weeklyStrengthSessions: z.number().int().min(0).max(100).nullable().optional(),
+  weeklySpeedSessions: z.number().int().min(0).max(100).nullable().optional(),
   notes: z.string().nullable().optional(),
 });
 
 const upsertPlanSchema = z.object({
-  name: z.string().min(1, "Plan name is required"),
+  name: z.string().trim().min(1, "Plan name is required"),
   eventName: z.string().nullable().optional(),
-  targetDate: z.string().nullable().optional(),
-  startDate: z.string().nullable().optional(),
+  targetDate: dateSchema.nullable().optional(),
+  startDate: dateSchema.nullable().optional(),
   totalWeeks: z.number().int().min(1).max(104).default(12),
   focusAreas: z.array(z.string()).default([]),
   templateType: z.enum(["custom", "prebuilt"]).default("custom"),
   prebuiltKey: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   phases: z.array(phaseSchema).optional(),
+  programming: programmingSchema.optional(),
+  updatedAt: z.string().optional(),
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -46,6 +50,10 @@ function serializePhase(p: typeof trainingPlanPhasesTable.$inferSelect) {
   };
 }
 
+function localDay(now = new Date()) {
+  return new Date(now.valueOf() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
 async function getFullPlan(planId: number) {
   const [plan] = await db.select().from(trainingPlansTable).where(eq(trainingPlansTable.id, planId));
   if (!plan) return null;
@@ -55,13 +63,12 @@ async function getFullPlan(planId: number) {
     .where(eq(trainingPlanPhasesTable.planId, planId))
     .orderBy(asc(trainingPlanPhasesTable.weekStart));
 
-  // Calculate progress info
-  const today = new Date().toISOString().split("T")[0]!;
-  const startDate = plan.startDate ?? plan.createdAt.toISOString().split("T")[0]!;
-  const daysSinceStart = Math.floor((new Date(today).getTime() - new Date(startDate).getTime()) / 86400000);
-  const currentWeek = Math.max(1, Math.ceil((daysSinceStart + 1) / 7));
+  const today = localDay();
+  const startDate = plan.startDate ?? localDay(plan.createdAt);
+  const currentWeek = plan.targetDate && today > plan.targetDate
+    ? plan.totalWeeks + 1 : weeksBetween(startDate, today);
   const daysRemaining = plan.targetDate
-    ? Math.max(0, Math.floor((new Date(plan.targetDate).getTime() - new Date(today).getTime()) / 86400000))
+    ? Math.max(0, (Date.parse(plan.targetDate) - Date.parse(today)) / 86400000)
     : null;
 
   return {
@@ -77,15 +84,16 @@ async function getFullPlan(planId: number) {
     notes: plan.notes,
     createdAt: plan.createdAt.toISOString(),
     updatedAt: plan.updatedAt.toISOString(),
-    currentWeek: Math.min(currentWeek, plan.totalWeeks),
+    currentWeek,
+    programming: plan.programming,
     daysRemaining,
     phases: phases.map(serializePhase),
   };
 }
 
-async function insertPhases(planId: number, phases: z.infer<typeof phaseSchema>[]) {
+async function insertPhases(tx: Pick<typeof db, "insert">, planId: number, phases: z.infer<typeof phaseSchema>[]) {
   if (!phases.length) return;
-  await db.insert(trainingPlanPhasesTable).values(
+  await tx.insert(trainingPlanPhasesTable).values(
     phases.map((p) => ({
       planId,
       phaseName: p.phaseName,
@@ -112,10 +120,12 @@ function generatePhases(
   // Split weeks into Base / Build / Peak / Taper proportions
   const taper = totalWeeks >= 8 ? Math.max(1, Math.round(totalWeeks * 0.1)) : 1;
   const peak = totalWeeks >= 6 ? Math.max(1, Math.round(totalWeeks * 0.15)) : 1;
-  const build = Math.max(1, Math.round(totalWeeks * 0.4));
+  const build = Math.min(totalWeeks - taper - peak - 1, Math.max(1, Math.round(totalWeeks * 0.4)));
   const base = totalWeeks - taper - peak - build;
 
-  const phases: { name: string; weeks: number }[] = [
+  const phases = totalWeeks < 4
+    ? ["Base", "Build", "Taper"].slice(0, totalWeeks).map(name => ({ name, weeks: 1 }))
+    : [
     { name: "Base", weeks: Math.max(1, base) },
     { name: "Build", weeks: Math.max(1, build) },
     { name: "Peak", weeks: Math.max(1, peak) },
@@ -131,7 +141,7 @@ function generatePhases(
   };
 
   // Target weekly mileage baseline from focus
-  let baseMileage = hasEndurance ? 35 : 15;
+  const baseMileage = hasEndurance ? 35 : 15;
 
   let week = 1;
   return phases.map(({ name, weeks }) => {
@@ -198,48 +208,74 @@ router.get("/plans", async (_req, res): Promise<void> => {
   res.json(full.filter(Boolean));
 });
 
-// POST /plans
-router.post("/plans", async (req, res): Promise<void> => {
-  const parsed = upsertPlanSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
+// The schedule and its complete outline are saved together. Never let a
+// shorter programming interval erase previously scheduled or past sessions.
+async function savePlan(body: unknown, id?: number) {
+  const parsed = upsertPlanSchema.safeParse(body);
+  if (!parsed.success) return { error: parsed.error.issues[0]!.message, status: 400 };
+  const { phases, programming, updatedAt, ...values } = parsed.data;
+  const { startDate, targetDate, templateType, prebuiltKey } = values;
+  if (startDate && targetDate) {
+    values.totalWeeks = weeksBetween(startDate, targetDate);
+    if (!values.totalWeeks || values.totalWeeks > 104) {
+      return { error: "Use a target on or after the start, within 104 weeks.", status: 400 };
+    }
   }
-
-  let { name, totalWeeks, focusAreas, templateType, prebuiltKey } = parsed.data;
-
-  // If loading a pre-built, inherit its settings
-  if (templateType === "prebuilt" && prebuiltKey && PREBUILT_TEMPLATES[prebuiltKey]) {
-    const tmpl = PREBUILT_TEMPLATES[prebuiltKey]!;
-    name = name || tmpl.name;
-    totalWeeks = totalWeeks || tmpl.totalWeeks;
-    focusAreas = focusAreas.length ? focusAreas : tmpl.focusAreas;
+  if (templateType === "prebuilt" && prebuiltKey && !values.focusAreas.length) {
+    values.focusAreas = PREBUILT_TEMPLATES[prebuiltKey]?.focusAreas ?? [];
   }
+  if (phases) {
+    const error = outlineError(phases, values.totalWeeks);
+    if (error) return { error, status: 400 };
+  } else if (templateType === "custom" && programming) {
+    return { error: "Include your plan outline.", status: 400 };
+  }
+  return db.transaction(async tx => {
+    const existing = id === undefined ? undefined :
+      (await tx.select().from(trainingPlansTable).where(eq(trainingPlansTable.id, id)).for("update"))[0];
+    if (id !== undefined && !existing) return { error: "Plan not found.", status: 404 };
+    if (existing && updatedAt && updatedAt !== existing.updatedAt.toISOString()) {
+      return { error: "This plan has changed. Reopen it before making edits.", status: 409 };
+    }
+    const schedule = programming ?? existing?.programming;
+    if (schedule && (schedule.sessions.length || existing?.programming.sessions.length)) {
+      if (!startDate) return { error: "Choose a start date to schedule sessions.", status: 400 };
+      const end = targetDate ?? addDays(startDate, values.totalWeeks * 7 - 1);
+      const window = programmingWindow(startDate, end, localDay(), schedule);
+      const before = new Map(existing?.programming.sessions.map(s => [s.id, s]));
+      for (const session of schedule.sessions) {
+        const previous = before.get(session.id);
+        if (session.date < startDate || session.date > end) {
+          return { error: "Keep all sessions within the plan dates.", status: 400 };
+        }
+        if ((!window.contains(session.date) || (previous && !window.contains(previous.date)))
+            && !isDeepStrictEqual(previous, session)) {
+          return { error: "Only sessions in the selected programming window can change.", status: 400 };
+        }
+        before.delete(session.id);
+      }
+      if ([...before.values()].some(s => !window.contains(s.date))) {
+        return { error: "Keep previously saved sessions outside this window.", status: 400 };
+      }
+      schedule.sessions.sort(compareSessions);
+    }
+    const row = { ...values, eventName: values.eventName ?? null, notes: values.notes ?? null,
+      startDate: startDate ?? null, targetDate: targetDate ?? null, prebuiltKey: prebuiltKey ?? null,
+      programming: schedule, updatedAt: new Date() };
+    const [saved] = existing
+      ? await tx.update(trainingPlansTable).set(row).where(eq(trainingPlansTable.id, existing.id)).returning()
+      : await tx.insert(trainingPlansTable).values(row).returning();
+    if (phases || !existing) {
+      if (existing) await tx.delete(trainingPlanPhasesTable).where(eq(trainingPlanPhasesTable.planId, existing.id));
+      await insertPhases(tx, saved!.id, phases ?? generatePhases(values.totalWeeks, values.focusAreas));
+    }
+    return { id: saved!.id, status: existing ? 200 : 201 };
+  });
+}
 
-  const [plan] = await db
-    .insert(trainingPlansTable)
-    .values({
-      name,
-      eventName: parsed.data.eventName ?? null,
-      targetDate: parsed.data.targetDate ?? null,
-      startDate: parsed.data.startDate ?? null,
-      totalWeeks,
-      focusAreas,
-      templateType,
-      prebuiltKey: prebuiltKey ?? null,
-      notes: parsed.data.notes ?? null,
-    })
-    .returning();
-
-  // Generate phases if not provided
-  const phases = parsed.data.phases?.length
-    ? parsed.data.phases
-    : generatePhases(totalWeeks, focusAreas);
-
-  await insertPhases(plan!.id, phases);
-
-  const full = await getFullPlan(plan!.id);
-  res.status(201).json(full);
+router.post("/plans", async (req, res) => {
+  const result = await savePlan(req.body);
+  res.status(result.status).json("error" in result ? { error: result.error } : await getFullPlan(result.id));
 });
 
 // GET /plans/:id
@@ -251,68 +287,55 @@ router.get("/plans/:id", async (req, res): Promise<void> => {
   res.json(plan);
 });
 
-// PUT /plans/:id
-router.put("/plans/:id", async (req, res): Promise<void> => {
-  const id = parseInt(req.params["id"]!, 10);
-  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const parsed = upsertPlanSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
-
-  const [updated] = await db
-    .update(trainingPlansTable)
-    .set({
-      name: parsed.data.name,
-      eventName: parsed.data.eventName ?? null,
-      targetDate: parsed.data.targetDate ?? null,
-      startDate: parsed.data.startDate ?? null,
-      totalWeeks: parsed.data.totalWeeks,
-      focusAreas: parsed.data.focusAreas,
-      templateType: parsed.data.templateType,
-      prebuiltKey: parsed.data.prebuiltKey ?? null,
-      notes: parsed.data.notes ?? null,
-      updatedAt: new Date(),
-    })
-    .where(eq(trainingPlansTable.id, id))
-    .returning();
-
-  if (!updated) { res.status(404).json({ error: "Plan not found" }); return; }
-
-  if (parsed.data.phases) {
-    await db.delete(trainingPlanPhasesTable).where(eq(trainingPlanPhasesTable.planId, id));
-    await insertPhases(id, parsed.data.phases);
-  }
-
-  const full = await getFullPlan(id);
-  res.json(full);
+router.put("/plans/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) { res.status(400).json({ error: "Invalid id" }); return; }
+  const result = await savePlan(req.body, id);
+  res.status(result.status).json("error" in result ? { error: result.error } : await getFullPlan(result.id));
 });
 
 // PATCH /plans/:id/notes — quick notes update
 router.patch("/plans/:id/notes", async (req, res): Promise<void> => {
   const id = parseInt(req.params["id"]!, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const { notes } = req.body as { notes?: string };
-  await db.update(trainingPlansTable).set({ notes: notes ?? null, updatedAt: new Date() }).where(eq(trainingPlansTable.id, id));
+  const parsed = phaseSchema.pick({ notes: true }).safeParse(req.body);
+  if (!parsed.success || parsed.data.notes === undefined) { res.status(400).json({ error: "Invalid notes" }); return; }
+  const [updated] = await db.update(trainingPlansTable).set({ notes: parsed.data.notes, updatedAt: new Date() })
+    .where(eq(trainingPlansTable.id, id)).returning({ id: trainingPlansTable.id });
+  if (!updated) { res.status(404).json({ error: "Plan not found" }); return; }
   res.json({ ok: true });
 });
 
 // PATCH /plans/:id/phases/:phaseId — update single phase notes
 router.patch("/plans/:id/phases/:phaseId", async (req, res): Promise<void> => {
-  const phaseId = parseInt(req.params["phaseId"]!, 10);
-  if (isNaN(phaseId)) { res.status(400).json({ error: "Invalid phaseId" }); return; }
-  const schema = z.object({
-    notes: z.string().nullable().optional(),
-    weeklyMileageTarget: z.number().nullable().optional(),
-    weeklyStrengthSessions: z.number().int().nullable().optional(),
-    weeklySpeedSessions: z.number().int().nullable().optional(),
+  const planId = Number(req.params.id);
+  const phaseId = Number(req.params.phaseId);
+  if (![planId, phaseId].every(n => Number.isSafeInteger(n) && n > 0)) {
+    res.status(400).json({ error: "Invalid plan or phase" });
+    return;
+  }
+  const parsed = phaseSchema.pick({
+    notes: true, weeklyMileageTarget: true, weeklyStrengthSessions: true, weeklySpeedSessions: true,
+  }).safeParse(req.body);
+  if (!parsed.success || !Object.keys(parsed.data).length) {
+    res.status(400).json({ error: "Check your phase targets." });
+    return;
+  }
+  const { weeklyMileageTarget: miles, ...rest } = parsed.data;
+  const found = await db.transaction(async tx => {
+    // Lock in the same order as a full plan edit, and update its revision so
+    // a stale editor cannot overwrite changes made in the quick editor.
+    await tx.select({ id: trainingPlansTable.id }).from(trainingPlansTable)
+      .where(eq(trainingPlansTable.id, planId)).for("update");
+    const [phase] = await tx.update(trainingPlanPhasesTable).set({
+      ...rest, weeklyMileageTarget: miles == null ? miles : String(miles),
+    }).where(and(eq(trainingPlanPhasesTable.id, phaseId), eq(trainingPlanPhasesTable.planId, planId)))
+      .returning({ id: trainingPlanPhasesTable.id });
+    if (!phase) return false;
+    await tx.update(trainingPlansTable).set({ updatedAt: new Date() }).where(eq(trainingPlansTable.id, planId));
+    return true;
   });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
-  const update: Record<string, any> = {};
-  if ("notes" in parsed.data) update["notes"] = parsed.data.notes;
-  if ("weeklyMileageTarget" in parsed.data) update["weeklyMileageTarget"] = parsed.data.weeklyMileageTarget != null ? String(parsed.data.weeklyMileageTarget) : null;
-  if ("weeklyStrengthSessions" in parsed.data) update["weeklyStrengthSessions"] = parsed.data.weeklyStrengthSessions;
-  if ("weeklySpeedSessions" in parsed.data) update["weeklySpeedSessions"] = parsed.data.weeklySpeedSessions;
-  await db.update(trainingPlanPhasesTable).set(update).where(eq(trainingPlanPhasesTable.id, phaseId));
+  if (!found) { res.status(404).json({ error: "Phase not found" }); return; }
   res.json({ ok: true });
 });
 

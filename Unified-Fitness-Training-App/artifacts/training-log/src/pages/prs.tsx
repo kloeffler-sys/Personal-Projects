@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Badge } from "@/components/ui/badge"
 import { ActivitySelect } from "@/components/activity-select"
 import { ActivityRecords, StatsError } from "@/components/activity-stats"
+import { recordSports } from "@/lib/activity-stats"
 import type { Sport } from "@/workout/model"
 import { formatWorkoutDuration as formatDuration } from "@/lib/workout-duration"
 import { Link } from "wouter"
@@ -234,14 +235,14 @@ export default function PRs() {
             <p className="mt-1 text-muted-foreground">Your all-time stats by activity.</p>
           </div>
         </div>
-        <ActivitySelect value={sport} onValueChange={setSport} className="w-full sm:w-52" />
+        <ActivitySelect options={recordSports} value={sport} onValueChange={setSport} className="w-full sm:w-52" />
       </div>
 
       {sport === "run" && (runs.isError ? <StatsError retry={() => runs.refetch()} /> :
         runs.data ? <RunRecords data={runs.data} /> : <Skeleton className="h-64" />)}
       {sport === "strength" && (lifts.isError ? <StatsError retry={() => lifts.refetch()} /> :
         lifts.data ? <LiftRecords data={lifts.data} /> : <Skeleton className="h-64" />)}
-      {sport !== "run" && sport !== "strength" && <ActivityRecords sport={sport} />}
+      {sport !== "run" && sport !== "strength" && sport !== "sauna" && <ActivityRecords sport={sport} />}
     </div>
   )
 }
