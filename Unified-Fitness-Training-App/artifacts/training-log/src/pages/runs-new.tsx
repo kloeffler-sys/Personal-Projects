@@ -4,8 +4,8 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useCreateRun } from "@workspace/api-client-react"
-import { invalidateTraining } from "@/lib/invalidate-training"
-import { useQueryClient } from "@tanstack/react-query"
+import { useLoggedWorkout } from "@/hooks/use-logged-workout"
+import type { PlannedStart } from "@/lib/plans"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -35,16 +35,16 @@ const formSchema = z.object({
   path: ["durationMinutes"], message: "Enter a duration of at least one second.",
 })
 
-export default function LogRunForm() {
+export default function LogRunForm({ planned }: { planned?: PlannedStart }) {
+  const { clientSessionId, mutation } = useLoggedWorkout(planned, "run", "Run saved")
   const [, setLocation] = useLocation()
   const { toast } = useToast()
-  const createRun = useCreateRun()
-  const queryClient = useQueryClient()
+  const createRun = useCreateRun({ mutation })
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      date: localDateInput(),
+      date: planned?.date ?? localDateInput(),
       distanceMiles: 0,
       durationMinutes: 0,
       durationSecondsPart: 0,
@@ -72,7 +72,7 @@ export default function LogRunForm() {
 
     createRun.mutate({
       data: {
-        date: values.date,
+        date: values.date, clientSessionId,
         distanceMiles: values.distanceMiles,
         durationSeconds: totalSecs,
         type: values.type,
@@ -86,8 +86,6 @@ export default function LogRunForm() {
       }
     }, {
       onSuccess: saved => {
-        invalidateTraining(queryClient)
-        toast({ duration: 2200, title: "Run saved", description: "Added to workout history." })
         setLocation(`/workout?tab=history&run=${saved.id}`, { replace: true })
       },
       onError: () => {

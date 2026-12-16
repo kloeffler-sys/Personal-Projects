@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { fetchPlannedStart } from "@/lib/plans"
 import { cn } from "@/lib/utils"
 import { historySelection, historyUrl, shortDate } from "./history"
 import { HistoryList } from "./history-list"
@@ -20,6 +21,9 @@ import { useWorkout } from "./context"
 async function selection(query: string): Promise<Start> {
   const params = new URLSearchParams(query)
   const sport = types.find(type => type === params.get("type"))
+  if (sport && (params.has("planId") || params.has("sessionId"))) {
+    return { sport, plan: await fetchPlannedStart(params, sport) }
+  }
   if (sport) return { sport }
   if (params.has("lift")) return { lift: await getLiftSession(Number(params.get("lift"))) }
   if (params.has("run")) return { run: await getRun(Number(params.get("run"))) }
@@ -36,18 +40,35 @@ async function selection(query: string): Promise<Start> {
 
 function WorkoutPreview({ query, close, start }: { query: string; close: () => void; start: (source: Start) => void }) {
   const selected = useQuery({ queryKey: ["workout-preview", query], queryFn: () => selection(query), retry: false, gcTime: 0 })
-  const source = selected.data
+  const [templateId, setTemplateId] = useState("")
+  const plan = selected.data?.plan
+  const strengthPlan = !!(plan && selected.data && "sport" in selected.data && selected.data.sport === "strength")
+  const templates = useQuery({ queryKey: ["templates"], queryFn: fetchTemplates, enabled: strengthPlan, retry: 1 })
+  const source = useMemo<Start | undefined>(() => {
+    const template = templates.data?.find(t => String(t.id) === templateId)
+    return template && strengthPlan ? { template, plan } : selected.data
+  }, [selected.data, templates.data, templateId, plan, strengthPlan])
   const workout = useMemo(() => source && startWorkout(source), [source])
   const dated = source && ("lift" in source ? source.lift : "run" in source ? source.run : "activity" in source ? source.activity : null)
   return <Dialog open onOpenChange={open => { if (!open) close() }}>
     <DialogContent className={dialogStyle}>
       <DialogTitle className="mr-5 break-words text-xl">{workout?.name || (selected.isError ? "Workout unavailable" : "Loading workout…")}</DialogTitle>
       <DialogDescription>
-        {selected.isError ? "This workout could not be loaded. Check your connection or pick another session."
+        {selected.isError ? selected.error.message
+          : plan && workout ? [sportNames[workout.sport], shortDate(plan.date), plan.durationMinutes && plan.durationMinutes + " min planned"].filter(Boolean).join(" · ")
           : dated ? `Repeat the workout from ${shortDate(dated.date)} with a fresh timer.`
           : source && "template" in source ? "Start with these targets and adjust each set as you go."
           : "Your timer starts when you begin the session."}
       </DialogDescription>
+      {plan?.notes && <p className="whitespace-pre-wrap break-words text-sm">{plan.notes}</p>}
+      {strengthPlan && <label className="space-y-2 text-sm font-medium">Attach a template (optional)
+        <select className="block h-11 w-full rounded-lg border bg-background px-3" value={templateId}
+          onChange={event => setTemplateId(event.target.value)}>
+          <option value="">Start without a template</option>
+          {templates.data?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        {templates.isError && <span role="alert">Couldn’t load templates. <button type="button" onClick={() => templates.refetch()} className="underline">Retry</button></span>}
+      </label>}
       {workout?.exercises.length ? <ul className="divide-y divide-border">
         {workout.exercises.map(ex => <li key={ex.id} className="flex justify-between gap-4 py-3 text-sm">
           <span className="font-semibold break-words min-w-0">{ex.name}</span>

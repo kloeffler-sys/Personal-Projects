@@ -5,13 +5,15 @@ import interactionPlugin from "@fullcalendar/interaction"
 import type { EventClickArg, DatesSetArg, EventContentArg } from "@fullcalendar/core"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "wouter"
-import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight } from "lucide-react"
+import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, CheckCircle2 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { compareSessions, type PlanSession } from "@workspace/planning"
+import { compareSessions, type ScheduledWorkout } from "@workspace/planning"
 import { fetchPlans } from "@/lib/plans"
-import { sportNames } from "@/workout/model"
+import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
+import { planComparison } from "@/lib/plan-links"
+import { cn } from "@/lib/utils"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import "./calendar.css"
 
@@ -58,7 +60,7 @@ interface DayData {
   totalTonnage: number
 }
 
-type ScheduledSession = PlanSession & { planId: number; planName: string }
+type ScheduledSession = ScheduledWorkout & { planId: number; planName: string }
 
 const emptyDay: DayData = { runs: [], lifts: [], activities: [], totalMiles: 0, totalTonnage: 0 }
 
@@ -107,6 +109,13 @@ const activityColors: Record<string, string> = {
   sauna: "#fb7185",
 }
 
+// A same-day result is already represented by its scheduled card. On a
+// different date, keep the actual on the day it happened. Never filter totals.
+function sameDayResults(sessions: ScheduledSession[]) {
+  return new Set(sessions.flatMap(s => s.workout?.date === s.date
+    ? [s.workout.kind + "-" + s.workout.workoutId] : []))
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function CalendarPage() {
@@ -134,10 +143,12 @@ export default function CalendarPage() {
   })
 
   // Build FullCalendar events from day data
+  const linked = sameDayResults(planned)
   const events = data
     ? Object.entries(data.days).flatMap(([date, day]) => {
         const evts: object[] = []
         day.runs.forEach((run) => {
+          if (linked.has("run-" + run.id)) return
           evts.push({
             id: `run-${run.id}`,
             title: `${run.distanceMiles.toFixed(1)} mi • ${run.type}`,
@@ -148,6 +159,7 @@ export default function CalendarPage() {
           })
         })
         day.lifts.forEach((lift) => {
+          if (linked.has("lift-" + lift.id)) return
           evts.push({
             id: `lift-${lift.id}`,
             title: lift.name?.trim() || (lift.exerciseNames.length
@@ -160,6 +172,7 @@ export default function CalendarPage() {
           })
         })
         day.activities.forEach((activity) => {
+          if (linked.has("activity-" + activity.id)) return
           const label = activityLabels[activity.activityType] ?? activity.activityType
           evts.push({
             id: `activity-${activity.id}`,
@@ -182,7 +195,10 @@ export default function CalendarPage() {
       backgroundColor: "transparent",
       borderColor: "transparent",
       interactive: true,
-      extendedProps: { kind: "planned", date: session.date, time: session.time },
+      extendedProps: {
+        kind: "planned", date: session.date, time: session.time, status: session.status,
+        comparison: session.workout ? planComparison(session.durationMinutes, session.workout) : null,
+      },
     })
   }
 
@@ -226,6 +242,8 @@ export default function CalendarPage() {
           <span className="rounded border border-dashed border-primary/70 bg-primary/5 p-0.5 text-primary"><CalendarClock className="size-3" /></span>
           Planned
         </span>
+        <span className="flex items-center gap-1.5"><CheckCircle2 className="size-3.5 text-emerald-500" />Completed</span>
+        <span className="line-through">Skipped</span>
         {[
           { label: "Easy", color: "#22c55e" }, { label: "Tempo", color: "#f59e0b" },
           { label: "Long", color: "#3b82f6" }, { label: "Race", color: "#ef4444" },
@@ -297,11 +315,23 @@ function renderEventContent(arg: EventContentArg) {
   if (arg.event.extendedProps.kind === "planned") {
     const time = arg.event.extendedProps.time as string | undefined
     const label = (time ? time + " · " : "") + arg.event.title
+    const { status, comparison } = arg.event.extendedProps
+    const completed = status === "completed"
+    const skipped = status === "skipped"
+    const Icon = completed ? CheckCircle2 : CalendarClock
+    const state = completed ? "Completed" : skipped ? "Skipped" : "Planned"
     return (
-      <div className="flex items-center gap-1 rounded border border-dashed border-primary/70 bg-primary/5 px-1 py-0.5 text-[11px] font-medium text-primary" title={"Planned · " + label}>
-        <CalendarClock className="size-3 shrink-0" aria-hidden />
-        <span className="sr-only">Planned </span>
-        <span className="truncate">{label}</span>
+      <div className={cn("rounded border px-1 py-0.5 text-[11px] font-medium",
+          completed ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+            : skipped ? "border-transparent text-muted-foreground line-through"
+            : "border-dashed border-primary/70 bg-primary/5 text-primary")}
+        title={[state, label, comparison].filter(Boolean).join(" · ")}>
+        <span className="flex items-center gap-1">
+          <Icon className="size-3 shrink-0" aria-hidden />
+          <span className="sr-only">{state} </span>
+          <span className="truncate">{label}</span>
+        </span>
+        {comparison && <span className="block truncate">{comparison}</span>}
       </div>
     )
   }
@@ -322,6 +352,12 @@ function DayDetailPanel({ date, day, planned, onClose }: {
   date: string; day: DayData; planned: ScheduledSession[]; onClose: () => void
 }) {
   const d = new Date(date + "T12:00:00")
+  const linked = sameDayResults(planned)
+  const other = {
+    runs: day.runs.filter(run => !linked.has("run-" + run.id)),
+    lifts: day.lifts.filter(lift => !linked.has("lift-" + lift.id)),
+    activities: day.activities.filter(activity => !linked.has("activity-" + activity.id)),
+  }
   const activitySeconds = day.activities.reduce(
     (total, activity) => total + (activity.durationSeconds ?? activity.durationMinutes * 60),
     0,
@@ -345,35 +381,6 @@ function DayDetailPanel({ date, day, planned, onClose }: {
           </Button>
         </div>
 
-        {planned.length > 0 && (
-          <section className="space-y-2" aria-label="Planned sessions">
-            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
-              <CalendarClock className="size-3.5" /> Planned
-            </h4>
-            {planned.map((session) => (
-              <article key={session.planId + "-" + session.id} className="space-y-1.5 rounded-lg border border-dashed border-primary/50 bg-primary/5 p-3">
-                <p className="break-words text-sm font-semibold">{session.title}</p>
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                  <span className="font-medium text-primary">{sportNames[session.sport]}</span>
-                  {session.time ? <time dateTime={session.date + "T" + session.time}>{session.time}</time> : <span>Time open</span>}
-                  <span>{session.durationMinutes ? session.durationMinutes + " min" : "Duration open"}</span>
-                </div>
-                {session.notes && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">{session.notes}</p>}
-                <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
-                  <span className="min-w-0 truncate text-muted-foreground">{session.planName}</span>
-                  <Link href={"/progress?tab=plans&edit=" + session.planId} className="flex shrink-0 items-center gap-1 font-medium text-primary hover:underline">
-                    Edit plan <ArrowRight className="size-3" />
-                  </Link>
-                </div>
-              </article>
-            ))}
-          </section>
-        )}
-
-        {planned.length > 0 && (day.runs.length + day.lifts.length + day.activities.length > 0) && (
-          <h4 className="border-t pt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Completed</h4>
-        )}
-
         {/* Summary badges use logged activities only. */}
         <div className="flex flex-wrap gap-2 empty:hidden">
           {day.totalMiles > 0 && (
@@ -395,13 +402,29 @@ function DayDetailPanel({ date, day, planned, onClose }: {
           )}
         </div>
 
+        {planned.length > 0 && (
+          <section className="space-y-2" aria-label="Planned sessions">
+            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+              <CalendarClock className="size-3.5" /> Training plan
+            </h4>
+            {planned.map((session) => (
+              <ScheduledWorkoutCard key={session.planId + "-" + session.id}
+                session={session} planId={session.planId} planName={session.planName} />
+            ))}
+          </section>
+        )}
+
+        {planned.length > 0 && (other.runs.length + other.lifts.length + other.activities.length > 0) && (
+          <h4 className="border-t pt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Other workouts</h4>
+        )}
+
         {/* Runs */}
-        {day.runs.length > 0 && (
+        {other.runs.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Activity className="size-3" /> Runs
             </p>
-            {day.runs.map((run) => (
+            {other.runs.map((run) => (
               <div key={run.id} className="bg-muted/30 rounded-lg p-3 space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span
@@ -437,12 +460,12 @@ function DayDetailPanel({ date, day, planned, onClose }: {
         )}
 
         {/* Lifts */}
-        {day.lifts.length > 0 && (
+        {other.lifts.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Dumbbell className="size-3" /> Lifts
             </p>
-            {day.lifts.map((lift) => (
+            {other.lifts.map((lift) => (
               <div key={lift.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
                 {lift.name?.trim() && <p className="text-sm font-semibold break-words">{lift.name}</p>}
                 <div className="flex items-center justify-between gap-2">
@@ -473,12 +496,12 @@ function DayDetailPanel({ date, day, planned, onClose }: {
           </div>
         )}
 
-        {day.activities.length > 0 && (
+        {other.activities.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Activity className="size-3" /> Cross-training & recovery
             </p>
-            {day.activities.map((activity) => {
+            {other.activities.map((activity) => {
               const label = activityLabels[activity.activityType] ?? activity.activityType
               const color = activityColors[activity.activityType] ?? "#64748b"
               return (

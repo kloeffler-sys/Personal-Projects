@@ -1,0 +1,35 @@
+import { addDays, sportMatches, type PlanSession, type SessionOutcome, type WorkoutKind, type WorkoutSummary } from "@workspace/planning"
+import { localDateInput } from "./training.ts"
+import { formatWorkoutDuration } from "./workout-duration.ts"
+
+export function sessionStatus(outcome?: Partial<SessionOutcome>) {
+  if (outcome?.status === "skipped") return "skipped"
+  return outcome?.status === "completed" && outcome.workout ? "completed" : "planned"
+}
+
+export function matchingDates(date: string, today = localDateInput()) {
+  const end = addDays(date, 2)
+  return { dateFrom: addDays(date, -2), dateTo: end > today ? today : end }
+}
+
+export function canLink(session: PlanSession, workout: { date: string; sport: string; kind: WorkoutKind }, today = localDateInput()) {
+  const range = matchingDates(session.date, today)
+  return workout.date >= range.dateFrom && workout.date <= range.dateTo &&
+    sportMatches(session.sport, workout.kind, workout.sport)
+}
+
+export function actualMetrics(workout: WorkoutSummary) {
+  const { durationSeconds, distanceMiles, tonnage } = workout
+  const metrics: string[] = []
+  if (durationSeconds != null) metrics.push(durationSeconds % 60
+    ? formatWorkoutDuration(durationSeconds) : durationSeconds / 60 + " min")
+  if (distanceMiles != null) metrics.push(distanceMiles + " mi")
+  if (tonnage != null) metrics.push(tonnage.toLocaleString() + " lb")
+  return metrics.join(" · ")
+}
+
+export function planComparison(durationMinutes: number | undefined, workout: WorkoutSummary) {
+  const actual = actualMetrics(workout)
+  return [durationMinutes != null && "Planned " + durationMinutes + " min", actual ? "Did " + actual : "Completed"]
+    .filter(Boolean).join(" · ")
+}

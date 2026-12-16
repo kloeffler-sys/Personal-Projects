@@ -9,3 +9,4 @@ export * from "./training-plans";
 export * from "./training-plan-phases";
 export * from "./training-activities";
 export * from "./training-profile";
+export * from "./plan-session-links";

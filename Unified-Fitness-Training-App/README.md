@@ -11,12 +11,13 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Workflow | What you can do | Current limit |
 | --- | --- | --- |
 | Log Activity | Choose Strength, Run, Bike, Swim, Elliptical, StairMaster or Sauna and record a completed session. | Manual entries are saved when submitted. Use Workout for a timer and a recoverable draft. |
-| Active workout | Choose a sport, load a strength template or repeat a workout from searchable history. Pause and resume the timer. | One draft per browser and site address. No GPS recording or cross-device sync. |
+| Active workout | Start from a sport, scheduled session, template or previous workout. Pause and resume the timer. A scheduled workout keeps its plan link across reloads. | One draft per browser and site address. No GPS recording or cross-device sync. |
 | Strength | Compare the last weight and reps for each set, check off sets and see completed volume. Save a named session, review the details and repeat it. | Templates provide one default set pattern per exercise. Repeat a saved workout to reuse different numbers for each set. |
 | Running | Record time, distance, pace, run type, heart rate, elevation, treadmill incline, effort and notes. Review mileage and personal records. | Strava import is manual and run-focused. Live authorization and import still need testing. |
 | Cross-training | Record cycling, swimming, elliptical, StairMaster and sauna sessions with duration, optional effort and notes. | Optional distances use miles. No automatic GPS, lap or stair counts. |
-| Review | **Dashboard** shows a swipeable seven-day view and five recent activities. **Calendar** separates planned sessions from completed workouts. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
+| Review | **Dashboard** shows a swipeable seven-day view and five recent activities. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
 | Plans | Outline a custom plan, scan a document or choose one of seven presets ordered by profile fit. | Detailed custom programming covers up to a month ahead. Presets provide phase targets. |
+| Scheduled sessions | From Calendar or Plans, start a timer, log the actual workout, link a saved entry or skip with an optional reason. | Actions appear on the scheduled day and afterward. **Link existing** searches the same sport within two days either side. Each workout can satisfy one session. |
 | Device imports | Review activities from Garmin Connect or COROS and save selected summaries. | Imports run on request. Account previews cover up to 10 recent activities from the last seven days. Files work without an account connection. |
 
 For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) or [lift CSV](http://127.0.0.1:5173/api/export/lifts) while the app is running locally. Automatic device sync, Google Sheets sync, a spreadsheet editor and a VO₂ max chart are still open work.
@@ -66,7 +67,14 @@ Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorit
 2. Choose **Build outline**. Name the first phase, then use **Add phase** to split it. Adjust the end weeks and add optional volume estimates and goals. Every week belongs to one phase.
 3. Choose **Schedule sessions**. Program one day, one to four weeks, or one calendar month at a time. The window starts today or on the plan start, whichever is later. It stops at the target. A month starting December 16 runs through January 15. When the corresponding date is missing, the window stops on the last day of the next month.
 4. Select dates and add a session name and activity. Start time, duration and details are optional. Leave rest days empty. Save the plan and return through **Edit plan & schedule** as the window advances. Narrowing the window preserves other saved sessions. Use the outline for longer-range estimates.
-5. On [Calendar](http://127.0.0.1:5173/calendar), dashed entries are planned. Select a date to review them alongside completed training. Record the actual workout separately through **Workout** or **Log Activity**.
+5. Open a date on [Calendar](http://127.0.0.1:5173/calendar) or expand the plan in **Progress → Plans**. Dashed entries are still planned. For a session scheduled today or earlier, choose how to record the result.
+
+- **Start workout** opens the timer preview with the session title. Strength sessions can use a saved template. The timer records the day you start. Refreshing the browser keeps the plan and session IDs in the draft.
+- **Log as done** presets the sport and scheduled date. Enter the actual numbers and adjust the date if necessary. Saving a timed or manual workout also links it to the plan.
+- **Link existing** attaches a workout already in History, including an imported entry. Choose one of the same sport logged within two days before or after the scheduled date, through today. If a workout saves but linking fails, check History before trying to link it again.
+- **Skip** accepts an optional reason. **Undo skip** and **Unlink workout** return a session to planned. Removing a scheduled session leaves the workout in History. Deleting a linked workout restores the planned session.
+
+A check mark shows a completed session. For example, **Planned 45 min · Did 38 min** contributes one 38-minute ride to Calendar, Dashboard and Progress. If the days differ, the result appears alongside the target and counts on the actual workout date. Planned and skipped sessions contribute nothing to training totals or records.
 
 ### Review a document
 
@@ -101,22 +109,23 @@ pnpm dev
 Open [the dashboard](http://127.0.0.1:5173/). Vite forwards `/api` to Express on port 8080. [Check API health](http://127.0.0.1:5173/api/healthz) if the dashboard is blank. Stop both servers with **Ctrl+C**. For later sessions, set `DATABASE_URL` and run `pnpm dev` from the app directory.
 
 - For a **new database**, use the schema push above. The original Replit post-merge script also runs a schema push.
-- For an **existing database**, back it up first. From the app directory apply any missing migrations in order before launching the new server. For an installation through migration 0003, apply [0004](lib/db/migrations/0004_plan_programming.sql). It adds an empty schedule to each existing plan and keeps the existing outline and logs.
+- For an **existing database**, back it up first. From the app directory apply any missing migrations in order before launching the new server. [0004](lib/db/migrations/0004_plan_programming.sql) adds empty schedules. [0005](lib/db/migrations/0005_plan_session_links.sql) adds session outcomes and a trigger that clears a link when the workout is deleted. Both preserve existing plans and logs. The schema push for a new database also installs the trigger.
 
   ```sh
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0001_active_workouts.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0002_profile_settings.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0003_notification_preferences.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0004_plan_programming.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0005_plan_session_links.sql
   ```
 
 - Local logging works without a Strava account. The optional flow reads `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` on the server. The default local callback is `http://127.0.0.1:5173/api/strava/callback`. Authorization returns to **Settings → Connected apps**. **Setup required** means the server cannot start authorization yet. Keep tokens, credentials, database backups and personal workout exports out of Git.
-- `pnpm test` checks calendar dates, timer continuity, draft recovery, copying workouts, completed sets, save payloads, settings, rolling totals, combined history, sport filters, records, plan dates, document parsing and activity imports. `pnpm run build` runs the workspace type checks and builds the API, web app and Replit mockup sandbox. These checks need no database.
+- `pnpm test` checks calendar dates, timer continuity, draft recovery, copying workouts, completed sets, save payloads, settings, rolling totals, combined history, sport filters, records, plan dates and workout links, document parsing and activity imports. `pnpm run build` runs the workspace type checks and builds the API, web app and Replit mockup sandbox. These checks need no database.
 - For [API regression tests](artifacts/api-server/test/active-workouts.test.mjs), set `UFT_TEST_POSTGRES_URL` to a local maintenance connection such as `postgresql://127.0.0.1:5432/template1` with permission to create databases. Run `node --test artifacts/api-server/test/*.test.mjs`. Provider tests use simulated responses. The test creates an isolated database, starts a separate API on a free port and drops the test database afterward. It skips when the variable is absent.
 
 ## Next milestones
 
-1. **Link plans to results.** Start a workout from a scheduled session, attach a template, skip it or link it to a completed entry. A scheduled 45-minute ride that took 38 minutes should count as one ride and 38 minutes.
+1. **Review plan adherence.** Summarize completed, skipped and outstanding sessions by week and sport. Show how logged time compares with the schedule while keeping training totals tied to actual workouts.
 2. **Extend the activity history.** Add editing and export across all sports to the searchable workout history. Preserve pace and distance for endurance, sets and load for strength, and time for recovery. Add background sync after validating real provider accounts and choosing a durable credential store.
 3. **Make progress interpretable.** Add a VO₂ max trend only when an estimate has a known source, date, sport and units. Show missing data honestly. Keep running, cycling and lifting metrics distinct.
 4. **Turn goals into scheduled sessions.** Use availability, recent training, equipment and event dates to select and scale reviewed plans. Show the proposed week before adding it to the calendar.

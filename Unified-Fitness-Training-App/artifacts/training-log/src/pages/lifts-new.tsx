@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
-import { invalidateTraining } from "@/lib/invalidate-training"
+import { useLoggedWorkout } from "@/hooks/use-logged-workout"
+import type { PlannedStart } from "@/lib/plans"
 import { Plus, Trash2, Dumbbell, ClipboardList, CheckCircle2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { formatTonnage } from "@/lib/utils"
@@ -44,11 +45,12 @@ type FormValues = z.infer<typeof formSchema>
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export default function LogLiftForm() {
+export default function LogLiftForm({ planned }: { planned?: PlannedStart }) {
+  const { clientSessionId, mutation } = useLoggedWorkout(planned, "lift", "Strength workout saved")
   const [, setLocation] = useLocation()
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const createLiftSession = useCreateLiftSession()
+  const createLiftSession = useCreateLiftSession({ mutation })
   const { data: commonExerciseNames } = useGetExerciseNames()
 
   // Template state
@@ -67,8 +69,8 @@ export default function LogLiftForm() {
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      date: localDateInput(),
-      name: "",
+      date: planned?.date ?? localDateInput(),
+      name: planned?.title.slice(0, 120) ?? "",
       minutes: "",
       notes: "",
       exercises: [{ exerciseName: "", sets: [{ weightLbs: 0, reps: 0, rpe: "" }] }],
@@ -101,7 +103,7 @@ export default function LogLiftForm() {
         })),
       }))
 
-    form.setValue("name", tmpl.name.slice(0, 120))
+    if (!planned) form.setValue("name", tmpl.name.slice(0, 120))
     replaceExercises(newExercises)
   }
 
@@ -112,7 +114,7 @@ export default function LogLiftForm() {
     createLiftSession.mutate(
       {
         data: {
-          date: values.date,
+          date: values.date, clientSessionId,
           name: values.name || null,
           durationSeconds: values.minutes ? values.minutes * 60 : null,
           notes: values.notes || undefined,
@@ -130,12 +132,10 @@ export default function LogLiftForm() {
       },
       {
         onSuccess: (data) => {
-          invalidateTraining(queryClient)
           if (loadedTemplate) {
             setSavedSessionId(data.id)
             setShowUpdateModal(true)
           } else {
-            toast({ duration: 2200, title: "Strength workout saved" })
             setLocation(`/lifts/${data.id}`)
           }
         },

@@ -5,6 +5,8 @@ import { WorkoutContext, type State } from "./context"
 const storageKey = "uft.active-workout.v1"
 const unavailable = "Browser storage is unavailable. Keep this tab open until you save."
 
+// The draft carries the optional planId/sessionId together with the stable
+// workout ID. A refresh can resume and finish without the original launch URL.
 function decodeDraft(raw: string): Workout | null {
   try {
     const result = draftSchema.safeParse(JSON.parse(raw))

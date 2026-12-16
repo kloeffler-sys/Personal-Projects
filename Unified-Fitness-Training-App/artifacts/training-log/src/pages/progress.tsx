@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useLocation, useSearch } from "wouter"
 import { PlanBuilder } from "@/components/plan-builder"
 import { fetchPlans, fetchPrebuiltTemplates, type TrainingPlan, type PlanPhase } from "@/lib/plans"
-import { sportNames } from "@/workout/model"
+import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import {
   getGetExerciseNamesQueryKey, getGetLiftStatsQueryKey, getGetRunStatsQueryKey,
   useGetRunStats, useGetLiftStats, useGetExerciseNames,
@@ -183,6 +183,9 @@ function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: () => void }) {
 
   const progress = Math.min(100, Math.round((Math.max(0, plan.currentWeek - 1) / plan.totalWeeks) * 100))
   const isComplete = plan.currentWeek > plan.totalWeeks
+  const sessions = plan.programming?.sessions ?? []
+  const completedCount = sessions.filter(s => s.status === "completed").length
+  const skippedCount = sessions.filter(s => s.status === "skipped").length
 
   const deleteMutation = useMutation({
     mutationFn: () => deletePlan(plan.id),
@@ -262,18 +265,21 @@ function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: () => void }) {
 
         {plan.templateType === "custom" && (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">{plan.programming?.sessions.length ?? 0} sessions scheduled</p>
+            {sessions.length ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+              className="flex flex-wrap items-center gap-1 text-left text-xs text-muted-foreground hover:text-primary">
+              <span className="font-medium text-primary">{expanded ? "Hide" : "View"} {sessions.length} {sessions.length === 1 ? "session" : "sessions"}</span>
+              {completedCount > 0 && <span>· {completedCount} completed</span>}
+              {skippedCount > 0 && <span>· {skippedCount} skipped</span>}
+            </button> : <p className="text-xs text-muted-foreground">No sessions scheduled</p>}
             <Button size="sm" variant="outline" className="gap-1.5" onClick={edit}><Pencil className="size-3.5" /> Edit plan & schedule</Button>
           </div>
         )}
 
         {expanded && (
           <div className="space-y-4 pt-2 border-t border-border/40">
-            {plan.programming?.sessions.map(s => <div key={s.id} className="space-y-1 break-words text-sm">
-              <p className="text-xs text-muted-foreground">{fmtDate(s.date)} {s.time} · {sportNames[s.sport]}{s.durationMinutes ? " · " + s.durationMinutes + " min" : ""}</p>
-              <p className="font-semibold">{s.title}</p>
-              {s.notes && <p className="whitespace-pre-wrap text-muted-foreground">{s.notes}</p>}
-            </div>)}
+            {sessions.map(session => (
+              <ScheduledWorkoutCard key={session.id} session={session} planId={plan.id} />
+            ))}
             {plan.phases.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">

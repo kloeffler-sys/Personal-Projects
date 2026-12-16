@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { PlannedStart } from "../lib/plans.ts"
 import type { LiftSessionDetail, PreviousLiftExercise, Run, TrainingActivity } from "@workspace/api-client-react"
 import type { WorkoutTemplate } from "../pages/templates"
 import { localDateInput } from "../lib/training.ts"
@@ -19,16 +20,17 @@ const exerciseSchema = z.object({
 })
 export const draftSchema = z.object({
   id: z.string().uuid(), date: z.string(), sport: z.enum(types), name: z.string(),
+  planId: z.number().int().positive().optional(), sessionId: z.string().uuid().optional(),
   startedAt: z.number().nullable(), accumulatedMs: z.number().nonnegative(),
   notes: z.string(), exercises: z.array(exerciseSchema),
   distance: z.string(), runType: z.string(), treadmill: z.boolean(), incline: z.string(),
   rpe: z.string(), reference: z.string(),
-})
+}).refine(draft => (draft.planId === undefined) === (draft.sessionId === undefined))
 export type Workout = z.infer<typeof draftSchema>
 export type WorkoutSet = z.infer<typeof rowSchema>
 export type WorkoutExercise = z.infer<typeof exerciseSchema>
-export type Start = { sport: Sport } | { template: WorkoutTemplate } |
-  { lift: LiftSessionDetail } | { run: Run } | { activity: TrainingActivity }
+export type Start = ({ sport: Sport } | { template: WorkoutTemplate } |
+  { lift: LiftSessionDetail } | { run: Run } | { activity: TrainingActivity }) & { plan?: PlannedStart }
 
 export const keyFor = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase()
 
@@ -67,6 +69,11 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
       result.treadmill = source.run.treadmill
       result.incline = String(source.run.inclinePercent ?? "")
     }
+  }
+  if (source.plan) {
+    result.planId = source.plan.planId
+    result.sessionId = source.plan.sessionId
+    result.name = sport === "strength" ? source.plan.title.slice(0, 120) : source.plan.title
   }
   return result
 }
