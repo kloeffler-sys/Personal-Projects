@@ -1,3 +1,4 @@
+import { sessionFetch } from "@workspace/api-client-react"
 import { liftingVolume, localDateInput } from "@/lib/training"
 import { useEffect, useState, useRef } from "react"
 import { useLocation } from "wouter"
@@ -19,7 +20,6 @@ import { useToast } from "@/hooks/use-toast"
 import { formatTonnage } from "@/lib/utils"
 import { fetchTemplates } from "./templates"
 
-const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 // ─── Form schema ──────────────────────────────────────────────────────────────
 
@@ -166,7 +166,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
     })
 
     try {
-      const response = await fetch(`${API}/api/templates/${loadedTemplate.id}`, {
+      const response = await sessionFetch(`/api/templates/${loadedTemplate.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: loadedTemplate.name, exercises }),

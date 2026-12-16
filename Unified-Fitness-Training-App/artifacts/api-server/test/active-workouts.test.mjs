@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { testUpgrade, testAccounts } from "./accounts.mjs";
+import { testOwnership } from "./ownership.mjs";
 import { join } from "node:path";
 import test from "node:test";
 import { build } from "esbuild";
@@ -50,14 +51,14 @@ test("workout and profile API", { skip }, async (t) => {
   execFileSync("pnpm", ["--filter", "@workspace/db", "run", "push"], { cwd: root });
 
   // Bundle current source outside dist and bind a fresh loopback port, independent of any dev server.
-  dir = await mkdtemp(join(tmpdir(), "uft-api-"));
+  dir = await mkdtemp(join(import.meta.dirname, "../node_modules/.uft-test-"));
   const outfile = join(dir, "app.cjs");
   await build({
     stdin: {
-      contents: 'export { default as app } from "./src/app"; export { pool } from "@workspace/db";',
+      contents: 'export { default as app } from "./src/app"; export { pool } from "@workspace/db"; export { default as router } from "./src/routes";',
       resolveDir: join(import.meta.dirname, ".."),
     },
-    bundle: true, platform: "node", format: "cjs", external: ["pg-native"], outfile,
+    bundle: true, platform: "node", format: "cjs", external: ["pg-native", "@node-rs/argon2"], outfile,
   });
   const api = require(outfile);
   pool = api.pool;
@@ -65,12 +66,15 @@ test("workout and profile API", { skip }, async (t) => {
   server = api.app.set("env", "test").listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${server.address().port}/api/`;
+  await testUpgrade(t, pool);
+  const { a, b } = await testAccounts(t, { base, pool, router: api.router });
+  const owner = (await (await a("auth/me")).json()).id;
   const get = async (path) => {
-    const response = await fetch(base + path);
+    const response = await a(path);
     assert.equal(response.status, 200, path);
     return response.json();
   };
-  const post = (path, body) => fetch(base + path, {
+  const post = (path, body) => a(path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const date = "2026-11-05";
@@ -127,7 +131,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await post(lifts, { ...payload, exercises: [first] })).status, 201);
   });
 
-  const edit = (path, body, method = "PATCH") => fetch(base + path, {
+  const edit = (path, body, method = "PATCH") => a(path, {
     method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
 
@@ -234,13 +238,13 @@ test("workout and profile API", { skip }, async (t) => {
     const extra = await (await post(path + "/exercises", block("New", set(95)))).json();
     assert.equal((await edit("exercises/" + extra.id, { exerciseName: "Extra" })).status, 200);
     const added = await (await post("exercises/" + extra.id + "/sets", { reps: 5, weightLbs: 15 })).json();
-    assert.equal((await fetch(base + "sets/" + added.id, { method: "DELETE" })).status, 204);
-    assert.equal((await fetch(base + "exercises/" + extra.id, { method: "DELETE" })).status, 204);
+    assert.equal((await a("sets/" + added.id, { method: "DELETE" })).status, 204);
+    assert.equal((await a("exercises/" + extra.id, { method: "DELETE" })).status, 204);
     assert.equal((await get(path)).exercises.length, 2);
   });
 
   const writeProfile = async (method, body, expected = 200, path = "profile") => {
-    const response = await fetch(base + path, {
+    const response = await a(path, {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     assert.equal(response.status, expected, method + " /" + path);
@@ -320,9 +324,9 @@ test("workout and profile API", { skip }, async (t) => {
     const sessionId = randomUUID();
     const program = { interval: "day", weeks: 1, sessions: [{ id: sessionId, sport: "cycling", date, title: "Easy" }] };
     const { rows: [plan] } = await pool.query(
-      "insert into training_plans(name, programming) values ('Legacy ride', $1) returning id", [program]);
+      "insert into training_plans(user_id, name, programming) values ($2, 'Legacy ride', $1) returning id", [program, owner]);
     const { rows: [ride] } = await pool.query(
-      "insert into training_activities(date,activity_type,duration_minutes) values ($1,'cycling',38) returning id", [date]);
+      "insert into training_activities(user_id,date,activity_type,duration_minutes) values ($2,$1,'cycling',38) returning id", [date, owner]);
     await pool.query("insert into plan_session_links(plan_id,session_id,status,training_activity_id) values ($1,$2,'completed',$3)",
       [plan.id, sessionId, ride.id]);
     const session = async () => (await get("plans/" + plan.id)).programming.sessions[0];
@@ -337,7 +341,7 @@ test("workout and profile API", { skip }, async (t) => {
   await t.test("0005 upgrades a populated 0004 twice and keeps every existing workout and plan", async () => {
     const program = { interval: "month", weeks: 1, sessions: [{ id: randomUUID(), sport: "run", date, title: "Tempo" }] };
     const { rows: [existing] } = await pool.query(
-      "insert into training_plans(name, programming) values ('Original', $1) returning *", [program]);
+      "insert into training_plans(user_id, name, programming) values ($2, 'Original', $1) returning *", [program, owner]);
     const sample = async () => (await pool.query(
       "select (select count(*) from runs) as runs, (select count(*) from lift_sessions) as lifts, (select count(*) from training_activities) as timed"
     )).rows[0];
@@ -384,7 +388,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await get("plans")).length, 1);
 
     const path = "plans/" + saved.id;
-    const update = sessions => fetch(base + path, {
+    const update = sessions => a(path, {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, updatedAt: saved.updatedAt, programming: { interval: "day", weeks: 1, sessions } }),
     });
@@ -396,7 +400,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.deepEqual((await shortened.json()).programming.sessions[1], planned(sessions[1]));
     assert.equal((await update(sessions)).status, 409);
     const revised = await get(path);
-    const patch = (id, body) => fetch(base + path + "/phases/" + id, {
+    const patch = (id, body) => a(path + "/phases/" + id, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     assert.equal((await patch(saved.phases[0].id, { notes: "Stale phase" })).status, 404);
@@ -424,10 +428,10 @@ test("workout and profile API", { skip }, async (t) => {
     const other = await (await post("plans", { ...body, name: "Other" })).json();
     const path = "plans/" + plan.id;
     const session = async i => (await get(path)).programming.sessions[i];
-    const put = (route, data) => fetch(base + route, {
+    const put = (route, data) => a(route, {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
     });
-    const del = route => fetch(base + route, { method: "DELETE" });
+    const del = route => a(route, { method: "DELETE" });
     const action = (i, command = "link", id = plan.id) =>
       "plans/" + id + "/sessions/" + (sessions[i]?.id ?? randomUUID()) + "/" + command;
     const create = async (route, data) => {
@@ -511,7 +515,7 @@ test("workout and profile API", { skip }, async (t) => {
     try {
       await client.query("begin");
       await client.query("alter table training_plan_phases drop column volume_targets");
-      const { rows: [plan] } = await client.query("insert into training_plans(name) values ('Upgrade') returning id");
+      const { rows: [plan] } = await client.query("insert into training_plans(user_id,name) values ($1,'Upgrade') returning id", [owner]);
       await client.query(`insert into training_plan_phases
         (plan_id, phase_name, week_start, week_end, weekly_mileage_target, weekly_strength_sessions, weekly_speed_sessions)
         values ($1, 'Base', 1, 3, 12.5, 3, 1), ($1, 'Build', 4, 6, 0, null, 2),
@@ -550,7 +554,7 @@ test("workout and profile API", { skip }, async (t) => {
     const created = await response.json();
     const path = "plans/" + created.id;
     const phaseId = created.phases[0].id;
-    const patch = data => fetch(base + path + "/phases/" + phaseId, {
+    const patch = data => a(path + "/phases/" + phaseId, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
     });
     assert.deepEqual((await get(path)).phases[0].volumeTargets, volumeTargets);
@@ -572,7 +576,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.deepEqual(updated.phases[0].volumeTargets, changed);
     assert.deepEqual(await stored(), { volume_targets: changed, weekly_mileage_target: null,
       weekly_strength_sessions: null, weekly_speed_sessions: 1 });
-    const stale = await fetch(base + path, { method: "PUT", headers: { "Content-Type": "application/json" },
+    const stale = await a(path, { method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, updatedAt: created.updatedAt }) });
     assert.equal(stale.status, 409);
 
@@ -630,7 +634,7 @@ test("workout and profile API", { skip }, async (t) => {
       delete process.env[key];
     }
     const redirect = async (path, headers) => {
-      const result = await fetch(base + "strava/" + path, { redirect: "manual", headers });
+      const result = await a("strava/" + path, { redirect: "manual", headers });
       assert.equal(result.status, 302);
       return result.headers;
     };
@@ -645,9 +649,16 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(params.get("redirect_uri"), base + "strava/callback");
     const cookie = auth.get("set-cookie").split(";")[0];
     assert.equal((await redirect("callback?code=sample&state=wrong", { cookie })).get("location"), destination + "error");
+    const callback = "strava/callback?code=sample&state=" + params.get("state");
+    const crossed = await b(callback, { redirect: "manual", headers: { cookie } });
+    assert.equal(crossed.headers.get("location"), destination + "error");
     assert.equal(exchanges, 0);
     assert.equal((await redirect("callback?code=sample&state=" + params.get("state"), { cookie })).get("location"), destination + "connected");
     assert.equal(exchanges, 1);
+    assert.equal((await get("strava/status")).connected, true);
+    assert.equal((await (await b("strava/status")).json()).connected, false);
+    assert.equal((await b("strava/import", { method: "POST" })).status, 409);
+    assert.equal((await b("strava/disconnect", { method: "DELETE" })).status, 204);
     assert.equal((await get("strava/status")).connected, true);
     const count = (await get("runs")).length;
     assert.equal((await (await post("strava/import?days=30", {})).json()).imported, 3);
@@ -660,16 +671,20 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(changed.status, 200);
     assert.equal((await changed.json()).stravaId, imported.stravaId);
     assert.equal((await (await post("strava/import?days=30", {})).json()).imported, 0);
-    assert.equal((await fetch(base + "strava/disconnect", { method: "DELETE" })).status, 204);
+    assert.equal((await a("strava/disconnect", { method: "DELETE" })).status, 204);
     assert.equal((await get("strava/status")).connected, false);
     const runs = await get("runs");
     assert.equal(runs.length, count + 3);
     assert.equal(runs.filter(r => r.stravaId).length, 3);
     assert.equal(runs.find(r => r.id === imported.id).notes, "Edited");
     assert.equal(runs.find(r => r.id === imported.id).distanceMiles, 5.1);
+    assert.deepEqual(await (await b("runs")).json(), []);
+    assert.equal((await redirect("callback?code=sample&state=" + params.get("state"), { cookie })).get("location"), destination + "error");
   });
 
   await t.test("weekly stats use local Mondays, count unweighted sessions and exclude future logs", async t => {
+    // Keep the authenticated fixture valid at the frozen chart date.
+    await pool.query("UPDATE user_sessions SET expires_at = '2030-04-01' WHERE user_id = $1", [owner]);
     t.mock.timers.enable({ apis: ["Date"], now: new Date("2030-03-11T12:00:00") });
     for (const date of ["2030-03-10", "2030-03-11", "2030-03-12"]) {
       assert.equal((await post("runs", { date, type: "Easy", distanceMiles: 2, durationSeconds: 1200 })).status, 201);
@@ -681,4 +696,6 @@ test("workout and profile API", { skip }, async (t) => {
     assert.deepEqual(strength.map(w => [w.week, w.sessionCount, w.tonnage]),
       [["2030-03-04", 1, 0], ["2030-03-11", 1, 0]]);
   });
+
+  await testOwnership(t, { base, a, b, pool });
 });

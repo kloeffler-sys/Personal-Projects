@@ -1,5 +1,5 @@
 import { db, stravaTokensTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const STRAVA_API_BASE = "https://www.strava.com/api/v3";
 const STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token";
@@ -19,6 +19,7 @@ export interface StravaActivity {
 }
 
 export interface StoredToken {
+  userId: number;
   athleteId: number;
   accessToken: string;
   refreshToken: string;
@@ -26,10 +27,11 @@ export interface StoredToken {
   athleteName: string | null;
 }
 
-export async function getStoredToken(): Promise<StoredToken | null> {
-  const [row] = await db.select().from(stravaTokensTable).limit(1);
+export async function getStoredToken(userId: number): Promise<StoredToken | null> {
+  const [row] = await db.select().from(stravaTokensTable).where(eq(stravaTokensTable.userId, userId));
   if (!row) return null;
   return {
+    userId,
     athleteId: row.athleteId,
     accessToken: row.accessToken,
     refreshToken: row.refreshToken,
@@ -75,7 +77,7 @@ export async function refreshTokenIfNeeded(token: StoredToken): Promise<StoredTo
       expiresAt: data.expires_at,
       updatedAt: new Date(),
     })
-    .where(eq(stravaTokensTable.athleteId, token.athleteId));
+    .where(and(eq(stravaTokensTable.userId, token.userId), eq(stravaTokensTable.athleteId, token.athleteId)));
 
   return { ...token, accessToken: data.access_token, refreshToken: data.refresh_token, expiresAt: data.expires_at };
 }
@@ -143,6 +145,8 @@ export function mapStravaType(sportType: string): string {
 // The local Vite proxy preserves its host and port. Only loopback origins
 // and the configured Replit domain may receive an OAuth authorization code.
 export function getCallbackUrl(host: string | undefined): string | null {
+  const origin = process.env.UFT_APP_ORIGIN;
+  if (origin) return origin + "/api/strava/callback";
   const domain = process.env["REPLIT_DEV_DOMAIN"]?.trim();
   if (domain) return `https://${domain}/api/strava/callback`;
   if (!host || !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(host)) return null;

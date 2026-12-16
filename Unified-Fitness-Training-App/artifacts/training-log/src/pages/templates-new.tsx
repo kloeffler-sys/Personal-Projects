@@ -1,3 +1,4 @@
+import { sessionFetch } from "@workspace/api-client-react"
 import { useEffect } from "react"
 import { useLocation, useParams } from "wouter"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -12,7 +13,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ArrowLeft, Plus, Trash2, GripVertical } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 
-const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -33,7 +33,7 @@ type FormValues = z.infer<typeof formSchema>
 // ─── API helpers ──────────────────────────────────────────────────────────────
 
 async function fetchTemplate(id: number) {
-  const r = await fetch(`${API}/api/templates/${id}`)
+  const r = await sessionFetch(`/api/templates/${id}`)
   if (!r.ok) throw new Error("Template not found")
   return r.json() as Promise<{
     id: number; name: string
@@ -42,9 +42,9 @@ async function fetchTemplate(id: number) {
 }
 
 async function saveTemplate(opts: { id?: number; body: object }) {
-  const url = opts.id != null ? `${API}/api/templates/${opts.id}` : `${API}/api/templates`
+  const url = opts.id != null ? `/api/templates/${opts.id}` : `/api/templates`
   const method = opts.id != null ? "PUT" : "POST"
-  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts.body) })
+  const r = await sessionFetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts.body) })
   if (!r.ok) throw new Error("Failed to save template")
   return r.json()
 }

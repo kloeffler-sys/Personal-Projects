@@ -1,8 +1,10 @@
+import { usersTable } from "./users";
 import type { Programming } from "@workspace/planning";
 import { pgTable, serial, text, integer, date, timestamp, jsonb } from "drizzle-orm/pg-core";
 
 export const trainingPlansTable = pgTable("training_plans", {
   id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => usersTable.id),
   name: text("name").notNull(),
   eventName: text("event_name"),
   targetDate: date("target_date", { mode: "string" }),

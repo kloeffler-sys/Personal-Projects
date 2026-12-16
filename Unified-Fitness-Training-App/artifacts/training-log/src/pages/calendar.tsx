@@ -1,4 +1,5 @@
 import { EditSessionLink } from "@/components/edit-session-link"
+import { sessionFetch } from "@workspace/api-client-react"
 import { useState, useCallback, useMemo } from "react"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
@@ -19,7 +20,6 @@ import { cn } from "@/lib/utils"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import "./calendar.css"
 
-const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -138,7 +138,7 @@ export default function CalendarPage() {
   const { data, isLoading, isError } = useQuery<CalendarData>({
     queryKey: ["calendar", year, month],
     queryFn: async () => {
-      const r = await fetch(`${API}/api/calendar?year=${year}&month=${month}`)
+      const r = await sessionFetch(`/api/calendar?year=${year}&month=${month}`)
       if (!r.ok) throw new Error("Failed to load calendar")
       return r.json()
     },

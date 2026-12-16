@@ -1,9 +1,9 @@
+import { sessionFetch } from "@workspace/api-client-react"
 import type { PlanTarget, Programming, VolumeTarget, ScheduledWorkout, WorkoutKind } from "@workspace/planning"
 
 import { localDateInput } from "./training"
 import type { Sport } from "@/workout/model"
 
-const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 export interface PlanPhase {
   id: number; planId: number; phaseName: string
@@ -26,14 +26,14 @@ export interface TrainingPlan {
 export interface PrebuiltTemplate { key: string; name: string; totalWeeks: number; focusAreas: string[] }
 
 export async function fetchPlans(): Promise<TrainingPlan[]> {
-  const r = await fetch(`${API}/api/plans`); if (!r.ok) throw new Error(); return r.json()
+  const r = await sessionFetch(`/api/plans`); if (!r.ok) throw new Error(); return r.json()
 }
 export async function fetchPrebuiltTemplates(): Promise<PrebuiltTemplate[]> {
-  const r = await fetch(`${API}/api/plans/prebuilt-templates`); if (!r.ok) throw new Error(); return r.json()
+  const r = await sessionFetch(`/api/plans/prebuilt-templates`); if (!r.ok) throw new Error(); return r.json()
 }
 
 export async function savePlan(body: object, id?: number) {
-  const response = await fetch(API + "/api/plans" + (id ? "/" + id : ""), {
+  const response = await sessionFetch("/api/plans" + (id ? "/" + id : ""), {
     method: id ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -52,7 +52,7 @@ export async function fetchPlannedStart(params: URLSearchParams, sport: Sport): 
   const planId = Number(params.get("planId"))
   const sessionId = params.get("sessionId")
   if (!Number.isSafeInteger(planId) || planId < 1 || !sessionId) throw new Error("Invalid plan link.")
-  const response = await fetch(API + "/api/plans/" + planId)
+  const response = await sessionFetch("/api/plans/" + planId)
   if (!response.ok) throw new Error("Couldn’t load this plan.")
   const plan: TrainingPlan = await response.json()
   const session = plan.programming.sessions.find(s => s.id === sessionId)
@@ -71,7 +71,7 @@ export type PlanAction =
 export async function changePlanLink(target: PlanTarget, action: PlanAction) {
   const { type, ...data } = action
   const path = "/api/plans/" + target.planId + "/sessions/" + target.sessionId + (type === "skip" ? "/skip" : "/link")
-  const response = await fetch(API + path, type === "unlink" ? { method: "DELETE" } : {
+  const response = await sessionFetch(path, type === "unlink" ? { method: "DELETE" } : {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
   })
   if (!response.ok) {

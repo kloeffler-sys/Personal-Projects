@@ -1,3 +1,4 @@
+import { sessionFetch } from "@workspace/api-client-react"
 import { useState } from "react"
 import { trainingDate } from "@/lib/training"
 import { useQuery } from "@tanstack/react-query"
@@ -12,7 +13,6 @@ import { formatWorkoutDuration as formatDuration } from "@/lib/workout-duration"
 import { Link } from "wouter"
 import { Trophy, Activity, Dumbbell, Calendar, ArrowRight } from "lucide-react"
 
-const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -39,13 +39,13 @@ interface LiftPR {
 // ─── API fetchers ─────────────────────────────────────────────────────────────
 
 async function fetchRunPRs(): Promise<RunPRs> {
-  const r = await fetch(`${API}/api/prs/runs`)
+  const r = await sessionFetch(`/api/prs/runs`)
   if (!r.ok) throw new Error("Failed to fetch run PRs")
   return r.json()
 }
 
 async function fetchLiftPRs(): Promise<LiftPR[]> {
-  const r = await fetch(`${API}/api/prs/lifts`)
+  const r = await sessionFetch(`/api/prs/lifts`)
   if (!r.ok) throw new Error("Failed to fetch lift PRs")
   return r.json()
 }

@@ -1,3 +1,4 @@
+import { usersTable } from "./users";
 import { integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 const notificationDefaults = {
@@ -7,7 +8,7 @@ const notificationDefaults = {
 };
 
 export const trainingProfileTable = pgTable("training_profile", {
-  id: integer("id").primaryKey().default(1),
+  userId: integer("user_id").primaryKey().references(() => usersTable.id),
   displayName: text("display_name"),
   dashboardModalities: jsonb("dashboard_modalities").$type<string[]>().notNull().default(["running", "strength"]),
   notificationPreferences: jsonb("notification_preferences").$type<typeof notificationDefaults>()

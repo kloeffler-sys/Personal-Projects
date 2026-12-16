@@ -109,7 +109,9 @@ export default function EditActivity() {
   const { updatedAt } = entry.session
   const provider = importInfo(entry.session).provider
   const sport = entry.kind === "lift" ? "strength" : entry.kind === "run" ? "run" : entry.session.activityType
-  const conflict = status(save.error) === 409
+  const problem = save.error && "data" in save.error ? save.error.data : null
+  const linkedSport = !!problem && typeof problem === "object" && "code" in problem && problem.code === "linked_sport"
+  const conflict = status(save.error) === 409 && !linkedSport
   const saving = save.isPending || query.isFetching
   const options = {
     saving,
@@ -135,6 +137,7 @@ export default function EditActivity() {
     </header>
     {save.error && <div ref={alert} role="alert" className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
       {status(save.error) === 404 || status(query.error) === 404 ? "This workout was deleted. Your changes were not saved."
+        : linkedSport ? "Unlink this workout from its planned session before changing the sport."
         : conflict ? "This workout changed since you opened it. Your edits have not been saved. Reload the latest session to edit it."
         : status(save.error) === 400 ? "Check the date, duration and other values before saving again."
         : "Unable to save your changes. Check your connection and try again."}

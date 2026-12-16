@@ -89,13 +89,17 @@ function localDay(now = new Date()) {
   return new Date(now.valueOf() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
-async function getFullPlan(planId: number) {
-  const [plan] = await db.select().from(trainingPlansTable).where(eq(trainingPlansTable.id, planId));
+function ownedPlan(userId: number, planId: number) {
+  return and(eq(trainingPlansTable.userId, userId), eq(trainingPlansTable.id, planId));
+}
+
+async function getFullPlan(userId: number, planId: number) {
+  const [plan] = await db.select().from(trainingPlansTable).where(ownedPlan(userId, planId));
   if (!plan) return null;
   const phases = await db
     .select()
     .from(trainingPlanPhasesTable)
-    .where(eq(trainingPlanPhasesTable.planId, planId))
+    .where(eq(trainingPlanPhasesTable.planId, plan.id))
     .orderBy(asc(trainingPlanPhasesTable.weekStart));
 
   const today = localDay();
@@ -120,7 +124,7 @@ async function getFullPlan(planId: number) {
     createdAt: plan.createdAt.toISOString(),
     updatedAt: plan.updatedAt.toISOString(),
     currentWeek,
-    programming: await withOutcomes(plan.id, plan.programming),
+    programming: await withOutcomes(userId, plan.id, plan.programming),
     daysRemaining,
     phases: phases.map(serializePhase),
   };
@@ -236,15 +240,16 @@ router.get("/plans/prebuilt-templates", (_req, res): void => {
 // ─── CRUD ─────────────────────────────────────────────────────────────────────
 
 // GET /plans
-router.get("/plans", async (_req, res): Promise<void> => {
-  const plans = await db.select().from(trainingPlansTable).orderBy(desc(trainingPlansTable.createdAt));
-  const full = await Promise.all(plans.map((p) => getFullPlan(p.id)));
+router.get("/plans", async (req, res): Promise<void> => {
+  const plans = await db.select({ id: trainingPlansTable.id }).from(trainingPlansTable)
+    .where(eq(trainingPlansTable.userId, req.userId)).orderBy(desc(trainingPlansTable.createdAt));
+  const full = await Promise.all(plans.map((p) => getFullPlan(req.userId, p.id)));
   res.json(full.filter(Boolean));
 });
 
 // The schedule and its complete outline are saved together. Never let a
 // shorter programming interval erase previously scheduled or past sessions.
-async function savePlan(body: unknown, id?: number) {
+async function savePlan(userId: number, body: unknown, id?: number) {
   const parsed = upsertPlanSchema.safeParse(body);
   if (!parsed.success) return { error: parsed.error.issues[0]!.message, status: 400 };
   const { phases, programming, updatedAt, ...values } = parsed.data;
@@ -266,7 +271,7 @@ async function savePlan(body: unknown, id?: number) {
   }
   return db.transaction(async tx => {
     const existing = id === undefined ? undefined :
-      (await tx.select().from(trainingPlansTable).where(eq(trainingPlansTable.id, id)).for("update"))[0];
+      (await tx.select().from(trainingPlansTable).where(ownedPlan(userId, id)).for("update"))[0];
     if (id !== undefined && !existing) return { error: "Plan not found.", status: 404 };
     if (existing && updatedAt && updatedAt !== existing.updatedAt.toISOString()) {
       return { error: "This plan has changed. Reopen it before making edits.", status: 409 };
@@ -308,8 +313,8 @@ async function savePlan(body: unknown, id?: number) {
       startDate: startDate ?? null, targetDate: targetDate ?? null, prebuiltKey: prebuiltKey ?? null,
       programming: schedule, updatedAt: new Date() };
     const [saved] = existing
-      ? await tx.update(trainingPlansTable).set(row).where(eq(trainingPlansTable.id, existing.id)).returning()
-      : await tx.insert(trainingPlansTable).values(row).returning();
+      ? await tx.update(trainingPlansTable).set(row).where(ownedPlan(userId, existing.id)).returning()
+      : await tx.insert(trainingPlansTable).values({ ...row, userId }).returning();
     if (phases || !existing) {
       if (existing) await tx.delete(trainingPlanPhasesTable).where(eq(trainingPlanPhasesTable.planId, existing.id));
       await insertPhases(tx, saved!.id, phases ?? generatePhases(values.totalWeeks, values.focusAreas));
@@ -319,15 +324,15 @@ async function savePlan(body: unknown, id?: number) {
 }
 
 router.post("/plans", async (req, res) => {
-  const result = await savePlan(req.body);
-  res.status(result.status).json("error" in result ? { error: result.error } : await getFullPlan(result.id));
+  const result = await savePlan(req.userId, req.body);
+  res.status(result.status).json("error" in result ? { error: result.error } : await getFullPlan(req.userId, result.id));
 });
 
 // GET /plans/:id
 router.get("/plans/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params["id"]!, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const plan = await getFullPlan(id);
+  const plan = await getFullPlan(req.userId, id);
   if (!plan) { res.status(404).json({ error: "Plan not found" }); return; }
   res.json(plan);
 });
@@ -335,8 +340,8 @@ router.get("/plans/:id", async (req, res): Promise<void> => {
 router.put("/plans/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) { res.status(400).json({ error: "Invalid id" }); return; }
-  const result = await savePlan(req.body, id);
-  res.status(result.status).json("error" in result ? { error: result.error } : await getFullPlan(result.id));
+  const result = await savePlan(req.userId, req.body, id);
+  res.status(result.status).json("error" in result ? { error: result.error } : await getFullPlan(req.userId, result.id));
 });
 
 // PATCH /plans/:id/notes — quick notes update
@@ -346,7 +351,7 @@ router.patch("/plans/:id/notes", async (req, res): Promise<void> => {
   const parsed = phaseSchema.pick({ notes: true }).safeParse(req.body);
   if (!parsed.success || parsed.data.notes === undefined) { res.status(400).json({ error: "Invalid notes" }); return; }
   const [updated] = await db.update(trainingPlansTable).set({ notes: parsed.data.notes, updatedAt: new Date() })
-    .where(eq(trainingPlansTable.id, id)).returning({ id: trainingPlansTable.id });
+    .where(ownedPlan(req.userId, id)).returning({ id: trainingPlansTable.id });
   if (!updated) { res.status(404).json({ error: "Plan not found" }); return; }
   res.json({ ok: true });
 });
@@ -383,10 +388,10 @@ router.patch("/plans/:id/phases/:phaseId", async (req, res): Promise<void> => {
   const found = await db.transaction(async tx => {
     // Lock in the same order as a full plan edit, and update its revision so
     // a stale editor cannot overwrite changes made in the quick editor.
-    const [plan] = await tx.select({ updatedAt: trainingPlansTable.updatedAt }).from(trainingPlansTable)
-      .where(eq(trainingPlansTable.id, planId)).for("update");
+    const [plan] = await tx.select({ id: trainingPlansTable.id, updatedAt: trainingPlansTable.updatedAt }).from(trainingPlansTable)
+      .where(ownedPlan(req.userId, planId)).for("update");
     if (!plan) return false;
-    const match = and(eq(trainingPlanPhasesTable.id, phaseId), eq(trainingPlanPhasesTable.planId, planId));
+    const match = and(eq(trainingPlanPhasesTable.id, phaseId), eq(trainingPlanPhasesTable.planId, plan.id));
     const [phase] = await tx.select().from(trainingPlanPhasesTable).where(match).for("update");
     if (!phase) return false;
     await tx.update(trainingPlanPhasesTable).set({
@@ -394,7 +399,7 @@ router.patch("/plans/:id/phases/:phaseId", async (req, res): Promise<void> => {
       notes: patch.notes, weeklySpeedSessions: patch.weeklySpeedSessions,
     }).where(match);
     const updatedAt = new Date(Math.max(Date.now(), plan.updatedAt.getTime() + 1));
-    await tx.update(trainingPlansTable).set({ updatedAt }).where(eq(trainingPlansTable.id, planId));
+    await tx.update(trainingPlansTable).set({ updatedAt }).where(ownedPlan(req.userId, plan.id));
     return true;
   });
   if (!found) { res.status(404).json({ error: "Phase not found" }); return; }
@@ -405,7 +410,7 @@ router.patch("/plans/:id/phases/:phaseId", async (req, res): Promise<void> => {
 router.delete("/plans/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params["id"]!, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const [deleted] = await db.delete(trainingPlansTable).where(eq(trainingPlansTable.id, id)).returning();
+  const [deleted] = await db.delete(trainingPlansTable).where(ownedPlan(req.userId, id)).returning();
   if (!deleted) { res.status(404).json({ error: "Plan not found" }); return; }
   res.sendStatus(204);
 });

@@ -1,3 +1,4 @@
+import { AccountSettings } from "@/components/auth-gate"
 import { Link, useLocation } from "wouter"
 import { Bell, LayoutDashboard, Palette, Plug } from "lucide-react"
 import { AppearanceSettings } from "@/components/appearance-settings"
@@ -35,7 +36,10 @@ export default function SettingsPage() {
   const current = sections.find(item => item.path === path) ?? sections[0]
 
   return <div className="mx-auto max-w-4xl space-y-6 pb-4">
-    <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
+      <AccountSettings />
+    </div>
     <nav aria-label="Settings sections" className="grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1.5 lg:grid-cols-4">
       {sections.map(({ path, label, icon: Icon }) => (
         <Link key={path} href={path} aria-current={path === current.path ? "page" : undefined}

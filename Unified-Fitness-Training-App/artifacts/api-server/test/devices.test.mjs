@@ -89,7 +89,12 @@ test("device connection routes", async t => {
     platform: "node", bundle: true, format: "cjs", outfile,
   });
   const router = createRequire(import.meta.url)(outfile).default;
-  server = express().use(express.json()).use("/api", router).listen(0, "127.0.0.1");
+  server = express().use(express.json()).use((req, _res, next) => {
+    // Stand-in for the authenticated user in this provider-only suite.
+    req.userId = req.get("X-Test-Athlete") === "B" ? 2 : 1;
+    req.sessionHash = "test-session-" + req.userId;
+    next();
+  }).use("/api", router).listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = "http://127.0.0.1:" + server.address().port + "/api/devices/";
 
@@ -143,14 +148,19 @@ test("device connection routes", async t => {
     assert.deepEqual(res.data, { connected: true });
     assert.notEqual(res.cookie, "uft_devices=chosen-by-client");
     assert.deepEqual(await status("garmin", res.cookie), { connected: true });
+    const other = { "X-Test-Athlete": "B" };
+    assert.equal((await request("garmin/status", res.cookie, null, other)).data.connected, false);
+    assert.equal((await request("garmin/preview", res.cookie, {}, other)).status, 409);
+    await request("garmin/disconnect", res.cookie, {}, other);
+    assert.deepEqual(await status("garmin", res.cookie), { connected: true });
     assert.deepEqual(await status("garmin"), { connected: false });
-    assert.equal((await request("garmin/preview", undefined, {})).status, 401);
+    assert.equal((await request("garmin/preview", undefined, {})).status, 409);
     assert.equal((await request("garmin/disconnect", res.cookie, {}, { Origin: "https://other.example" })).status, 403);
     const preview = await request("garmin/preview", res.cookie, {});
     assert.equal(preview.status, 200);
     assert.equal(preview.data.activities[0].sportLabel, "cycling");
     calls.revokedGarmin = true;
-    assert.equal((await request("garmin/preview", res.cookie, {})).status, 401);
+    assert.equal((await request("garmin/preview", res.cookie, {})).status, 409);
     assert.deepEqual(await status("garmin", res.cookie), { connected: false });
     calls.revokedGarmin = false;
   });
@@ -161,6 +171,7 @@ test("device connection routes", async t => {
     assert.notEqual(owner.cookie, other.cookie);
     assert.notEqual(owner.path, other.path);
     assert.equal(await callback(owner.path), returnPath + "failed");
+    assert.equal((await request(owner.path, owner.cookie, null, { "X-Test-Athlete": "B" })).location, returnPath + "failed");
     assert.equal(await callback(owner.path, other.cookie), returnPath + "failed");
     assert.equal(await callback(other.path, owner.cookie), returnPath + "failed");
     assert.deepEqual(calls.codes, []);
@@ -169,7 +180,7 @@ test("device connection routes", async t => {
     assert.deepEqual(calls.codes, ["privateCode"]);
     assert.deepEqual(await status("coros", owner.cookie), { connected: true });
     assert.deepEqual(await status("coros", other.cookie), { connected: false });
-    assert.equal((await request("coros/preview", other.cookie, {})).status, 401);
+    assert.equal((await request("coros/preview", other.cookie, {})).status, 409);
     const preview = await request("coros/preview", owner.cookie, {});
     assert.equal(preview.status, 200);
     assert.deepEqual(preview.data.activities.map(row => row.sportLabel), ["trailRunning", "cycling", "running"]);
@@ -178,7 +189,7 @@ test("device connection routes", async t => {
     assert.equal(result.data.connected, false);
     assert.ok(result.data.warning);
     assert.deepEqual(calls.revoked.sort(), ["privateAccess", "privateRefresh"]);
-    assert.equal((await request("coros/preview", owner.cookie, {})).status, 401);
+    assert.equal((await request("coros/preview", owner.cookie, {})).status, 409);
     calls.rejectRevoke = false;
   });
 

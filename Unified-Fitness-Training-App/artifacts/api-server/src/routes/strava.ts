@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import cookieParser from "cookie-parser";
 import { Router, type IRouter } from "express";
 import { db, runsTable, stravaTokensTable } from "@workspace/db";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   getStoredToken,
   refreshTokenIfNeeded,
@@ -18,6 +18,10 @@ const router: IRouter = Router();
 
 const stateCookie = "uft_strava_state";
 const callbackPath = "/api/strava/callback";
+const grants = new Map<string, { userId: number; sessionHash: string; expires: number }>();
+setInterval(() => {
+  for (const [id, grant] of grants) if (grant.expires <= Date.now()) grants.delete(id);
+}, 60_000).unref();
 
 function settingsUrl(status: "connected" | "denied" | "misconfigured" | "error"): string {
   // A relative Location keeps the browser on the same preview host and port.
@@ -33,7 +37,7 @@ function credentials() {
 }
 
 router.get("/strava/status", async (req, res): Promise<void> => {
-  const token = await getStoredToken();
+  const token = await getStoredToken(req.userId);
   res.set("Cache-Control", "no-store").json({
     configured: Boolean(credentials() && getCallbackUrl(req.get("host"))),
     connected: Boolean(token),
@@ -49,6 +53,8 @@ router.get("/strava/auth", (req, res): void => {
     return;
   }
   const state = randomUUID();
+  if (grants.size >= 1000) { res.redirect(settingsUrl("error")); return; }
+  grants.set(state, { userId: req.userId, sessionHash: req.sessionHash, expires: Date.now() + 600_000 });
   res.cookie(stateCookie, state, {
     path: callbackPath, sameSite: "lax", httpOnly: true, secure: callback.startsWith("https:"), maxAge: 10 * 60_000,
   });
@@ -78,12 +84,16 @@ router.get("/strava/callback", cookieParser(), async (req, res): Promise<void> =
     res.redirect(settingsUrl("misconfigured"));
     return;
   }
-  if (typeof state !== "string" || !state || state !== expectedState) {
+  const grant = typeof state === "string" ? grants.get(state) : undefined;
+  if (!grant || grant.expires <= Date.now() || grant.sessionHash !== req.sessionHash ||
+      typeof state !== "string" || state !== expectedState) {
     res.redirect(settingsUrl("error"));
     return;
   }
 
   try {
+    grants.delete(state);
+    const { userId } = grant;
     const tokenResp = await fetch("https://www.strava.com/oauth/token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -112,6 +122,7 @@ router.get("/strava/callback", cookieParser(), async (req, res): Promise<void> =
     await db
       .insert(stravaTokensTable)
       .values({
+        userId,
         athleteId: data.athlete.id,
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
@@ -120,8 +131,9 @@ router.get("/strava/callback", cookieParser(), async (req, res): Promise<void> =
         athleteName,
       })
       .onConflictDoUpdate({
-        target: stravaTokensTable.athleteId,
+        target: stravaTokensTable.userId,
         set: {
+          athleteId: data.athlete.id,
           accessToken: data.access_token,
           refreshToken: data.refresh_token,
           expiresAt: data.expires_at,
@@ -138,16 +150,16 @@ router.get("/strava/callback", cookieParser(), async (req, res): Promise<void> =
 
 // POST /strava/import?days=90 — pull recent Strava runs, skip duplicates
 router.post("/strava/import", async (req, res): Promise<void> => {
-  let token = await getStoredToken();
+  let token = await getStoredToken(req.userId);
   if (!token) {
-    res.status(401).json({ error: "Not connected to Strava. Connect first." });
+    res.status(409).json({ error: "Not connected to Strava. Connect first." });
     return;
   }
 
   try {
     token = await refreshTokenIfNeeded(token);
   } catch {
-    res.status(401).json({ error: "Token refresh failed. Please reconnect Strava." });
+    res.status(409).json({ error: "Token refresh failed. Please reconnect Strava." });
     return;
   }
 
@@ -177,7 +189,7 @@ router.post("/strava/import", async (req, res): Promise<void> => {
   const existing = await db
     .select({ stravaId: runsTable.stravaId })
     .from(runsTable)
-    .where(inArray(runsTable.stravaId, stravaIds));
+    .where(and(eq(runsTable.userId, req.userId), inArray(runsTable.stravaId, stravaIds)));
   const existingIds = new Set(existing.map((r) => r.stravaId));
 
   const toInsert = runActivities.filter((a) => !existingIds.has(String(a.id)));
@@ -188,6 +200,7 @@ router.post("/strava/import", async (req, res): Promise<void> => {
   }
 
   const rows = toInsert.map((a) => ({
+    userId: req.userId,
     date: a.start_date_local.slice(0, 10),
     distanceMiles: String(metersToMiles(a.distance).toFixed(3)),
     durationSeconds: a.moving_time,
@@ -199,18 +212,20 @@ router.post("/strava/import", async (req, res): Promise<void> => {
     stravaId: String(a.id),
   }));
 
-  await db.insert(runsTable).values(rows);
+  const inserted = await db.insert(runsTable).values(rows).onConflictDoNothing({
+    target: [runsTable.userId, runsTable.stravaId],
+  }).returning({ id: runsTable.id });
 
   res.json({
-    imported: toInsert.length,
-    skipped: runActivities.length - toInsert.length,
-    message: `Imported ${toInsert.length} run${toInsert.length !== 1 ? "s" : ""} from Strava.`,
+    imported: inserted.length,
+    skipped: runActivities.length - inserted.length,
+    message: `Imported ${inserted.length} run${inserted.length !== 1 ? "s" : ""} from Strava.`,
   });
 });
 
 // DELETE /strava/disconnect
-router.delete("/strava/disconnect", async (_req, res): Promise<void> => {
-  await db.delete(stravaTokensTable);
+router.delete("/strava/disconnect", async (req, res): Promise<void> => {
+  await db.delete(stravaTokensTable).where(eq(stravaTokensTable.userId, req.userId));
   res.sendStatus(204);
 });
 
