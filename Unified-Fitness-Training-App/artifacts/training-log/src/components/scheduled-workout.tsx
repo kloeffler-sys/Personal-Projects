@@ -51,28 +51,12 @@ function MatchList({ session, pending, submit }: {
   </div>
 }
 
-type Props = { planId: number; session: ScheduledWorkout; planName?: string }
+type Props = { planId: number; session: ScheduledWorkout; planName?: string; readOnly?: boolean }
 
-export function ScheduledWorkoutCard({ planId, session, planName }: Props) {
-  const [dialog, setDialog] = useState<"skip" | "link" | null>(null)
-  const [reason, setReason] = useState("")
-  const client = useQueryClient()
-  const { toast } = useToast()
+export function ScheduledWorkoutCard({ planId, session, planName, readOnly = false }: Props) {
   const status = sessionStatus(session)
   const completed = status === "completed"
   const skipped = status === "skipped"
-  const query = new URLSearchParams({ type: session.sport, planId: String(planId), sessionId: session.id })
-  const change = useMutation({
-    mutationFn: (action: PlanAction) => changePlanLink({ planId, sessionId: session.id }, action),
-    onSuccess: async (_, action) => {
-      await client.invalidateQueries({ queryKey: ["plans"] })
-      setDialog(null)
-      setReason("")
-      toast({ title: action.type === "link" ? "Workout linked" : action.type === "skip" ? "Session skipped" : "Returned to planned" })
-    },
-    onError: () => { void client.invalidateQueries({ queryKey: ["plans"] }) },
-  })
-  const failure = change.isError && <p role="alert" className="text-sm text-destructive">{change.error.message}</p>
   const workout = session.workout
   const Icon = completed ? CheckCircle2 : skipped ? SkipForward : CalendarClock
   return <article className={cn("space-y-2 rounded-xl border p-3 text-sm",
@@ -91,11 +75,41 @@ export function ScheduledWorkoutCard({ planId, session, planName }: Props) {
     {skipped && session.skipReason && <p className="break-words text-xs">{session.skipReason}</p>}
     {workout && <div>
       <p className="font-medium">{planComparison(session.durationMinutes, workout)}</p>
-      <Link className="inline-flex items-center gap-1 py-1 text-xs font-medium text-primary hover:underline"
+      {readOnly ? (workout.date !== session.date && <p className="text-xs text-muted-foreground">Logged {shortDate(workout.date)}</p>) :
+        <Link className="inline-flex items-center gap-1 py-1 text-xs font-medium text-primary hover:underline"
         href={workout.kind === "lift" ? "/lifts/" + workout.workoutId : "/workout?tab=history&" + workout.kind + "=" + workout.workoutId}>
         View workout{workout.date !== session.date && " · " + shortDate(workout.date)}<ExternalLink className="size-3" />
-      </Link>
+        </Link>}
     </div>}
+    {!readOnly && <ScheduledWorkoutActions planId={planId} session={session} />}
+    {planName && <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
+      <span className="min-w-0 truncate text-muted-foreground">{planName}</span>
+      <Link href={"/progress?tab=plans&edit=" + planId} className="shrink-0 font-medium text-primary hover:underline">Edit plan</Link>
+    </div>}
+  </article>
+}
+
+export function ScheduledWorkoutActions({ planId, session }: Pick<Props, "planId" | "session">) {
+  const [dialog, setDialog] = useState<"skip" | "link" | null>(null)
+  const [reason, setReason] = useState("")
+  const client = useQueryClient()
+  const { toast } = useToast()
+  const status = sessionStatus(session)
+  const completed = status === "completed"
+  const query = new URLSearchParams({ type: session.sport, planId: String(planId), sessionId: session.id })
+  const change = useMutation({
+    mutationKey: ["plan-result", planId],
+    mutationFn: (action: PlanAction) => changePlanLink({ planId, sessionId: session.id }, action),
+    onSuccess: async (_, action) => {
+      await client.invalidateQueries({ queryKey: ["plans"] })
+      setDialog(null)
+      setReason("")
+      toast({ title: action.type === "link" ? "Workout linked" : action.type === "skip" ? "Session skipped" : "Returned to planned" })
+    },
+    onError: () => { void client.invalidateQueries({ queryKey: ["plans"] }) },
+  })
+  const failure = change.isError && <p role="alert" className="text-sm text-destructive">{change.error.message}</p>
+  return <>
     {status !== "planned" ?
       <Button size="sm" variant="outline" disabled={change.isPending} className="gap-1.5 text-xs" onClick={() => change.mutate({ type: "unlink" })}>
         <Undo2 className="size-3.5" />{completed ? "Unlink workout" : "Undo skip"}
@@ -108,10 +122,6 @@ export function ScheduledWorkoutCard({ planId, session, planName }: Props) {
       </div>
     )}
     {!dialog && failure}
-    {planName && <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
-      <span className="min-w-0 truncate text-muted-foreground">{planName}</span>
-      <Link href={"/progress?tab=plans&edit=" + planId} className="shrink-0 font-medium text-primary hover:underline">Edit plan</Link>
-    </div>}
     <Dialog open={dialog !== null} onOpenChange={open => {
       if (!open && !change.isPending) { setDialog(null); setReason(""); change.reset() }
     }}>
@@ -128,5 +138,5 @@ export function ScheduledWorkoutCard({ planId, session, planName }: Props) {
         {failure}
       </DialogContent>
     </Dialog>
-  </article>
+  </>
 }

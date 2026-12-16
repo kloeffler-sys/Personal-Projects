@@ -8,6 +8,23 @@ export type BodyType<T> = T;
 
 export type AuthTokenGetter = () => Promise<string | null> | string | null;
 
+let session: { athleteId: number; expired: () => void } | undefined;
+
+export function bindAthlete(athleteId: number, expired: () => void) {
+  session = { athleteId, expired };
+}
+
+// Both generated and handwritten requests use the cookie. The optional user
+// hint lets the API reject an old tab after a different account signs in.
+export async function sessionFetch(input: RequestInfo | URL, init: RequestInit = {}) {
+  const current = session;
+  const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, init.headers);
+  if (current) headers.set("X-UFT-Athlete", String(current.athleteId));
+  const response = await fetch(input, { ...init, headers });
+  if (response.status === 401 && current && session === current) current.expired();
+  return response;
+}
+
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 
@@ -360,7 +377,7 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { ...init, method, headers });
+  const response = await sessionFetch(input, { ...init, method, headers });
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);

@@ -1,4 +1,5 @@
-import { pgTable, serial, text, integer, numeric, timestamp } from "drizzle-orm/pg-core";
+import type { VolumeTarget } from "@workspace/planning";
+import { pgTable, serial, text, integer, numeric, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { trainingPlansTable } from "./training-plans";
 
 export const trainingPlanPhasesTable = pgTable("training_plan_phases", {
@@ -7,6 +8,7 @@ export const trainingPlanPhasesTable = pgTable("training_plan_phases", {
   phaseName: text("phase_name").notNull(), // Base | Build | Peak | Taper
   weekStart: integer("week_start").notNull(),
   weekEnd: integer("week_end").notNull(),
+  volumeTargets: jsonb("volume_targets").$type<VolumeTarget[]>().notNull().default([]),
   weeklyMileageTarget: numeric("weekly_mileage_target", { precision: 6, scale: 1 }),
   weeklyStrengthSessions: integer("weekly_strength_sessions"),
   weeklySpeedSessions: integer("weekly_speed_sessions"),

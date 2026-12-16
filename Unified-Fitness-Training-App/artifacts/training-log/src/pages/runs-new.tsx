@@ -3,9 +3,10 @@ import { useLocation } from "wouter"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { useCreateRun } from "@workspace/api-client-react"
+import { useCreateRun, type Run, type RunInput } from "@workspace/api-client-react"
 import { useLoggedWorkout } from "@/hooks/use-logged-workout"
 import type { PlannedStart } from "@/lib/plans"
+import { type EditMode, runPayload, runValues } from "@/lib/edit-session"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,9 +25,9 @@ const formSchema = z.object({
   durationMinutes: z.coerce.number().int().nonnegative(),
   durationSecondsPart: z.coerce.number().int().min(0).max(59).default(0),
   type: z.string().min(1, "Type is required"),
-  avgHr: z.coerce.number().min(30).max(250).optional().or(z.literal('')),
-  maxHr: z.coerce.number().min(30).max(250).optional().or(z.literal('')),
-  elevationGainFeet: z.coerce.number().min(0).optional().or(z.literal('')),
+  avgHr: z.literal("").or(z.coerce.number().int().min(0)).optional(),
+  maxHr: z.literal("").or(z.coerce.number().int().min(0)).optional(),
+  elevationGainFeet: z.literal("").or(z.coerce.number().int().min(0)).optional(),
   rpe: z.coerce.number().min(1).max(10).optional().or(z.literal('')),
   treadmill: z.boolean().default(false),
   inclinePercent: z.literal("").or(z.coerce.number().min(0).max(30)),
@@ -35,7 +36,7 @@ const formSchema = z.object({
   path: ["durationMinutes"], message: "Enter a duration of at least one second.",
 })
 
-export default function LogRunForm({ planned }: { planned?: PlannedStart }) {
+export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; edit?: EditMode<Run, RunInput> }) {
   const { clientSessionId, mutation } = useLoggedWorkout(planned, "run", "Run saved")
   const [, setLocation] = useLocation()
   const { toast } = useToast()
@@ -43,7 +44,7 @@ export default function LogRunForm({ planned }: { planned?: PlannedStart }) {
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: {
+    defaultValues: edit ? runValues(edit.session) : {
       date: planned?.date ?? localDateInput(),
       distanceMiles: 0,
       durationMinutes: 0,
@@ -68,23 +69,9 @@ export default function LogRunForm({ planned }: { planned?: PlannedStart }) {
   const pace = distance > 0 && totalSeconds > 0 ? (totalSeconds / 60) / distance : null
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    const totalSecs = (values.durationMinutes * 60) + values.durationSecondsPart
-
-    createRun.mutate({
-      data: {
-        date: values.date, clientSessionId,
-        distanceMiles: values.distanceMiles,
-        durationSeconds: totalSecs,
-        type: values.type,
-        treadmill: values.treadmill,
-        inclinePercent: values.treadmill && values.inclinePercent !== "" ? Number(values.inclinePercent) : null,
-        avgHr: values.avgHr ? Number(values.avgHr) : undefined,
-        maxHr: values.maxHr ? Number(values.maxHr) : undefined,
-        elevationGainFeet: values.elevationGainFeet ? Number(values.elevationGainFeet) : undefined,
-        rpe: values.rpe ? Number(values.rpe) : undefined,
-        notes: values.notes || undefined,
-      }
-    }, {
+    const data = runPayload(values)
+    if (edit) return edit.save(data)
+    createRun.mutate({ data: { ...data, clientSessionId } }, {
       onSuccess: saved => {
         setLocation(`/workout?tab=history&run=${saved.id}`, { replace: true })
       },
@@ -122,14 +109,14 @@ export default function LogRunForm({ planned }: { planned?: PlannedStart }) {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Run Type</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <Select onValueChange={value => { field.onChange(value); edit?.changed() }} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select type" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {runTypes.map(t => (
+                          {Array.from(new Set([...runTypes, field.value])).map(t => (
                             <SelectItem key={t} value={t}>{t}</SelectItem>
                           ))}
                         </SelectContent>
@@ -180,7 +167,7 @@ export default function LogRunForm({ planned }: { planned?: PlannedStart }) {
                       <FormItem>
                         <FormLabel>Distance (miles)</FormLabel>
                         <FormControl>
-                          <Input type="number" step="0.01" min="0" placeholder="0.00" {...field} className="font-mono text-lg" />
+                          <Input type="number" step="0.001" min="0" placeholder="0.00" {...field} className="font-mono text-lg" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -294,9 +281,9 @@ export default function LogRunForm({ planned }: { planned?: PlannedStart }) {
               />
 
               <div className="flex justify-end gap-4 pt-4 border-t border-border/50">
-                <Button type="button" variant="ghost" onClick={() => setLocation("/activities/new")}>Cancel</Button>
-                <Button type="submit" disabled={createRun.isPending} className="font-bold">
-                  {createRun.isPending ? "Saving..." : "Save run"}
+                <Button type="button" variant="ghost" onClick={edit ? edit.cancel : () => setLocation("/activities/new")}>Cancel</Button>
+                <Button type="submit" disabled={createRun.isPending || edit?.saving} className="font-bold">
+                  {createRun.isPending || edit?.saving ? "Saving…" : edit ? "Save changes" : "Save run"}
                 </Button>
               </div>
             </form>

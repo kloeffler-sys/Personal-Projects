@@ -6,7 +6,7 @@ import { ThemeProvider } from 'next-themes';
 import { Layout } from '@/components/layout';
 
 import WorkoutPage from '@/pages/workout';
-import { WorkoutProvider } from '@/workout/store';
+import { AuthGate } from '@/components/auth-gate';
 import NotFound from '@/pages/not-found';
 import Dashboard from '@/pages/dashboard';
 import LiftDetail from '@/pages/lifts-detail';
@@ -17,6 +17,7 @@ import TemplateForm from '@/pages/templates-new';
 import PRs from '@/pages/prs';
 import Profile from '@/pages/profile';
 import SettingsPage from '@/pages/settings';
+import EditActivity from '@/pages/activities-edit';
 import NewActivity from '@/pages/activities-new';
 
 const queryClient = new QueryClient();
@@ -34,6 +35,7 @@ function Router() {
         </Route>
         <Route path="/runs/new"><Redirect replace to="/activities/new?type=run" /></Route>
         <Route path="/activities/new" component={NewActivity} />
+        <Route path="/activities/:kind/:id/edit" component={EditActivity} />
         <Route path="/profile" component={Profile} />
         <Route path="/settings/:section?" component={SettingsPage} />
         
@@ -65,9 +67,9 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-            <WorkoutProvider>
+            <AuthGate>
               <Router />
-            </WorkoutProvider>
+            </AuthGate>
           </WouterRouter>
           <Toaster />
         </TooltipProvider>

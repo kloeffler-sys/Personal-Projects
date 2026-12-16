@@ -144,3 +144,57 @@ A check mark pairs the target with the actual result. A skipped session is struc
 - All 51 frontend tests passed in America/Chicago, UTC and Pacific/Auckland. New cases cover sport and date matching, exact durations, attaching a strength template and restoring a draft with its plan IDs.
 - All 31 API checks passed. A disposable PostgreSQL database exercised the fresh schema push and two applications of migration 0005 over a populated 0004 schema. The original plan and workout counts were preserved.
 - A scheduled 45-minute ride linked to a 38-minute result kept one ride and 2,280 seconds in the activity data for Dashboard and Progress. Calendar totals stayed at 38 minutes. The API also rejected conflicting links, stale edits and changes outside the programming window. Unlinking, skipping, removing a session and deleting a workout all preserved the expected history.
+
+## December 16, 2026 · Editing saved workouts
+
+All seven sports now have **Edit** in Workout history, on completed Calendar entries and beside recent dashboard activities. The strength detail page offers the same editor. The manual forms load saved fields, including exact seconds, run incline, heart rate, exercise notes and effort for each set. Strength workouts support adding, removing and moving exercises and sets. Saving refreshes history, totals, charts and records. Unsaved edits prompt before leaving.
+
+The API accepts timed activity updates and full strength replacements. All three edit paths compare the loaded revision under a row lock. A stale save returns HTTP 409 and the editor offers **Reload session**. A full strength replacement commits the session, exercises and sets together. Individual exercise and set changes also advance the session revision. All three tables already have `updated_at`, so no migration was needed.
+
+Imported workouts retain Strava IDs, retry IDs and the original device start marker. File and account previews check the full log for those keys because a workout can move to a different date. Changes stay local to the training log. Timed activities can switch between Bike, Swim, Elliptical, StairMaster and Sauna. Switching between those activities, a run and a strength workout requires deleting and logging again.
+
+### Verification
+
+- Regenerated the API client and validators. The frozen install, workspace type checks and production build passed. The existing Vite tooltip source map and bundle size warnings remain.
+- All 51 client tests passed in each of America/Chicago, UTC and Pacific/Auckland. Coverage includes duration rounding, minute-only records, zero elevation, set ordering, optional fields, device import matching and unsaved Back navigation.
+- All 32 API tests passed using a disposable PostgreSQL database and simulated provider responses. Tests covered every timed sport, concurrent run saves, stale edits, changes through individual set routes, rollback after a forced database failure and a repeated Strava import after an edit. The cycling test compared records and weekly totals computed from the API list responses, plus the Calendar response, before and after changing distance and time.
+- In Chrome at 390 × 844, edited a treadmill run from the dashboard and a ride from Calendar, triggered a stale save and reloaded the newer notes. Reordered sets and exercises from History and verified the weight and effort after saving. The first browser Back check exposed an early route change. After registering the guard before the router, declining Back twice, Cancel and an app link each kept the edited weight visible. Confirming discard left the saved workout unchanged, and an untouched form closed without a prompt.
+
+Combined export and real provider testing remain open.
+
+## December 16, 2026 · Athlete accounts and private training logs
+
+**Sign-in** protects workouts, plans, profiles, exports and connected services. After sign-in, the athlete returns to the screen they requested. Settings shows the current email and a sign-out button. Expired sessions can resume a draft after the same athlete signs back in. Explicit sign-out or a change of athlete clears the draft and cached training data.
+
+**Existing logs** move to one owner with [migration 0007](lib/db/migrations/0007_accounts.sql). The owner claims the log with a private setup code and the configured email, if supplied. A clean installation uses ordinary signup. The Replit post-merge hook leaves database upgrades to the explicit migration steps.
+
+### Security choices
+
+- Argon2id password hashes use 64 MiB of memory and three iterations. Login rotates the 256-bit random session token. PostgreSQL stores its SHA-256 digest and a 30-day expiry. The cookie is HttpOnly, SameSite=Lax and Secure in production. The API checks request origins on writes and disables response caching.
+- Login and signup share limits by IP and normalized email. Proxy trust is opt-in. Password recovery can use the session revocation helper when email verification is available.
+- Ownership checks include child rows, raw aggregates, previous sets, CSVs and import identifiers. Foreign IDs return 404. OAuth state is tied to the initiating account and session. Device grants require a matching browser and athlete. A stale browser tab cannot submit another athlete’s edits after an account switch.
+
+### Verification
+
+- The frozen install and workspace build passed. All 46 client checks passed in America/Chicago, UTC and Pacific/Auckland. All 41 API checks passed against isolated PostgreSQL 16 and simulated provider responses. No OpenAPI definitions changed.
+- Tested the existing-data upgrade twice, claim protection, token rotation, expiry, logout, request origins, throttling, signed-out route coverage, cross-account reads and writes, reports, exports and import ownership.
+- Chrome checks at mobile and desktop widths covered signup, secure cookie attributes, two independent histories, recovery after expiry, clearing a workout on sign-out, restoring a filtered route and rejecting an external return address. Real provider logins and outbound email were outside these tests.
+
+## December 16, 2026 · Day-first scheduling and weekly volume targets
+
+**Goal → Phases & volume → Schedule** lets athletes pick any of seven sports and enter optional estimates for the entire plan. Quick fill ramps from a starting value to a peak, with 60% of the peak in a Taper phase. The four-phase shortcut is available from four weeks onward. Each phase can use different units. Speed work remains a separate optional count.
+
+**Schedule** opens on the first available date. The Monday–Sunday grid selects a day without adding a workout or moving the page. Add multiple sessions to the same day, move them to other dates and correct errors at the highlighted field. Saved sessions due today or earlier retain the start, logging, linking and skip actions. Completed and skipped sessions are read-only in this editor.
+
+**Trends** shows logged workouts against the latest active plan for each sport. A dashed target line can extend up to 12 weeks ahead. Charts use the plan week covering most of each Monday–Sunday interval, even across daylight saving changes. Each unit has its own series. Lifting tonnage stays separate from session targets.
+
+**Integration** combines scheduled workout links, saved workout editing and accounts. A linked workout’s edited numbers update the displayed result. Unlink it before changing sports. Authentication and ownership checks apply to the new editing and scheduling routes. The upgrade order is [0005 for links](lib/db/migrations/0005_plan_session_links.sql), [0006 for volume](lib/db/migrations/0006_plan_volume_targets.sql) and [0007 for accounts](lib/db/migrations/0007_accounts.sql). The two original drafts both proposed number 0005. The account migration moved to 0007 after links reached main. See the [upgrade steps](README.md#upgrading-an-existing-log) before opening an existing log.
+
+### Verification
+
+- `pnpm install --frozen-lockfile` and `pnpm run build` passed on Node 24 and pnpm 10.33.0. Vite still reports source map and chunk size warnings.
+- `TZ=America/Chicago pnpm test`, `TZ=UTC pnpm test` and `TZ=Pacific/Auckland pnpm test` each passed all 77 tests.
+- `UFT_TEST_POSTGRES_URL=postgresql://127.0.0.1:5432/template1 node --test artifacts/api-server/test/*.test.mjs` passed all 53 checks with no skips. Tests cover access across two accounts, linked metrics, rollback, import identity, protected windows, revision conflicts and migration replays.
+- Rehearsed upgrades separately from the original 0004 schema on a disposable PostgreSQL 16 database. Reapplication preserved a 38-minute workout link, 25.3 miles and three strength sessions per week, and one owner for the original log.
+- Chrome at 375 and 1280 pixels covered creating a plan with Power focus, filling Run and Bike estimates, selecting days without scrolling or adding entries, adding three sessions on a day, moving one and saving two. Verified phase edits, inline errors, reopening, dashed target lines, current-week markers and toggling future weeks. Tooltips showed 12 of 15 miles and 38 of 55 minutes.
+- Further signed-in Chrome checks covered scanning pasted plan text, preserving newer edits on a stale save, linked timer recovery after reload, read-only results, linked workout edits, reorderable strength sets and canceling Back navigation. Tests used synthetic training data and simulated providers. Physical phones, live provider authorization and a production rollout remain untested.

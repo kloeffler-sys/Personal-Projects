@@ -141,6 +141,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: Invalid edit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: This session has changed since it was loaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     delete:
       operationId: deleteRun
       tags: [runs]
@@ -234,6 +246,48 @@ paths:
                   $ref: "#/components/schemas/PreviousLiftExercise"
         "400":
           description: Missing or invalid calendar date
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /lift-sessions/{id}/full:
+    put:
+      operationId: replaceLiftSession
+      tags: [lifts]
+      summary: Replace a strength session and all its exercises and sets atomically
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiftSessionReplacement"
+      responses:
+        "200":
+          description: Updated strength session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiftSessionDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: Invalid edit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: This session has changed since it was loaded
           content:
             application/json:
               schema:
@@ -663,6 +717,68 @@ paths:
                 $ref: "#/components/schemas/TrainingActivity"
 
   /training-activities/{id}:
+    get:
+      operationId: getTrainingActivity
+      tags: [activities]
+      summary: Get a timed activity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Timed activity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainingActivity"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateTrainingActivity
+      tags: [activities]
+      summary: Update a timed activity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrainingActivityUpdate"
+      responses:
+        "200":
+          description: Updated activity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainingActivity"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: Invalid edit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: This session has changed since it was loaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     delete:
       operationId: deleteTrainingActivity
       tags: [activities]
@@ -735,6 +851,7 @@ components:
         date: { type: string, description: "YYYY-MM-DD" }
         distanceMiles: { type: number }
         durationSeconds: { type: integer }
+        stravaId: { type: ["string", "null"] }
         paceMinsPerMile: { type: ["number", "null"] }
         avgHr: { type: ["integer", "null"] }
         maxHr: { type: ["integer", "null"] }
@@ -766,18 +883,20 @@ components:
 
     RunUpdate:
       type: object
+      required: [updatedAt]
       properties:
+        updatedAt: { type: string, description: "Revision loaded before editing. Reload on conflict." }
         date: { type: string }
-        distanceMiles: { type: number }
-        durationSeconds: { type: integer }
-        avgHr: { type: ["integer", "null"] }
-        maxHr: { type: ["integer", "null"] }
+        distanceMiles: { type: number, minimum: 0.001, maximum: 99999.999 }
+        durationSeconds: { type: integer, minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        avgHr: { type: ["integer", "null"], minimum: 0, maximum: 2147483647, multipleOf: 1 }
+        maxHr: { type: ["integer", "null"], minimum: 0, maximum: 2147483647, multipleOf: 1 }
         type: { type: string }
         treadmill: { type: boolean }
-        inclinePercent: { type: ["number", "null"] }
-        elevationGainFeet: { type: ["integer", "null"] }
+        inclinePercent: { type: ["number", "null"], minimum: 0, maximum: 30 }
+        elevationGainFeet: { type: ["integer", "null"], minimum: 0, maximum: 2147483647, multipleOf: 1 }
         notes: { type: ["string", "null"] }
-        rpe: { type: ["integer", "null"] }
+        rpe: { type: ["integer", "null"], minimum: 1, maximum: 10, multipleOf: 1 }
 
     TrainingActivity:
       type: object
@@ -800,6 +919,19 @@ components:
       required: [date, activityType, durationMinutes]
       properties:
         clientSessionId: { type: string, format: uuid, description: "Reuse the same UUID when retrying a workout save." }
+        durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        date: { type: string }
+        activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sauna] }
+        durationMinutes: { type: integer, minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        distanceMiles: { type: ["number", "null"], minimum: 0, maximum: 999999.99 }
+        rpe: { type: ["integer", "null"], minimum: 1, maximum: 10, multipleOf: 1 }
+        notes: { type: ["string", "null"] }
+
+    TrainingActivityUpdate:
+      type: object
+      required: [updatedAt]
+      properties:
+        updatedAt: { type: string, description: "Revision loaded before editing. Reload on conflict." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
         date: { type: string }
         activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sauna] }
@@ -931,6 +1063,20 @@ components:
       required: [date]
       properties:
         clientSessionId: { type: string, format: uuid, description: "Reuse the same UUID when retrying a workout save." }
+        durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        name: { type: ["string", "null"], minLength: 1, maxLength: 120, pattern: '\S' }
+        date: { type: string }
+        notes: { type: ["string", "null"] }
+        exercises:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExerciseInputWithSets"
+
+    LiftSessionReplacement:
+      type: object
+      required: [updatedAt, date, exercises]
+      properties:
+        updatedAt: { type: string, description: "Revision loaded before editing. Reload on conflict." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
         name: { type: ["string", "null"], minLength: 1, maxLength: 120, pattern: '\S' }
         date: { type: string }

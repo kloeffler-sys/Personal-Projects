@@ -1,3 +1,4 @@
+import { EditSessionLink } from "@/components/edit-session-link"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation } from "wouter"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -105,6 +106,7 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
               {item.details && <p className="break-words">{item.details}</p>}
               {item.notes && <p className="whitespace-pre-wrap break-words text-muted-foreground">{item.notes}</p>}
               <div className="flex flex-wrap items-center justify-between gap-2">
+                <EditSessionLink kind={item.kind} id={item.id} />
                 {item.kind === "lift" && <Link href={`/lifts/${item.id}`} className="flex min-h-10 items-center gap-1 font-semibold text-primary hover:underline">
                   View sets <ArrowRight className="size-4" />
                 </Link>}

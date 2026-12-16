@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, desc, asc } from "drizzle-orm";
+import { and, eq, desc, asc } from "drizzle-orm";
 import { db, workoutTemplatesTable, templateExercisesTable } from "@workspace/db";
 import { z } from "zod";
 
@@ -34,17 +34,21 @@ function serializeTemplateExercise(ex: typeof templateExercisesTable.$inferSelec
   };
 }
 
-async function getFullTemplate(templateId: number) {
+function ownedTemplate(userId: number, templateId: number) {
+  return and(eq(workoutTemplatesTable.userId, userId), eq(workoutTemplatesTable.id, templateId));
+}
+
+async function getFullTemplate(userId: number, templateId: number) {
   const [template] = await db
     .select()
     .from(workoutTemplatesTable)
-    .where(eq(workoutTemplatesTable.id, templateId));
+    .where(ownedTemplate(userId, templateId));
   if (!template) return null;
 
   const exercises = await db
     .select()
     .from(templateExercisesTable)
-    .where(eq(templateExercisesTable.templateId, templateId))
+    .where(eq(templateExercisesTable.templateId, template.id))
     .orderBy(asc(templateExercisesTable.orderIndex));
 
   return {
@@ -73,13 +77,14 @@ function buildExerciseRows(
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
 // GET /templates
-router.get("/templates", async (_req, res): Promise<void> => {
+router.get("/templates", async (req, res): Promise<void> => {
   const templates = await db
     .select()
     .from(workoutTemplatesTable)
+    .where(eq(workoutTemplatesTable.userId, req.userId))
     .orderBy(desc(workoutTemplatesTable.updatedAt));
 
-  const full = await Promise.all(templates.map((t) => getFullTemplate(t.id)));
+  const full = await Promise.all(templates.map((t) => getFullTemplate(req.userId, t.id)));
   res.json(full.filter(Boolean));
 });
 
@@ -91,12 +96,14 @@ router.post("/templates", async (req, res): Promise<void> => {
     return;
   }
   const { name, exercises } = parsed.data;
-  const [template] = await db
-    .insert(workoutTemplatesTable)
-    .values({ name })
-    .returning();
-  await db.insert(templateExercisesTable).values(buildExerciseRows(template.id, exercises));
-  const full = await getFullTemplate(template.id);
+  const templateId = await db.transaction(async tx => {
+    const [template] = await tx.insert(workoutTemplatesTable)
+      .values({ name, userId: req.userId })
+      .returning({ id: workoutTemplatesTable.id });
+    await tx.insert(templateExercisesTable).values(buildExerciseRows(template.id, exercises));
+    return template.id;
+  });
+  const full = await getFullTemplate(req.userId, templateId);
   res.status(201).json(full);
 });
 
@@ -104,7 +111,7 @@ router.post("/templates", async (req, res): Promise<void> => {
 router.get("/templates/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params["id"]!, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const t = await getFullTemplate(id);
+  const t = await getFullTemplate(req.userId, id);
   if (!t) { res.status(404).json({ error: "Template not found" }); return; }
   res.json(t);
 });
@@ -116,16 +123,18 @@ router.put("/templates/:id", async (req, res): Promise<void> => {
   const parsed = upsertTemplateSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const { name, exercises } = parsed.data;
-  const [updated] = await db
-    .update(workoutTemplatesTable)
-    .set({ name, updatedAt: new Date() })
-    .where(eq(workoutTemplatesTable.id, id))
-    .returning();
-  if (!updated) { res.status(404).json({ error: "Template not found" }); return; }
-  // Full replace: delete old exercises, insert new
-  await db.delete(templateExercisesTable).where(eq(templateExercisesTable.templateId, id));
-  await db.insert(templateExercisesTable).values(buildExerciseRows(id, exercises));
-  const full = await getFullTemplate(id);
+  const found = await db.transaction(async tx => {
+    const [updated] = await tx.update(workoutTemplatesTable)
+      .set({ name, updatedAt: new Date() })
+      .where(ownedTemplate(req.userId, id))
+      .returning({ id: workoutTemplatesTable.id });
+    if (!updated) return false;
+    await tx.delete(templateExercisesTable).where(eq(templateExercisesTable.templateId, updated.id));
+    await tx.insert(templateExercisesTable).values(buildExerciseRows(updated.id, exercises));
+    return true;
+  });
+  if (!found) { res.status(404).json({ error: "Template not found" }); return; }
+  const full = await getFullTemplate(req.userId, id);
   res.json(full);
 });
 
@@ -135,7 +144,7 @@ router.delete("/templates/:id", async (req, res): Promise<void> => {
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   const [deleted] = await db
     .delete(workoutTemplatesTable)
-    .where(eq(workoutTemplatesTable.id, id))
+    .where(ownedTemplate(req.userId, id))
     .returning();
   if (!deleted) { res.status(404).json({ error: "Template not found" }); return; }
   res.sendStatus(204);

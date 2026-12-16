@@ -6,10 +6,12 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { testUpgrade, testAccounts } from "./accounts.mjs";
+import { testOwnership } from "./ownership.mjs";
 import { join } from "node:path";
 import test from "node:test";
 import { build } from "esbuild";
+import { activityRecords, weeklyStats } from "../../training-log/src/lib/activity-stats.ts";
 
 const adminUrl = process.env.UFT_TEST_POSTGRES_URL;
 const skip = !adminUrl && "Set UFT_TEST_POSTGRES_URL to a local PostgreSQL template1 URL";
@@ -49,14 +51,14 @@ test("workout and profile API", { skip }, async (t) => {
   execFileSync("pnpm", ["--filter", "@workspace/db", "run", "push"], { cwd: root });
 
   // Bundle current source outside dist and bind a fresh loopback port, independent of any dev server.
-  dir = await mkdtemp(join(tmpdir(), "uft-api-"));
+  dir = await mkdtemp(join(import.meta.dirname, "../node_modules/.uft-test-"));
   const outfile = join(dir, "app.cjs");
   await build({
     stdin: {
-      contents: 'export { default as app } from "./src/app"; export { pool } from "@workspace/db";',
+      contents: 'export { default as app } from "./src/app"; export { pool } from "@workspace/db"; export { default as router } from "./src/routes";',
       resolveDir: join(import.meta.dirname, ".."),
     },
-    bundle: true, platform: "node", format: "cjs", external: ["pg-native"], outfile,
+    bundle: true, platform: "node", format: "cjs", external: ["pg-native", "@node-rs/argon2"], outfile,
   });
   const api = require(outfile);
   pool = api.pool;
@@ -64,12 +66,15 @@ test("workout and profile API", { skip }, async (t) => {
   server = api.app.set("env", "test").listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${server.address().port}/api/`;
+  await testUpgrade(t, pool);
+  const { a, b } = await testAccounts(t, { base, pool, router: api.router });
+  const owner = (await (await a("auth/me")).json()).id;
   const get = async (path) => {
-    const response = await fetch(base + path);
+    const response = await a(path);
     assert.equal(response.status, 200, path);
     return response.json();
   };
-  const post = (path, body) => fetch(base + path, {
+  const post = (path, body) => a(path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const date = "2026-11-05";
@@ -126,8 +131,120 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await post(lifts, { ...payload, exercises: [first] })).status, 201);
   });
 
+  const edit = (path, body, method = "PATCH") => a(path, {
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+
+  await t.test("a run edit preserves import identity and concurrent saves cannot overwrite one another", async () => {
+    const marker = "Imported from Garmin · 2026-11-05T06:12:13Z";
+    const run = await (await post("runs", {
+      date, clientSessionId: randomUUID(), distanceMiles: 4.013, type: "Tempo", durationSeconds: 2017,
+      notes: marker + "\nOld",
+    })).json();
+    const path = "runs/" + run.id;
+    const data = { updatedAt: run.updatedAt, avgHr: 140, maxHr: 170, treadmill: true, inclinePercent: 3.5,
+      elevationGainFeet: 0, rpe: 5, notes: "New", clientSessionId: randomUUID() };
+    assert.equal((await edit(path, { ...data, date: "2026-02-30" })).status, 400);
+    assert.equal((await edit(path, { notes: "Missing revision" })).status, 400);
+    const writes = await Promise.all([edit(path, data), edit(path, data)]);
+    assert.deepEqual(writes.map(r => r.status).sort(), [200, 409]);
+    const saved = await get(path);
+    assert.deepEqual(saved, { ...run, ...data, notes: marker + "\nNew", clientSessionId: run.clientSessionId,
+      updatedAt: saved.updatedAt });
+    assert.notEqual(saved.updatedAt, run.updatedAt);
+    assert.equal((await edit(path, { updatedAt: saved.updatedAt, treadmill: false, notes: null })).status, 200);
+    assert.equal((await get(path)).inclinePercent, null);
+    assert.equal((await get(path)).notes, marker);
+  });
+
+  await t.test("all five timed sports support exact seconds, clearing optional fields, and stale edit detection", async () => {
+    for (const sport of ["cycling", "swimming", "elliptical", "stairmaster", "sauna"]) {
+      const original = await (await post("training-activities", {
+        date, activityType: sport, durationMinutes: 9, rpe: 7, notes: "Before", clientSessionId: randomUUID(),
+      })).json();
+      const path = "training-activities/" + original.id;
+      const current = await get(path);
+      assert.equal(current.durationSeconds, null);
+      for (const invalid of [{ durationSeconds: 0 }, { rpe: 11 }, { activityType: "run" }, { activityType: "strength" },
+        { date: "2026-02-31" }, { durationMinutes: 0 }, { distanceMiles: -1 }]) {
+        assert.equal((await edit(path, { updatedAt: original.updatedAt, ...invalid })).status, 400);
+      }
+      const changes = { updatedAt: current.updatedAt, durationSeconds: 631, durationMinutes: 77, rpe: null, notes: null };
+      const response = await edit(path, changes);
+      assert.equal(response.status, 200);
+      const saved = await response.json();
+      assert.equal(saved.durationSeconds, 631);
+      assert.equal(saved.durationMinutes, 11);
+      assert.equal(saved.clientSessionId, original.clientSessionId);
+      assert.equal(saved.rpe, null);
+      assert.equal(saved.notes, null);
+      assert.equal((await edit(path, changes)).status, 409);
+      const changed = await (await edit(path, { updatedAt: saved.updatedAt, activityType: "swimming", durationMinutes: 2 })).json();
+      assert.equal(changed.durationSeconds, 120);
+      assert.equal(changed.activityType, "swimming");
+    }
+  });
+
+  await t.test("cycling edits reach records, Progress and the calendar through their actual data sources", async () => {
+    const day = "2026-07-01";
+    const ride = await (await post("training-activities", { date: day, activityType: "cycling",
+      durationMinutes: 45, distanceMiles: 10 })).json();
+    const check = async (miles, seconds) => {
+      // The client computes cross-training records and trends from these list responses.
+      const all = await get("training-activities");
+      const range = await get("training-activities?dateFrom=" + day + "&dateTo=" + day);
+      assert.equal(activityRecords(all, "cycling", day).distance.value, miles);
+      const stats = weeklyStats(range, "cycling", 1, day);
+      assert.equal(stats.distanceMiles, miles);
+      assert.equal(stats.totalSeconds, seconds);
+      assert.equal(stats.sessionCount, 1);
+      assert.equal((await get("calendar?year=2026&month=7")).days[day].activities[0].distanceMiles, miles);
+    };
+    await check(10, 2700);
+    const changed = await edit("training-activities/" + ride.id, { updatedAt: ride.updatedAt, distanceMiles: 12.34, durationSeconds: 2281 });
+    assert.equal(changed.status, 200);
+    await check(12.34, 2281);
+  });
+
+  await t.test("full lift replacement is atomic and linked to the parent revision, including fine-grained set edits", async () => {
+    const original = await (await post(lifts, {
+      date, clientSessionId: randomUUID(), name: "Original", exercises: [block("Row", set(70))],
+    })).json();
+    const path = lifts + "/" + original.id;
+    const replace = data => edit(path + "/full", data, "PUT");
+    const fields = { date: "2026-12-09", name: "Revised", notes: "Good", durationSeconds: 1981, updatedAt: original.updatedAt };
+    const press = { ...block("Press", { ...set(80.25), rpe: 9 }), notes: "Slow" };
+    for (const [reps, expected] of [[-1, 400], [777, 500]]) {
+      const response = await replace({ ...fields, exercises: [press, block("Bad", { ...set(70), reps })] });
+      assert.equal(response.status, expected);
+      assert.deepEqual(await get(path), original);
+    }
+    const payload = { ...fields, exercises: [press, block("Row", set(105))] };
+    const saved = await (await replace(payload)).json();
+    assert.equal(saved.durationSeconds, 1981);
+    assert.equal((await post("exercises/" + original.exercises[0].id + "/sets", set(50))).status, 404);
+    assert.equal(saved.clientSessionId, original.clientSessionId);
+    assert.equal(saved.notes, "Good");
+    assert.equal(saved.totalTonnage, (80.25 + 105) * 5);
+    assert.deepEqual(saved.exercises.map(ex => ex.exerciseName), ["Press", "Row"]);
+    assert.equal(saved.exercises[0].notes, "Slow");
+    assert.equal(saved.exercises[0].sets[0].rpe, 9);
+    assert.equal((await replace(payload)).status, 409);
+    assert.deepEqual(await get(path), saved);
+    const setId = saved.exercises[0].sets[0].id;
+    assert.equal((await edit("sets/" + setId, { reps: 6 })).status, 200);
+    assert.equal((await replace({ ...payload, updatedAt: saved.updatedAt })).status, 409);
+    assert.equal((await get(path)).exercises[0].sets[0].reps, 6);
+    const extra = await (await post(path + "/exercises", block("New", set(95)))).json();
+    assert.equal((await edit("exercises/" + extra.id, { exerciseName: "Extra" })).status, 200);
+    const added = await (await post("exercises/" + extra.id + "/sets", { reps: 5, weightLbs: 15 })).json();
+    assert.equal((await a("sets/" + added.id, { method: "DELETE" })).status, 204);
+    assert.equal((await a("exercises/" + extra.id, { method: "DELETE" })).status, 204);
+    assert.equal((await get(path)).exercises.length, 2);
+  });
+
   const writeProfile = async (method, body, expected = 200, path = "profile") => {
-    const response = await fetch(base + path, {
+    const response = await a(path, {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     assert.equal(response.status, expected, method + " /" + path);
@@ -207,9 +324,9 @@ test("workout and profile API", { skip }, async (t) => {
     const sessionId = randomUUID();
     const program = { interval: "day", weeks: 1, sessions: [{ id: sessionId, sport: "cycling", date, title: "Easy" }] };
     const { rows: [plan] } = await pool.query(
-      "insert into training_plans(name, programming) values ('Legacy ride', $1) returning id", [program]);
+      "insert into training_plans(user_id, name, programming) values ($2, 'Legacy ride', $1) returning id", [program, owner]);
     const { rows: [ride] } = await pool.query(
-      "insert into training_activities(date,activity_type,duration_minutes) values ($1,'cycling',38) returning id", [date]);
+      "insert into training_activities(user_id,date,activity_type,duration_minutes) values ($2,$1,'cycling',38) returning id", [date, owner]);
     await pool.query("insert into plan_session_links(plan_id,session_id,status,training_activity_id) values ($1,$2,'completed',$3)",
       [plan.id, sessionId, ride.id]);
     const session = async () => (await get("plans/" + plan.id)).programming.sessions[0];
@@ -224,7 +341,7 @@ test("workout and profile API", { skip }, async (t) => {
   await t.test("0005 upgrades a populated 0004 twice and keeps every existing workout and plan", async () => {
     const program = { interval: "month", weeks: 1, sessions: [{ id: randomUUID(), sport: "run", date, title: "Tempo" }] };
     const { rows: [existing] } = await pool.query(
-      "insert into training_plans(name, programming) values ('Original', $1) returning *", [program]);
+      "insert into training_plans(user_id, name, programming) values ($2, 'Original', $1) returning *", [program, owner]);
     const sample = async () => (await pool.query(
       "select (select count(*) from runs) as runs, (select count(*) from lift_sessions) as lifts, (select count(*) from training_activities) as timed"
     )).rows[0];
@@ -271,7 +388,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await get("plans")).length, 1);
 
     const path = "plans/" + saved.id;
-    const update = sessions => fetch(base + path, {
+    const update = sessions => a(path, {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, updatedAt: saved.updatedAt, programming: { interval: "day", weeks: 1, sessions } }),
     });
@@ -283,7 +400,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.deepEqual((await shortened.json()).programming.sessions[1], planned(sessions[1]));
     assert.equal((await update(sessions)).status, 409);
     const revised = await get(path);
-    const patch = (id, body) => fetch(base + path + "/phases/" + id, {
+    const patch = (id, body) => a(path + "/phases/" + id, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     assert.equal((await patch(saved.phases[0].id, { notes: "Stale phase" })).status, 404);
@@ -311,10 +428,10 @@ test("workout and profile API", { skip }, async (t) => {
     const other = await (await post("plans", { ...body, name: "Other" })).json();
     const path = "plans/" + plan.id;
     const session = async i => (await get(path)).programming.sessions[i];
-    const put = (route, data) => fetch(base + route, {
+    const put = (route, data) => a(route, {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
     });
-    const del = route => fetch(base + route, { method: "DELETE" });
+    const del = route => a(route, { method: "DELETE" });
     const action = (i, command = "link", id = plan.id) =>
       "plans/" + id + "/sessions/" + (sessions[i]?.id ?? randomUUID()) + "/" + command;
     const create = async (route, data) => {
@@ -391,6 +508,105 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await get("runs/" + run.workoutId)).id, run.workoutId);
   });
 
+  await t.test("0006 backfills 0004 phases once and preserves edited targets, zeros and speed work", async () => {
+    const migration = await readFile(join(root, "lib/db/migrations/0006_plan_volume_targets.sql"), "utf8");
+    // Recreate the old table shape only inside a rollback in the disposable DB.
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("alter table training_plan_phases drop column volume_targets");
+      const { rows: [plan] } = await client.query("insert into training_plans(user_id,name) values ($1,'Upgrade') returning id", [owner]);
+      await client.query(`insert into training_plan_phases
+        (plan_id, phase_name, week_start, week_end, weekly_mileage_target, weekly_strength_sessions, weekly_speed_sessions)
+        values ($1, 'Base', 1, 3, 12.5, 3, 1), ($1, 'Build', 4, 6, 0, null, 2),
+               ($1, 'Peak', 7, 9, null, 0, 2), ($1, 'Taper', 10, 12, null, null, 0)`, [plan.id]);
+      const phases = async () => (await client.query(
+        "select ctid::text, * from training_plan_phases where plan_id=$1 order by week_start", [plan.id])).rows;
+      await client.query(migration);
+      const rows = await phases();
+      const run = { sport: "run", metric: "miles", value: 12.5 };
+      const lift = { sport: "strength", metric: "sessions", value: 3 };
+      assert.deepEqual(rows.map(p => p.volume_targets), [[run, lift], [{ ...run, value: 0 }], [{ ...lift, value: 0 }], []]);
+      assert.deepEqual(rows.map(p => p.weekly_speed_sessions), [1, 2, 2, 0]);
+      assert.equal(rows[0].weekly_mileage_target, "12.5");
+      assert.equal(rows[0].weekly_strength_sessions, 3);
+      await client.query("update training_plan_phases set volume_targets=$1 where id=$2",
+        [JSON.stringify([{ sport: "cycling", metric: "minutes", value: 120 }]), rows[0].id]);
+      const before = await phases();
+      await client.query(migration);
+      assert.deepEqual(await phases(), before); // Including the physical row identifiers.
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+  });
+
+  await t.test("phase targets round-trip, maintain compatibility fields and invalidate stale editors", async () => {
+    const run = { sport: "run", metric: "miles", value: 22.56 };
+    const bike = { sport: "cycling", metric: "minutes", value: 125 };
+    const lift = { sport: "strength", metric: "sessions", value: 2.5 };
+    const volumeTargets = [run, bike, lift];
+    const phase = { phaseName: "Base", weekStart: 1, weekEnd: 2, weeklySpeedSessions: 1, volumeTargets,
+      weeklyMileageTarget: 10, weeklyStrengthSessions: 4 };
+    const body = { name: "Multi-sport", startDate: "2096-06-01", totalWeeks: 2, phases: [phase] };
+    const response = await post("plans", body);
+    assert.equal(response.status, 201);
+    const created = await response.json();
+    const path = "plans/" + created.id;
+    const phaseId = created.phases[0].id;
+    const patch = data => a(path + "/phases/" + phaseId, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+    assert.deepEqual((await get(path)).phases[0].volumeTargets, volumeTargets);
+    const stored = async () => (await pool.query(
+      "select volume_targets, weekly_mileage_target, weekly_strength_sessions, weekly_speed_sessions from training_plan_phases where id=$1",
+      [phaseId])).rows[0];
+    assert.deepEqual(await stored(), { volume_targets: volumeTargets, weekly_mileage_target: "22.6",
+      weekly_strength_sessions: 3, weekly_speed_sessions: 1 });
+
+    for (const targets of [[run, { ...run, metric: "minutes" }], [{ ...lift, metric: "miles" }], [{ ...bike, value: -1 }]]) {
+      assert.equal((await post("plans", { ...body, phases: [{ ...phase, volumeTargets: targets }] })).status, 400);
+      assert.equal((await patch({ volumeTargets: targets })).status, 400);
+    }
+    assert.equal((await get(path)).updatedAt, created.updatedAt);
+    const changed = [{ ...run, metric: "minutes", value: 90 }, { ...bike, metric: "miles", value: 50 }];
+    assert.equal((await patch({ volumeTargets: changed, weeklyStrengthSessions: 3 })).status, 200);
+    const updated = await get(path);
+    assert.ok(updated.updatedAt > created.updatedAt);
+    assert.deepEqual(updated.phases[0].volumeTargets, changed);
+    assert.deepEqual(await stored(), { volume_targets: changed, weekly_mileage_target: null,
+      weekly_strength_sessions: null, weekly_speed_sessions: 1 });
+    const stale = await a(path, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, updatedAt: created.updatedAt }) });
+    assert.equal(stale.status, 409);
+
+    assert.equal((await patch({ weeklyMileageTarget: null, weeklyStrengthSessions: 4 })).status, 200);
+    const merged = [...changed, { ...lift, value: 4 }];
+    assert.deepEqual((await get(path)).phases[0].volumeTargets, merged);
+    assert.equal((await patch({ notes: "Easy week", weeklySpeedSessions: 0 })).status, 200);
+    assert.deepEqual((await get(path)).phases[0].volumeTargets, merged);
+    assert.equal((await patch({ volumeTargets: [], weeklyMileageTarget: 20 })).status, 200);
+    assert.deepEqual(await stored(), { volume_targets: [], weekly_mileage_target: null,
+      weekly_strength_sessions: null, weekly_speed_sessions: 0 });
+  });
+
+  await t.test("legacy-only and preset plan bodies generate weekly volume targets", async () => {
+    const phase = { phaseName: "Base", weekStart: 1, weekEnd: 1, weeklyMileageTarget: 0, weeklyStrengthSessions: 2 };
+    const created = await post("plans", { name: "Older client", totalWeeks: 1, phases: [phase] });
+    assert.equal(created.status, 201);
+    const plan = await created.json();
+    const expected = [{ sport: "run", metric: "miles", value: 0 }, { sport: "strength", metric: "sessions", value: 2 }];
+    assert.deepEqual(plan.phases[0].volumeTargets, expected);
+    const { rows: [stored] } = await pool.query("select volume_targets from training_plan_phases where id=$1", [plan.phases[0].id]);
+    assert.deepEqual(stored.volume_targets, expected);
+    const preset = await post("plans", { name: "Preset", templateType: "prebuilt", prebuiltKey: "hybrid-athlete" });
+    assert.equal(preset.status, 201);
+    for (const p of (await preset.json()).phases) {
+      assert.ok(p.weeklyMileageTarget > 0 && p.weeklyStrengthSessions > 0);
+      assert.deepEqual(p.volumeTargets, [{ ...expected[0], value: p.weeklyMileageTarget }, { ...expected[1], value: p.weeklyStrengthSessions }]);
+    }
+  });
+
   await t.test("Strava returns to Connected apps and imports only running activities", async (t) => {
     // Only the disposable test server receives network requests. These fixtures
     // replace Strava's token exchange and activity feed inside the same process.
@@ -418,7 +634,7 @@ test("workout and profile API", { skip }, async (t) => {
       delete process.env[key];
     }
     const redirect = async (path, headers) => {
-      const result = await fetch(base + "strava/" + path, { redirect: "manual", headers });
+      const result = await a("strava/" + path, { redirect: "manual", headers });
       assert.equal(result.status, 302);
       return result.headers;
     };
@@ -433,17 +649,53 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(params.get("redirect_uri"), base + "strava/callback");
     const cookie = auth.get("set-cookie").split(";")[0];
     assert.equal((await redirect("callback?code=sample&state=wrong", { cookie })).get("location"), destination + "error");
+    const callback = "strava/callback?code=sample&state=" + params.get("state");
+    const crossed = await b(callback, { redirect: "manual", headers: { cookie } });
+    assert.equal(crossed.headers.get("location"), destination + "error");
     assert.equal(exchanges, 0);
     assert.equal((await redirect("callback?code=sample&state=" + params.get("state"), { cookie })).get("location"), destination + "connected");
     assert.equal(exchanges, 1);
     assert.equal((await get("strava/status")).connected, true);
+    assert.equal((await (await b("strava/status")).json()).connected, false);
+    assert.equal((await b("strava/import", { method: "POST" })).status, 409);
+    assert.equal((await b("strava/disconnect", { method: "DELETE" })).status, 204);
+    assert.equal((await get("strava/status")).connected, true);
     const count = (await get("runs")).length;
     assert.equal((await (await post("strava/import?days=30", {})).json()).imported, 3);
+    const importedRuns = (await get("runs")).filter(row => row.stravaId);
+    assert.deepEqual(importedRuns.map(row => row.notes).sort(), ["Run", "TrailRun", "VirtualRun"]);
+    const imported = importedRuns[0];
+    const changed = await edit("runs/" + imported.id, {
+      updatedAt: imported.updatedAt, distanceMiles: 5.1, stravaId: null, notes: "Edited",
+    });
+    assert.equal(changed.status, 200);
+    assert.equal((await changed.json()).stravaId, imported.stravaId);
     assert.equal((await (await post("strava/import?days=30", {})).json()).imported, 0);
-    assert.equal((await fetch(base + "strava/disconnect", { method: "DELETE" })).status, 204);
+    assert.equal((await a("strava/disconnect", { method: "DELETE" })).status, 204);
     assert.equal((await get("strava/status")).connected, false);
     const runs = await get("runs");
     assert.equal(runs.length, count + 3);
-    assert.deepEqual(runs.filter(r => r.stravaId).map(r => r.notes).sort(), ["Run", "TrailRun", "VirtualRun"]);
+    assert.equal(runs.filter(r => r.stravaId).length, 3);
+    assert.equal(runs.find(r => r.id === imported.id).notes, "Edited");
+    assert.equal(runs.find(r => r.id === imported.id).distanceMiles, 5.1);
+    assert.deepEqual(await (await b("runs")).json(), []);
+    assert.equal((await redirect("callback?code=sample&state=" + params.get("state"), { cookie })).get("location"), destination + "error");
   });
+
+  await t.test("weekly stats use local Mondays, count unweighted sessions and exclude future logs", async t => {
+    // Keep the authenticated fixture valid at the frozen chart date.
+    await pool.query("UPDATE user_sessions SET expires_at = '2030-04-01' WHERE user_id = $1", [owner]);
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2030-03-11T12:00:00") });
+    for (const date of ["2030-03-10", "2030-03-11", "2030-03-12"]) {
+      assert.equal((await post("runs", { date, type: "Easy", distanceMiles: 2, durationSeconds: 1200 })).status, 201);
+      assert.equal((await post(lifts, { date, exercises: [block("Bodyweight", set(0))] })).status, 201);
+    }
+    const runs = (await get("stats/runs?weeks=2")).weeklyMileage;
+    assert.deepEqual(runs.map(w => [w.week, w.mileage]), [["2030-03-04", 2], ["2030-03-11", 2]]);
+    const strength = (await get("stats/lifts?weeks=2")).weeklyTonnage;
+    assert.deepEqual(strength.map(w => [w.week, w.sessionCount, w.tonnage]),
+      [["2030-03-04", 1, 0], ["2030-03-11", 1, 0]]);
+  });
+
+  await testOwnership(t, { base, a, b, pool });
 });

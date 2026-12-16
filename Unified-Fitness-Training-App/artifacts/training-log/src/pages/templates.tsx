@@ -1,3 +1,4 @@
+import { sessionFetch } from "@workspace/api-client-react"
 import { useState } from "react"
 import { Link } from "wouter"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -7,7 +8,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Plus, ClipboardList, Pencil, Trash2, Dumbbell, ArrowLeft, Play } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 
-const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 export interface TemplateExercise {
   id: number
@@ -28,13 +28,13 @@ export interface WorkoutTemplate {
 }
 
 export async function fetchTemplates(): Promise<WorkoutTemplate[]> {
-  const r = await fetch(`${API}/api/templates`)
+  const r = await sessionFetch(`/api/templates`)
   if (!r.ok) throw new Error("Failed to fetch templates")
   return r.json()
 }
 
 async function deleteTemplate(id: number): Promise<void> {
-  const r = await fetch(`${API}/api/templates/${id}`, { method: "DELETE" })
+  const r = await sessionFetch(`/api/templates/${id}`, { method: "DELETE" })
   if (!r.ok) throw new Error("Failed to delete template")
 }
 

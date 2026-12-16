@@ -1,7 +1,6 @@
 import { Router, type IRouter } from "express";
-import { and, gte, lte } from "drizzle-orm";
-import { sql } from "drizzle-orm";
-import { db, runsTable, liftSessionsTable, exercisesTable, liftSetsTable, trainingActivitiesTable } from "@workspace/db";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { db, runsTable, liftSessionsTable, trainingActivitiesTable } from "@workspace/db";
 
 const router: IRouter = Router();
 
@@ -20,22 +19,22 @@ router.get("/calendar", async (req, res): Promise<void> => {
   const lastDay = `${year}-${String(month).padStart(2, "0")}-${String(lastDayDate.getDate()).padStart(2, "0")}`;
 
   const [runs, liftSessions, trainingActivities] = await Promise.all([
-    db.select().from(runsTable).where(and(gte(runsTable.date, firstDay), lte(runsTable.date, lastDay))),
-    db.select().from(liftSessionsTable).where(and(gte(liftSessionsTable.date, firstDay), lte(liftSessionsTable.date, lastDay))),
+    db.select().from(runsTable).where(and(eq(runsTable.userId, req.userId), gte(runsTable.date, firstDay), lte(runsTable.date, lastDay))),
+    db.select().from(liftSessionsTable).where(and(eq(liftSessionsTable.userId, req.userId), gte(liftSessionsTable.date, firstDay), lte(liftSessionsTable.date, lastDay))),
     db.select().from(trainingActivitiesTable)
-      .where(and(gte(trainingActivitiesTable.date, firstDay), lte(trainingActivitiesTable.date, lastDay))),
+      .where(and(eq(trainingActivitiesTable.userId, req.userId), gte(trainingActivitiesTable.date, firstDay), lte(trainingActivitiesTable.date, lastDay))),
   ]);
 
   // Fetch exercises+sets for all sessions using raw SQL for simplicity
   let exercisesBySession: Record<number, { exerciseName: string; weightLbs: string | null; reps: number }[]> = {};
 
   if (liftSessions.length > 0) {
-    const sessionIds = liftSessions.map((s) => s.id);
     const rows = await db.execute(sql`
       SELECT e.session_id, e.exercise_name, s.weight_lbs, s.reps
       FROM exercises e
+      JOIN lift_sessions l ON l.id = e.session_id
       LEFT JOIN lift_sets s ON s.exercise_id = e.id
-      WHERE e.session_id = ANY(ARRAY[${sql.join(sessionIds.map((id) => sql`${id}`), sql`, `)}]::int[])
+      WHERE l.user_id = ${req.userId} AND l.date BETWEEN ${firstDay}::date AND ${lastDay}::date
       ORDER BY e.session_id, e.order_index, e.id, s.set_number, s.id
     `) as { rows: { session_id: number; exercise_name: string; weight_lbs: string | null; reps: number }[] };
 

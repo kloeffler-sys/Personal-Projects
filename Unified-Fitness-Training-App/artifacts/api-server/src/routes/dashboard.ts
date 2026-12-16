@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, sql, gte, lte, and, inArray } from "drizzle-orm";
+import { desc, eq, gte, lte, and } from "drizzle-orm";
 import { db, runsTable, liftSessionsTable, exercisesTable, liftSetsTable, trainingActivitiesTable } from "@workspace/db";
 import { GetRunStatsQueryParams, GetLiftStatsQueryParams } from "@workspace/api-zod";
 
@@ -20,11 +20,13 @@ function startOfYear(d: Date): Date {
 }
 
 function toDateStr(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
 function addDays(d: Date, n: number): Date {
-  return new Date(d.getTime() + n * 86400000);
+  const shifted = new Date(d);
+  shifted.setDate(d.getDate() + n);
+  return shifted;
 }
 
 const COMMON_EXERCISES = [
@@ -35,19 +37,43 @@ const COMMON_EXERCISES = [
   "Kettlebell Swing", "Farmer's Carry",
 ];
 
+// Both the overview and lifting reports need the same history. Restrict
+// children through lift_sessions before any data reaches the aggregations.
+async function liftHistory(userId: number) {
+  const owner = eq(liftSessionsTable.userId, userId);
+  const [allSessions, allExercises, allSets] = await Promise.all([
+    db.select().from(liftSessionsTable).where(owner)
+      .orderBy(desc(liftSessionsTable.date), desc(liftSessionsTable.id)),
+    db.select({
+      id: exercisesTable.id, sessionId: exercisesTable.sessionId, exerciseName: exercisesTable.exerciseName,
+    }).from(exercisesTable)
+      .innerJoin(liftSessionsTable, eq(liftSessionsTable.id, exercisesTable.sessionId))
+      .where(owner),
+    db.select({
+      exerciseId: liftSetsTable.exerciseId, weightLbs: liftSetsTable.weightLbs, reps: liftSetsTable.reps,
+    }).from(liftSetsTable)
+      .innerJoin(exercisesTable, eq(exercisesTable.id, liftSetsTable.exerciseId))
+      .innerJoin(liftSessionsTable, eq(liftSessionsTable.id, exercisesTable.sessionId))
+      .where(owner),
+  ]);
+  return { allSessions, allExercises, allSets };
+}
+
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 
-router.get("/dashboard", async (_req, res): Promise<void> => {
+router.get("/dashboard", async (req, res): Promise<void> => {
   const now = new Date();
   const weekStart = toDateStr(startOfWeek(now));
   const monthStart = toDateStr(startOfMonth(now));
   const yearStart = toDateStr(startOfYear(now));
 
-  const allRuns = await db.select().from(runsTable).orderBy(desc(runsTable.date), desc(runsTable.id));
-  const allSessions = await db.select().from(liftSessionsTable).orderBy(desc(liftSessionsTable.date), desc(liftSessionsTable.id));
+  const allRuns = await db.select().from(runsTable).where(eq(runsTable.userId, req.userId))
+    .orderBy(desc(runsTable.date), desc(runsTable.id));
+  const { allSessions, allExercises, allSets } = await liftHistory(req.userId);
   const allTrainingActivities = await db
     .select()
     .from(trainingActivitiesTable)
+    .where(eq(trainingActivitiesTable.userId, req.userId))
     .orderBy(desc(trainingActivitiesTable.date), desc(trainingActivitiesTable.id));
 
   const runsThisWeek = allRuns.filter(r => r.date >= weekStart);
@@ -60,9 +86,6 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
   const activitiesThisMonth = allTrainingActivities.filter(a => a.date >= monthStart);
 
   const sum = (arr: typeof allRuns) => arr.reduce((t, r) => t + parseFloat(String(r.distanceMiles)), 0);
-
-  const allSets = await db.select().from(liftSetsTable);
-  const allExercises = await db.select().from(exercisesTable);
 
   const exBySession = new Map<number, number[]>();
   for (const ex of allExercises) {
@@ -157,7 +180,7 @@ router.get("/stats/runs", async (req, res): Promise<void> => {
   const cutoff = toDateStr(addDays(weekStart, -7 * (weeks - 1)));
 
   const runs = await db.select().from(runsTable)
-    .where(gte(runsTable.date, cutoff))
+    .where(and(eq(runsTable.userId, req.userId), gte(runsTable.date, cutoff), lte(runsTable.date, toDateStr(now))))
     .orderBy(desc(runsTable.date));
 
   // Weekly buckets
@@ -168,11 +191,7 @@ router.get("/stats/runs", async (req, res): Promise<void> => {
   }
 
   for (const r of runs) {
-    const d = new Date(r.date + "T12:00:00Z");
-    const day = d.getDay();
-    const monday = new Date(d);
-    monday.setDate(d.getDate() - ((day === 0 ? 7 : day) - 1));
-    const wk = monday.toISOString().slice(0, 10);
+    const wk = toDateStr(startOfWeek(new Date(r.date + "T12:00:00")));
     if (weekMap.has(wk)) {
       const entry = weekMap.get(wk)!;
       entry.mileage += parseFloat(String(r.distanceMiles));
@@ -180,7 +199,7 @@ router.get("/stats/runs", async (req, res): Promise<void> => {
     }
   }
 
-  const allRuns = await db.select().from(runsTable);
+  const allRuns = await db.select().from(runsTable).where(eq(runsTable.userId, req.userId));
   const totalMiles = allRuns.reduce((t, r) => t + parseFloat(String(r.distanceMiles)), 0);
   const longestRun = allRuns.length > 0 ? Math.max(...allRuns.map(r => parseFloat(String(r.distanceMiles)))) : null;
   const paceRuns = allRuns.filter(r => parseFloat(String(r.distanceMiles)) > 0);
@@ -226,11 +245,9 @@ router.get("/stats/lifts", async (req, res): Promise<void> => {
   const weekStart = startOfWeek(now);
   const cutoff = toDateStr(addDays(weekStart, -7 * (weeks - 1)));
 
-  const allSessions = await db.select().from(liftSessionsTable);
-  const recentSessions = allSessions.filter(s => s.date >= cutoff);
-
-  const allExercises = await db.select().from(exercisesTable);
-  const allSets = await db.select().from(liftSetsTable);
+  const { allSessions, allExercises, allSets } = await liftHistory(req.userId);
+  const today = toDateStr(now);
+  const recentSessions = allSessions.filter(s => s.date >= cutoff && s.date <= today);
 
   const exById = new Map(allExercises.map(e => [e.id, e]));
   const setsByEx = new Map<number, typeof allSets>();
@@ -253,11 +270,7 @@ router.get("/stats/lifts", async (req, res): Promise<void> => {
   }
 
   for (const s of recentSessions) {
-    const d = new Date(s.date + "T12:00:00Z");
-    const day = d.getDay();
-    const monday = new Date(d);
-    monday.setDate(d.getDate() - ((day === 0 ? 7 : day) - 1));
-    const wk = monday.toISOString().slice(0, 10);
+    const wk = toDateStr(startOfWeek(new Date(s.date + "T12:00:00")));
     if (!weekMap.has(wk)) continue;
 
     const exercises = exBySession.get(s.id) ?? [];
@@ -267,7 +280,8 @@ router.get("/stats/lifts", async (req, res): Promise<void> => {
 
     const entry = weekMap.get(wk)!;
     entry.tonnage += sessionTonnage;
-    if (sessionTonnage > 0) entry.count += 1;
+    // A logged bodyweight workout or a timer-only session still counts.
+    if (!filterExercise || relevant.length > 0) entry.count += 1;
   }
 
   // Exercise bests (Epley 1RM: w * (1 + r/30))
@@ -309,10 +323,12 @@ router.get("/stats/lifts", async (req, res): Promise<void> => {
 
 // ─── Exercise Names ───────────────────────────────────────────────────────────
 
-router.get("/exercise-names", async (_req, res): Promise<void> => {
+router.get("/exercise-names", async (req, res): Promise<void> => {
   const userExercises = await db
     .selectDistinct({ name: exercisesTable.exerciseName })
-    .from(exercisesTable);
+    .from(exercisesTable)
+    .innerJoin(liftSessionsTable, eq(liftSessionsTable.id, exercisesTable.sessionId))
+    .where(eq(liftSessionsTable.userId, req.userId));
   const userNames = userExercises.map(e => e.name);
   const merged = Array.from(new Set([...COMMON_EXERCISES, ...userNames])).sort();
   res.json(merged);

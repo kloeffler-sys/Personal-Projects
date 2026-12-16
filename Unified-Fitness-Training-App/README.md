@@ -4,21 +4,24 @@ A personal training log for athletes who lift and train for endurance events. Lo
 
 [Build history and test results](BUILD-LOG.md) · [Next milestones](#next-milestones) · [Local setup](#run-locally)
 
-**Status — single-athlete prototype.** The app stores one shared training history, profile and Strava connection. Keep it on a trusted machine with a private development database. Anyone who can reach the API can access the same records. The GitHub project contains source code and documentation only.
+**Status — multi-athlete prototype.** Sign in to access your training history, profile, plans and connections. Each account has a separate log. Before upgrading an existing database, follow the [first account steps](#upgrading-an-existing-log).
 
 ## What works today
 
 | Workflow | What you can do | Current limit |
 | --- | --- | --- |
+| Accounts | Create an account with email and password, return to your previous screen after signing in and sign out from Settings. | No email verification or password recovery yet. |
 | Log Activity | Choose Strength, Run, Bike, Swim, Elliptical, StairMaster or Sauna and record a completed session. | Manual entries are saved when submitted. Use Workout for a timer and a recoverable draft. |
+| Edit a workout | Correct any of the seven sports from History, Calendar or the dashboard. Reorder exercises and sets, update exact durations and review the revised totals. | Unlink a planned workout before changing its sport. You can switch among the five timed activities. Moving between running, strength and timed activities requires deleting and logging again. |
 | Active workout | Start from a sport, scheduled session, template or previous workout. Pause and resume the timer. A scheduled workout keeps its plan link across reloads. | One draft per browser and site address. No GPS recording or cross-device sync. |
 | Strength | Compare the last weight and reps for each set, check off sets and see completed volume. Save a named session, review the details and repeat it. | Templates provide one default set pattern per exercise. Repeat a saved workout to reuse different numbers for each set. |
 | Running | Record time, distance, pace, run type, heart rate, elevation, treadmill incline, effort and notes. Review mileage and personal records. | Strava import is manual and run-focused. Live authorization and import still need testing. |
 | Cross-training | Record cycling, swimming, elliptical, StairMaster and sauna sessions with duration, optional effort and notes. | Optional distances use miles. No automatic GPS, lap or stair counts. |
 | Review | **Dashboard** shows a swipeable seven-day view and five recent activities. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
-| Plans | Outline a custom plan, scan a document or choose one of seven presets ordered by profile fit. | Detailed custom programming covers up to a month ahead. Presets provide phase targets. |
+| Plans | Choose sports, estimate weekly volume by phase and schedule individual days. Scan a plan or use a preset. | Schedule up to a month ahead. Set rough targets for the full plan. |
+| Weekly targets | Compare logged workouts with the most recently updated active plan for each sport. Switch on **Show plan ahead** to see future targets. | One metric per sport per phase. Charts look ahead to the plan end or 12 weeks, whichever comes first. |
 | Scheduled sessions | From Calendar or Plans, start a timer, log the actual workout, link a saved entry or skip with an optional reason. | Actions appear on the scheduled day and afterward. **Link existing** searches the same sport within two days either side. Each workout can satisfy one session. |
-| Device imports | Review activities from Garmin Connect or COROS and save selected summaries. | Imports run on request. Account previews cover up to 10 recent activities from the last seven days. Files work without an account connection. |
+| Device imports | Review activities from Garmin Connect or COROS and save selected summaries. | Imports run on request. Account previews cover up to 10 recent activities from the last seven days. Files work without connecting a device account. |
 
 For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) or [lift CSV](http://127.0.0.1:5173/api/export/lifts) while the app is running locally. Automatic device sync, Google Sheets sync, a spreadsheet editor and a VO₂ max chart are still open work.
 
@@ -26,9 +29,15 @@ For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) 
 
 [Log Activity](http://127.0.0.1:5173/activities/new) opens the same seven choices as Quick start. Choose a sport to enter a completed session without starting a timer. On a phone, look for **+ Log Activity** at the top. On a larger screen, use the sidebar. The activity dropdown above the form lets you change sports. Leaving the page clears an unsaved manual entry.
 
-- [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by exercise, workout, date or notes. Open a row for more details or to delete it after confirmation. **View sets** opens a strength session. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
-- [Progress → Trends](http://127.0.0.1:5173/progress) has an activity dropdown and a timeframe. Running and strength show all-time totals above weekly mileage and volume. Strength also has an exercise filter for the chart. Other activities show totals for the selected weeks. **Plans** stays separate.
+- [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by exercise, workout, date or notes. Open a row for details, **Edit** or a confirmed delete. **View sets** opens a strength session. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
+- [Progress → Trends](http://127.0.0.1:5173/progress) has an activity dropdown and a timeframe. Running and strength show all-time totals above weekly mileage and volume. The strength exercise filter changes the tonnage chart. Weekly targets count every strength workout, including unweighted sessions. Other activities show totals for the selected weeks. **Plans** stays separate.
 - [PRs](http://127.0.0.1:5173/prs) offers six activities. Running keeps its distance benchmarks and strength shows records by exercise. Other endurance sessions show longest duration, farthest recorded distance and best full-session average speed, or pace per 100 yards for swimming. Speed and pace need a recorded distance. Sauna remains in logging, history and trends. It has no PR category.
+
+### Correct a saved workout
+
+Select **Edit** on a recent activity, an expanded History row, a completed Calendar entry or a strength detail page. Change the saved fields and choose **Save changes**. For strength, use the arrows to reorder exercises or sets. The dashboard, calendar, trends and records refresh after the save. Opening an edit leaves the active timer and templates alone.
+
+The editor asks before you discard unsaved changes. If another tab saves first, your draft stays open. Copy any changes you want to keep, then select **Reload session** and confirm to load the latest version. Editing an imported workout keeps the original source and duplicate checks. Changes stay in this log and do not sync back to the provider.
 
 ## Try an active workout
 
@@ -42,7 +51,7 @@ The **Previous** column shows the most recent saved sets for that exercise on or
 
 Check each completed set. Only checked sets contribute to progress, volume and the saved workout. **Finish** pauses the clock for review. **Go back** restores the prior timer state. **Save workout** writes a new record and leaves the original template or session unchanged. Use **Log Activity** to add an earlier workout.
 
-The browser saves a draft as you edit. Return from the banner on another screen or reopen the same site in the same browser profile. A running timer includes time away. A paused timer stays paused. If saving fails, keep the draft and retry. Clearing site data removes the draft. A server connection is required to save to history.
+The browser saves a draft for the signed-in athlete as you edit. If your session expires, sign back into the same account to resume. Signing out or switching athletes removes the draft on this device. Return from the banner on another screen or reopen the same site in the same browser profile. A running timer includes time away. A paused timer stays paused. If saving fails, keep the draft and retry. Clearing site data removes the draft. A server connection is required to save to history.
 
 ## Settings and profile
 
@@ -59,15 +68,16 @@ In Dashboard settings, **Reset to defaults** selects running and lifting. **Disc
 
 Running charts show miles. Lifting charts show pounds lifted. Cycling, swimming, elliptical, StairMaster and sauna charts show time. Each chart shows today and the six previous local dates. Swipe, use the arrows or select a dot to change charts. The summary uses the same seven dates. The workout count and recent activity include every sport. **Progress → Trends** offers four weeks, twelve weeks, six months and one year.
 
-Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorites and adjust your training goals. The dashboard greets you by first name and the profile button shows your initials. Choose **Use profile favorites** in Settings to copy your favorites into the dashboard. You can change either list independently afterward. Profile settings belong to the app’s single shared athlete. A display name does not create a separate account.
+Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorites and adjust your training goals. The dashboard greets you by first name and the profile button shows your initials. Choose **Use profile favorites** in Settings to copy your favorites into the dashboard. You can change either list independently afterward. Profile settings are private to your account. Theme choice stays with the browser.
 
 ## Build a training plan
 
 1. Open [Progress → Plans](http://127.0.0.1:5173/progress?tab=plans) and choose **New Plan**. Enter a name, focus, start and target date. Both dates count. Seven days make one week, and an eighth day starts week two. Without a target, enter a duration from 1 to 104 weeks.
-2. Choose **Build outline**. Name the first phase, then use **Add phase** to split it. Adjust the end weeks and add optional volume estimates and goals. Every week belongs to one phase.
-3. Choose **Schedule sessions**. Program one day, one to four weeks, or one calendar month at a time. The window starts today or on the plan start, whichever is later. It stops at the target. A month starting December 16 runs through January 15. When the corresponding date is missing, the window stops on the last day of the next month.
-4. Select dates and add a session name and activity. Start time, duration and details are optional. Leave rest days empty. Save the plan and return through **Edit plan & schedule** as the window advances. Narrowing the window preserves other saved sessions. Use the outline for longer-range estimates.
-5. Open a date on [Calendar](http://127.0.0.1:5173/calendar) or expand the plan in **Progress → Plans**. Dashed entries are still planned. For a session scheduled today or earlier, choose how to record the result.
+2. Choose sports under **Goal** or select **Skip for now**. The defaults follow your focus and profile. Open **Phases & volume** to name your phases and set their end weeks. **Add phase** splits a phase. For plans of four weeks or more, **Use four phases** divides the outline into Base, Build, Peak and Taper.
+3. Enter weekly estimates by sport or use **Quick fill**. A start of 15 miles and peak of 30 miles gives 15, 22.5, 30 and 18 miles per week across those four phases. Taper uses 60% of peak. A single regular phase takes the start value. Edit any estimate or leave it blank. Speed sessions are tracked separately.
+4. Choose **Schedule sessions**. Program one day, one to four weeks, or one calendar month at a time. The window starts today or on the plan start, whichever is later. It stops at the target. A month starting December 16 runs through January 15. When the corresponding date is missing, the window stops on the last day of the next month.
+5. Select a date in the Monday–Sunday grid. Only **Add session** creates an entry. Use it again to add another workout to the same day. The activity supplies a default name. You can change the name, date, time, duration and notes. Save and return through **Schedule** for workouts or **Edit plan** for volume. Narrowing the window preserves previously saved sessions. Completed and skipped sessions are read-only in the builder.
+6. Open a date on [Calendar](http://127.0.0.1:5173/calendar) or expand the plan in **Progress → Plans**. Dashed entries are still planned. For a session scheduled today or earlier, choose how to record the result.
 
 - **Start workout** opens the timer preview with the session title. Strength sessions can use a saved template. The timer records the day you start. Refreshing the browser keeps the plan and session IDs in the draft.
 - **Log as done** presets the sport and scheduled date. Enter the actual numbers and adjust the date if necessary. Saving a timed or manual workout also links it to the plan.
@@ -75,6 +85,12 @@ Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorit
 - **Skip** accepts an optional reason. **Undo skip** and **Unlink workout** return a session to planned. Removing a scheduled session leaves the workout in History. Deleting a linked workout restores the planned session.
 
 A check mark shows a completed session. For example, **Planned 45 min · Did 38 min** contributes one 38-minute ride to Calendar, Dashboard and Progress. If the days differ, the result appears alongside the target and counts on the actual workout date. Planned and skipped sessions contribute nothing to training totals or records.
+
+### Compare targets with training
+
+In **Progress → Trends**, the dashed line shows the weekly plan target. The current week is marked. Hover or tap to compare logged training with the target and see the percentage completed. **Show plan ahead** starts on when a target is available. Future weeks show targets only.
+
+Trends uses the most recently updated active plan with a target for that sport, regardless of training focus. A Monday–Sunday chart week takes the target of the plan week covering most of its days. If a plan changes units between phases, each metric has its own chart. Lifting tonnage remains available separately. Click the pencil beside a phase to adjust a target, or clear a value to remove it.
 
 ### Review a document
 
@@ -88,10 +104,10 @@ Plan checks compare detected activities and the busiest seven days with your pro
 
 Open [Settings → Connected apps](http://127.0.0.1:5173/settings/connected-apps) on your own trusted machine. Select the activities you want before saving. An existing import is blocked, and a possible match to an older manual or Strava record starts unchecked. Reassign unknown sports during review. Imported strength summaries include duration without fabricated sets or weights.
 
-- **Files** work independently of sign-in. Choose up to 25 unzipped FIT, TCX or GPX files at a time, each up to 16 MB and 100 activities. The browser reads files locally and sends selected summaries to the log. GPX distance is estimated from track points. GPS tracks are not saved.
+- **Files** require only your training log account. Choose up to 25 unzipped FIT, TCX or GPX files at a time, each up to 16 MB and 100 activities. The browser reads files locally and sends selected summaries to the log. GPX distance is estimated from track points. GPS tracks are not saved.
 - **Garmin Connect** uses the [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) for your own data. Enter a personal API key in the local app. The server exchanges the key for an access token and discards the key. Disconnect to forget the token. Manage or revoke keys in Garmin Connect.
 - **COROS** opens [COROS authorization](https://support.coros.com/hc/en-us/articles/53181619102996-Build-on-COROS-MCP) with PKCE. The server uses the [activity tools](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md) to read summaries and may request FIT data when details are missing. These requests count toward COROS limits. Disconnect also requests revocation.
-- Account imports are manual. Click **Review activities** after connecting. Access is tied to a browser cookie and held in server memory for up to 24 hours. Restarting the API clears these connections. The default local origins are `http://127.0.0.1:5173` and `http://localhost:5173`. Set `UFT_APP_ORIGIN` to one exact trusted origin without a trailing slash for another port or an HTTPS deployment. The COROS callback path is `/api/devices/coros/callback`. The training database remains single-athlete.
+- Account imports are manual. Click **Review activities** after connecting. Garmin and COROS access is bound to the athlete, current sign-in and browser. These connections stay in memory for up to 24 hours. Strava is stored per account in the database. Restarting the API clears these connections. The default local origins are `http://127.0.0.1:5173` and `http://localhost:5173`. Set `UFT_APP_ORIGIN` to one exact trusted origin without a trailing slash for another port or an HTTPS deployment. The COROS callback path is `/api/devices/coros/callback`.
 
 ## Run locally
 
@@ -106,10 +122,12 @@ pnpm --filter @workspace/db run push
 pnpm dev
 ```
 
-Open [the dashboard](http://127.0.0.1:5173/). Vite forwards `/api` to Express on port 8080. [Check API health](http://127.0.0.1:5173/api/healthz) if the dashboard is blank. Stop both servers with **Ctrl+C**. For later sessions, set `DATABASE_URL` and run `pnpm dev` from the app directory.
+Open [Create account](http://127.0.0.1:5173/create-account). Use an email address and a password of 12 to 256 characters. A fresh database starts with an empty log for each signup. Sign out from **Settings**. Vite forwards `/api` to Express on port 8080. [Check API health](http://127.0.0.1:5173/api/healthz) if the dashboard is blank. Stop both servers with **Ctrl+C**. For later sessions, set `DATABASE_URL` and run `pnpm dev` from the app directory.
 
-- For a **new database**, use the schema push above. The original Replit post-merge script also runs a schema push.
-- For an **existing database**, back it up first. From the app directory apply any missing migrations in order before launching the new server. [0004](lib/db/migrations/0004_plan_programming.sql) adds empty schedules. [0005](lib/db/migrations/0005_plan_session_links.sql) adds session outcomes and a trigger that clears a link when the workout is deleted. Both preserve existing plans and logs. The schema push for a new database also installs the trigger.
+### Upgrading an existing log
+
+1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
+2. Apply only the missing migrations in order through [0006](lib/db/migrations/0006_plan_volume_targets.sql). [0004](lib/db/migrations/0004_plan_programming.sql) adds programming, [0005](lib/db/migrations/0005_plan_session_links.sql) links scheduled sessions to results, and 0006 copies legacy mileage and strength goals into weekly targets. An installation at 0004 needs the last two commands in this block before the account upgrade.
 
   ```sh
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0001_active_workouts.sql
@@ -117,8 +135,23 @@ Open [the dashboard](http://127.0.0.1:5173/). Vite forwards `/api` to Express on
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0003_notification_preferences.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0004_plan_programming.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0005_plan_session_links.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0006_plan_volume_targets.sql
   ```
 
+3. Run [0007_accounts.sql](lib/db/migrations/0007_accounts.sql) once, using the original athlete’s email in place of the example. This transaction assigns existing data to one owner. It can safely be rerun. If you omit the email setting, the owner starts as `owner@bootstrap.invalid` and the first successful claim sets the address.
+
+  ```sh
+  export UFT_BOOTSTRAP_EMAIL="owner@example.com"
+  PGOPTIONS="-c uft.bootstrap_email=$UFT_BOOTSTRAP_EMAIL" psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0007_accounts.sql
+  ```
+
+4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.
+5. Verify the original history and profile, remove `UFT_BOOTSTRAP_TOKEN` from the API environment and restart. Other athletes can now create empty accounts. If the old database had multiple Strava connections, only the newest remains active. The others are retained in the restricted `strava_tokens_legacy` table. Treat the database and backups as sensitive.
+
+### Deployment and checks
+
+- Serve the UI and `/api` from one HTTPS origin. Set `NODE_ENV=production` and `UFT_APP_ORIGIN` to the exact origin. A reverse proxy must overwrite forwarded client addresses. Set `UFT_TRUSTED_PROXIES` only to the explicit IP addresses or networks of trusted proxies, separated by commas. By default the server uses the direct peer IP.
+- Passwords use Argon2id. A random HttpOnly, SameSite=Lax cookie expires in 30 days and uses Secure in production. Only the token digest is stored in PostgreSQL. Login and signup share in-memory limits of eight attempts per email and forty per IP per 15 minutes. Use shared rate limiting and shared OAuth state before scaling beyond one API process.
 - Local logging works without a Strava account. The optional flow reads `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` on the server. The default local callback is `http://127.0.0.1:5173/api/strava/callback`. Authorization returns to **Settings → Connected apps**. **Setup required** means the server cannot start authorization yet. Keep tokens, credentials, database backups and personal workout exports out of Git.
 - `pnpm test` checks calendar dates, timer continuity, draft recovery, copying workouts, completed sets, save payloads, settings, rolling totals, combined history, sport filters, records, plan dates and workout links, document parsing and activity imports. `pnpm run build` runs the workspace type checks and builds the API, web app and Replit mockup sandbox. These checks need no database.
 - For [API regression tests](artifacts/api-server/test/active-workouts.test.mjs), set `UFT_TEST_POSTGRES_URL` to a local maintenance connection such as `postgresql://127.0.0.1:5432/template1` with permission to create databases. Run `node --test artifacts/api-server/test/*.test.mjs`. Provider tests use simulated responses. The test creates an isolated database, starts a separate API on a free port and drops the test database afterward. It skips when the variable is absent.
@@ -126,11 +159,10 @@ Open [the dashboard](http://127.0.0.1:5173/). Vite forwards `/api` to Express on
 ## Next milestones
 
 1. **Review plan adherence.** Summarize completed, skipped and outstanding sessions by week and sport. Show how logged time compares with the schedule while keeping training totals tied to actual workouts.
-2. **Extend the activity history.** Add editing and export across all sports to the searchable workout history. Preserve pace and distance for endurance, sets and load for strength, and time for recovery. Add background sync after validating real provider accounts and choosing a durable credential store.
+2. **Export the combined log.** Extend the existing run and lift exports to cover all seven sports. Preserve pace and distance for endurance, sets and load for strength, and time for recovery. Add background sync after validating real provider accounts and choosing a durable credential store.
 3. **Make progress interpretable.** Add a VO₂ max trend only when an estimate has a known source, date, sport and units. Show missing data honestly. Keep running, cycling and lifting metrics distinct.
 4. **Turn goals into scheduled sessions.** Use availability, recent training, equipment and event dates to select and scale reviewed plans. Show the proposed week before adding it to the calendar.
-
-Before inviting another athlete, add sign-in, per-athlete data ownership, authorization checks and isolated integration tokens. Confirm that one account cannot read or change another account’s history.
+5. **Add account recovery.** Verify email ownership and support password resets that revoke open sessions. Validate live provider connections with multiple accounts.
 
 ## Code map
 
@@ -139,10 +171,11 @@ Before inviting another athlete, add sign-in, per-athlete data ownership, author
 | [Training log](artifacts/training-log/src/) | React, Vite, Tailwind, React Query, FullCalendar and Recharts |
 | [Settings](artifacts/training-log/src/pages/settings.tsx) | Dashboard controls, browser theme, future mobile notification preferences and connected services |
 | [Log Activity](artifacts/training-log/src/pages/activities-new.tsx) | Manual activity picker, sport-specific forms and saved session links |
+| [Workout editor](artifacts/training-log/src/pages/activities-edit.tsx) | Shared manual forms, revision checks, reload and unsaved changes |
 | [Active workout](artifacts/training-log/src/workout/) | Timer, draft, templates, searchable history, strength checklist and finish review |
 | [Activity statistics](artifacts/training-log/src/lib/activity-stats.ts) | Weekly summaries and records for cross-training and recovery |
 | [Planning rules](lib/planning/src/index.ts) | Shared date math, phase coverage and programming limits |
-| [Plan builder](artifacts/training-log/src/components/plan-builder.tsx) | Goals, outlines, schedules and document review |
+| [Plan builder](artifacts/training-log/src/components/plan-builder.tsx) | Goals, phase targets, daily sessions and document review |
 | [Device connections](artifacts/api-server/src/routes/devices.ts) | Garmin and COROS authorization, temporary sessions and previews |
 | [API routes](artifacts/api-server/src/routes/) | Express routes, history, totals, templates, plans and Strava |
 | [Database schema](lib/db/src/schema/) | PostgreSQL tables defined with Drizzle |

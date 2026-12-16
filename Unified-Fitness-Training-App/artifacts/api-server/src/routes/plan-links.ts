@@ -16,7 +16,7 @@ const skipSchema = z.object({ reason: z.string().trim().max(500).optional() });
 type Action = { type: "unlink" } | { type: "skip"; reason?: string } | ({ type: "link" } & z.infer<typeof linkSchema>);
 
 // The joins read current metrics, so subsequent edits do not leave stale snapshots.
-export async function withOutcomes(planId: number, programming: Programming) {
+export async function withOutcomes(userId: number, planId: number, programming: Programming) {
   if (!programming.sessions.length) return programming;
   const rows = await db.select({
     sessionId: links.sessionId, status: links.status, skipReason: links.skipReason,
@@ -28,11 +28,14 @@ export async function withOutcomes(planId: number, programming: Programming) {
     lift: { id: lifts.id, date: lifts.date, seconds: lifts.durationSeconds },
     tonnage: sql<number>`(select coalesce(sum(${liftSetsTable.weightLbs} * ${liftSetsTable.reps}), 0)
       from ${exercisesTable} join ${liftSetsTable} on ${liftSetsTable.exerciseId} = ${exercisesTable.id}
-      where ${exercisesTable.sessionId} = ${links.liftSessionId})`.mapWith(Number),
+      where ${exercisesTable.sessionId} = ${lifts.id})`.mapWith(Number),
   }).from(links)
-    .leftJoin(runs, eq(links.runId, runs.id))
-    .leftJoin(lifts, eq(links.liftSessionId, lifts.id))
-    .leftJoin(activities, eq(links.trainingActivityId, activities.id))
+    // Check both sides of existing associations. A stale link to a workout
+    // from another account must never expose its ID, metrics or lift volume.
+    .innerJoin(plans, and(eq(links.planId, plans.id), eq(plans.userId, userId)))
+    .leftJoin(runs, and(eq(links.runId, runs.id), eq(runs.userId, userId)))
+    .leftJoin(lifts, and(eq(links.liftSessionId, lifts.id), eq(lifts.userId, userId)))
+    .leftJoin(activities, and(eq(links.trainingActivityId, activities.id), eq(activities.userId, userId)))
     .where(eq(links.planId, planId));
   const outcomes = new Map<string, SessionOutcome>();
   for (const { sessionId, status, run, lift, activity, skipReason, tonnage } of rows) {
@@ -57,22 +60,23 @@ export async function withOutcomes(planId: number, programming: Programming) {
 async function change(req: Request, res: Response, action: Action) {
   const params = paramsSchema.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: "Invalid plan or session ID." }); return; }
+  const { userId } = req;
   const { id: planId } = params.data;
   const sessionId = params.data.sessionId.toLowerCase();
   const result = await db.transaction(async tx => {
     // Serialize with savePlan so a simultaneous schedule edit can't leave an
     // orphan. Workout locks also exclude deletion while binding the target.
-    const [plan] = await tx.select({ programming: plans.programming }).from(plans)
-      .where(eq(plans.id, planId)).for("update");
+    const [plan] = await tx.select({ id: plans.id, programming: plans.programming }).from(plans)
+      .where(and(eq(plans.id, planId), eq(plans.userId, userId))).for("update");
     const session = plan?.programming.sessions.find(s => s.id.toLowerCase() === sessionId);
-    if (!session) return { status: 404, error: "Scheduled session not found." };
-    const filter = and(eq(links.planId, planId), eq(links.sessionId, sessionId));
+    if (!plan || !session) return { status: 404, error: "Scheduled session not found." };
+    const filter = and(eq(links.planId, plan.id), eq(links.sessionId, sessionId));
     if (action.type === "unlink") {
       await tx.delete(links).where(filter);
       return;
     }
 
-    const record = { planId, sessionId };
+    const record = { planId: plan.id, sessionId };
     if (action.type === "skip") {
       const skip = { status: "skipped" as const, skipReason: action.reason || null };
       const [saved] = await tx.insert(links).values({ ...record, ...skip }).onConflictDoUpdate({
@@ -85,11 +89,11 @@ async function change(req: Request, res: Response, action: Action) {
 
     const { kind, workoutId } = action;
     const [workout] = kind === "run"
-      ? await tx.select({ id: runs.id }).from(runs).where(eq(runs.id, workoutId)).for("share")
+      ? await tx.select({ id: runs.id }).from(runs).where(and(eq(runs.id, workoutId), eq(runs.userId, userId))).for("share")
       : kind === "lift"
-        ? await tx.select({ id: lifts.id }).from(lifts).where(eq(lifts.id, workoutId)).for("share")
+        ? await tx.select({ id: lifts.id }).from(lifts).where(and(eq(lifts.id, workoutId), eq(lifts.userId, userId))).for("share")
         : await tx.select({ id: activities.id, activityType: activities.activityType }).from(activities)
-          .where(eq(activities.id, workoutId)).for("share");
+          .where(and(eq(activities.id, workoutId), eq(activities.userId, userId))).for("share");
     if (!workout) return { status: 404, error: "Saved workout not found." };
     if (!sportMatches(session.sport, kind, "activityType" in workout ? String(workout.activityType) : undefined)) {
       return { status: 400, error: "Choose a workout of the same sport." };

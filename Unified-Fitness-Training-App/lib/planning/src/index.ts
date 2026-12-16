@@ -88,3 +88,72 @@ export function sportMatches(sport: PlanSession["sport"], kind: WorkoutKind, act
   if (sport === "run") return kind === "run"
   return kind === "activity" && sport === activityType
 }
+
+const volumeMetricSchema = z.enum(["miles", "minutes", "sessions"])
+export type VolumeMetric = z.infer<typeof volumeMetricSchema>
+
+// The first supported unit is also the default for a newly selected sport.
+const metricsBySport = {
+  run: ["miles", "minutes", "sessions"],
+  strength: ["sessions", "minutes"],
+  cycling: ["minutes", "miles", "sessions"],
+  swimming: ["minutes", "miles", "sessions"],
+  elliptical: ["minutes", "miles", "sessions"],
+  stairmaster: ["minutes", "miles", "sessions"],
+  sauna: ["sessions", "minutes"],
+} as const satisfies Record<PlanSession["sport"], readonly VolumeMetric[]>
+
+export function allowedMetrics(sport: PlanSession["sport"]): readonly VolumeMetric[] {
+  return metricsBySport[sport]
+}
+
+export function defaultMetric(sport: PlanSession["sport"]): VolumeMetric {
+  return metricsBySport[sport][0]
+}
+
+export const volumeTargetSchema = z.object({
+  sport: sessionSchema.shape.sport,
+  metric: volumeMetricSchema,
+  value: z.number().min(0).max(99999.9),
+}).refine(target => allowedMetrics(target.sport).includes(target.metric), {
+  message: "Choose a supported unit for this sport.", path: ["metric"],
+})
+export type VolumeTarget = z.infer<typeof volumeTargetSchema>
+
+export const volumeTargetsSchema = z.array(volumeTargetSchema).refine(
+  targets => new Set(targets.map(target => target.sport)).size === targets.length,
+  "Use only one weekly target per sport in each phase.",
+)
+
+export function quickFill(phaseNames: readonly string[], start: number, peak: number): number[] {
+  const taper = phaseNames.map(name => name.trim().toLowerCase() === "taper")
+  const steps = taper.filter(isTaper => !isTaper).length - 1
+  let index = 0
+  return taper.map(isTaper => {
+    if (isTaper) return Math.round(peak * 6) / 10
+    const step = index++
+    if (step === 0) return start
+    if (step === steps) return peak
+    return Math.round((start + (peak - start) * step / steps) * 10) / 10
+  })
+}
+
+type LegacyVolume = { weeklyMileageTarget?: number | null; weeklyStrengthSessions?: number | null }
+
+export function targetsFromLegacy({ weeklyMileageTarget, weeklyStrengthSessions }: LegacyVolume): VolumeTarget[] {
+  const targets: VolumeTarget[] = []
+  if (weeklyMileageTarget != null) targets.push({ sport: "run", metric: "miles", value: weeklyMileageTarget })
+  if (weeklyStrengthSessions != null) targets.push({ sport: "strength", metric: "sessions", value: weeklyStrengthSessions })
+  return targets
+}
+
+// Only the compatibility columns lose precision. Keep the original JSON values
+// for the editor and trends, including fractional weekly session averages.
+export function legacyFromTargets(targets: readonly VolumeTarget[]) {
+  const miles = targets.find(t => t.sport === "run" && t.metric === "miles")?.value
+  const lifts = targets.find(t => t.sport === "strength" && t.metric === "sessions")?.value
+  return {
+    weeklyMileageTarget: miles == null ? null : Math.round(miles * 10) / 10,
+    weeklyStrengthSessions: lifts == null ? null : Math.round(lifts),
+  }
+}
