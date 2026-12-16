@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+const migration = new URL("../../../lib/db/migrations/0005_accounts.sql", import.meta.url);
+const parents = ["runs", "lift_sessions", "workout_templates", "training_activities",
+  "training_plans", "training_profile", "strava_tokens"];
+
+// Only called with the newly created isolated test database. Reconstruct the
+// old table keys from the schema push while retaining actual child references.
+export async function testUpgrade(t, pool) {
+  await t.test("0005 preserves populated legacy history, ownership and duplicate provider tokens across reruns", async () => {
+    const db = await pool.connect();
+    try {
+      const sql = await readFile(migration, "utf8");
+      for (const table of parents) await db.query("ALTER TABLE " + table + " DROP COLUMN user_id");
+      await db.query(`
+        DROP TABLE user_sessions, users;
+        ALTER TABLE training_profile ADD COLUMN id integer PRIMARY KEY DEFAULT 1;
+        ALTER TABLE strava_tokens ADD CONSTRAINT strava_tokens_athlete_id_unique UNIQUE(athlete_id);
+        ALTER TABLE runs ADD CONSTRAINT runs_strava_id_unique UNIQUE(strava_id);
+        CREATE UNIQUE INDEX runs_client_session_id_idx ON runs(client_session_id);
+        CREATE UNIQUE INDEX lift_sessions_client_session_id_idx ON lift_sessions(client_session_id);
+        CREATE UNIQUE INDEX training_activities_client_session_id_idx ON training_activities(client_session_id);
+        INSERT INTO runs(date, distance_miles, duration_seconds, strava_id) VALUES ('2026-01-01',2,800,'100');
+        INSERT INTO lift_sessions(date, name) VALUES ('2026-01-02','Legacy');
+        INSERT INTO exercises(session_id,exercise_name,order_index) SELECT id,'Press',0 FROM lift_sessions;
+        INSERT INTO lift_sets(exercise_id,set_number,weight_lbs,reps) SELECT id,1,45,10 FROM exercises;
+        INSERT INTO workout_templates(name) VALUES ('Legacy template');
+        INSERT INTO training_activities(date,activity_type,duration_minutes) VALUES ('2026-01-03','swimming',16);
+        INSERT INTO training_plans(name) VALUES ('Legacy plan');
+        INSERT INTO training_profile(display_name) VALUES ('Original athlete');
+        INSERT INTO strava_tokens(athlete_id,access_token,refresh_token,expires_at) VALUES
+          (78,'fixture1','fixture1',1),(79,'fixture2','fixture2',2);
+        SET uft.bootstrap_email = 'Owner@Example.TEST';
+      `);
+      await db.query(sql);
+      await db.query(sql);
+      const owners = (await db.query("SELECT id,email,password_hash FROM users")).rows;
+      assert.equal(owners.length, 1);
+      assert.equal(owners[0].email, "owner@example.test");
+      assert.equal(owners[0].password_hash, null);
+      for (const table of [...parents, "strava_tokens_legacy"]) {
+        assert.deepEqual((await db.query("SELECT user_id FROM " + table)).rows, [{ user_id: owners[0].id }], table);
+      }
+      assert.equal((await db.query("SELECT reps FROM lift_sets")).rows[0].reps, 10);
+      assert.equal((await db.query("SELECT athlete_id FROM strava_tokens")).rows[0].athlete_id, 79);
+      assert.equal((await db.query("SELECT athlete_id FROM strava_tokens_legacy")).rows[0].athlete_id, 78);
+    } finally {
+      db.release();
+    }
+  });
+}
+
+export async function testAccounts(t, { base, pool, router }) {
+  const origin = new URL(base).origin;
+  process.env.UFT_APP_ORIGIN = origin;
+  const password = randomUUID();
+  const claimCode = randomUUID();
+  process.env.UFT_BOOTSTRAP_TOKEN = claimCode;
+  const account = (email, extra = {}) => ({ email, password, ...extra });
+  const client = (cookie = "") => (path, init = {}) => {
+    const { headers, ...rest } = init;
+    return fetch(base + path, { ...rest, headers: { Origin: origin, "Content-Type": "application/json", ...headers,
+      Cookie: [cookie, headers?.cookie].filter(Boolean).join("; "),
+    } });
+  };
+  const guest = client();
+  const send = (who, path, data) => who(path, { method: "POST", body: JSON.stringify(data) });
+  const session = res => res.headers.get("set-cookie").split(";")[0];
+  const create = async email => {
+    const result = await send(guest, "auth/signup", account(email));
+    assert.equal(result.status, 201);
+    return client(session(result));
+  };
+
+  await t.test("all resource routes require login, including reads and writes without an Origin", async () => {
+    const routes = router.stack.flatMap(layer => layer.handle.stack ?? [])
+      .map(layer => layer.route).filter(route => route && !route.path.startsWith("/auth/") &&
+        !["/healthz", "/strava/callback", "/devices/coros/callback"].includes(route.path));
+    assert.ok(routes.length >= 50);
+    for (const route of routes) {
+      const path = route.path.slice(1).replace(":provider", "garmin");
+      const method = Object.keys(route.methods)[0].toUpperCase();
+      const response = await fetch(base + path.replace(/:\w+/g, "1"), { method, redirect: "manual" });
+      assert.equal(response.status, 401, method + " " + path);
+    }
+    assert.equal((await guest("healthz")).status, 200);
+    assert.equal((await guest("auth/me")).status, 401);
+    assert.equal((await guest("auth/login", { method: "POST", headers: { Origin: "https://untrusted.test" } })).status, 403);
+    assert.equal((await fetch(base + "auth/signup", { method: "POST" })).status, 403);
+    assert.equal((await guest("devices/coros/callback", { redirect: "manual" })).status, 302);
+  });
+
+  await t.test("legacy claim is single-use and restricted to the intended owner", async () => {
+    const email = "owner@example.test";
+    assert.equal((await send(guest, "auth/signup", account(email))).status, 409);
+    assert.equal((await send(guest, "auth/signup", account("stranger@example.test", { claimCode }))).status, 409);
+    const claimed = await send(guest, "auth/signup", account(email, { claimCode }));
+    assert.equal(claimed.status, 201);
+    const owner = client(session(claimed));
+    assert.equal((await (await owner("profile")).json()).displayName, "Original athlete");
+    assert.equal((await (await owner("runs")).json()).length, 1);
+    assert.equal((await send(guest, "auth/signup", account(email, { claimCode }))).status, 409);
+    delete process.env.UFT_BOOTSTRAP_TOKEN;
+  });
+
+  await t.test("Argon2id, hashed 30-day sessions, rotation, trusted origin, logout and expiry", async () => {
+    const email = "login@example.test";
+    const res = await send(guest, "auth/signup", account(email.toUpperCase()));
+    assert.equal(res.status, 201);
+    const user = await res.json();
+    assert.deepEqual(Object.keys(user).sort(), ["email", "id"]);
+    assert.equal(user.email, email);
+    for (const flag of ["HttpOnly", "SameSite=Lax", "Secure", "Max-Age=2592000"]) assert.ok(res.headers.get("set-cookie").includes(flag));
+    const row = (await pool.query("SELECT password_hash,token_hash FROM users JOIN user_sessions ON user_id=users.id WHERE email=$1", [email])).rows[0];
+    assert.match(row.password_hash, /^\$argon2id\$/);
+    assert.notEqual(row.token_hash, session(res).split("=")[1]);
+    const first = client(session(res));
+    const again = await send(first, "auth/login", account(email));
+    assert.equal(again.status, 200);
+    assert.notEqual(session(again), session(res));
+    assert.equal((await first("auth/me")).status, 401);
+    const second = client(session(again));
+    assert.deepEqual(await (await second("auth/me")).json(), user);
+    // A still-open tab must not save a draft into the next athlete's account.
+    const stale = { "X-UFT-Athlete": String(user.id + 1) };
+    assert.equal((await second("runs", { method: "POST", headers: stale })).status, 401);
+    assert.equal((await second("auth/logout", { method: "POST", headers: stale })).status, 401);
+    assert.equal((await second("auth/me")).status, 200);
+    assert.equal((await second("runs", { method: "POST", headers: { Origin: "https://another.example" } })).status, 403);
+    assert.equal((await send(second, "auth/logout", {})).status, 204);
+    assert.equal((await second("dashboard")).status, 401);
+    const expiring = client(session(await send(guest, "auth/login", account(email))));
+    await pool.query("UPDATE user_sessions SET expires_at=now() - interval '1 minute' WHERE user_id=$1", [user.id]);
+    assert.equal((await expiring("profile")).status, 401);
+  });
+
+  const a = await create("athlete-a@example.test");
+  const b = await create("athlete-b@example.test");
+  await pool.query(await readFile(migration, "utf8"));
+  assert.equal((await (await a("runs")).json()).length, 0);
+  await t.test("rate limits are per normalized email and per IP, shared across login and signup", async () => {
+    for (let i = 0; i < 8; ++i) {
+      assert.equal((await send(guest, "auth/login", account("LIMIT@example.test"))).status, 401);
+    }
+    assert.equal((await send(guest, "auth/signup", account("limit@example.test"))).status, 429);
+    let result;
+    for (let i = 0; i <= 40; i++) {
+      result = await send(guest, "auth/signup", { email: "separate" + i + "@example.test" });
+      if (result.status === 429) break;
+      assert.equal(result.status, 400);
+    }
+    assert.equal(result.status, 429);
+  });
+  return { a, b };
+}

@@ -1,3 +1,4 @@
+export * from "./users";
 export * from "./runs";
 export * from "./lift-sessions";
 export * from "./exercises";

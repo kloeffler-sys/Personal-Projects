@@ -4,12 +4,13 @@ A personal training log for athletes who lift and train for endurance events. Lo
 
 [Build history and test results](BUILD-LOG.md) · [Next milestones](#next-milestones) · [Local setup](#run-locally)
 
-**Status — single-athlete prototype.** The app stores one shared training history, profile and Strava connection. Keep it on a trusted machine with a private development database. Anyone who can reach the API can access the same records. The GitHub project contains source code and documentation only.
+**Status — multi-athlete prototype.** Sign in to access your training history, profile, plans and connections. Each account has a separate log. Before upgrading an existing database, follow the [first account steps](#upgrading-an-existing-log).
 
 ## What works today
 
 | Workflow | What you can do | Current limit |
 | --- | --- | --- |
+| Accounts | Create an account with email and password, return to your previous screen after signing in and sign out from Settings. | No email verification or password recovery yet. |
 | Log Activity | Choose Strength, Run, Bike, Swim, Elliptical, StairMaster or Sauna and record a completed session. | Manual entries are saved when submitted. Use Workout for a timer and a recoverable draft. |
 | Active workout | Choose a sport, load a strength template or repeat a workout from searchable history. Pause and resume the timer. | One draft per browser and site address. No GPS recording or cross-device sync. |
 | Strength | Compare the last weight and reps for each set, check off sets and see completed volume. Save a named session, review the details and repeat it. | Templates provide one default set pattern per exercise. Repeat a saved workout to reuse different numbers for each set. |
@@ -17,7 +18,7 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Cross-training | Record cycling, swimming, elliptical, StairMaster and sauna sessions with duration, optional effort and notes. | Optional distances use miles. No automatic GPS, lap or stair counts. |
 | Review | **Dashboard** shows a swipeable seven-day view and five recent activities. **Calendar** separates planned sessions from completed workouts. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
 | Plans | Outline a custom plan, scan a document or choose one of seven presets ordered by profile fit. | Detailed custom programming covers up to a month ahead. Presets provide phase targets. |
-| Device imports | Review activities from Garmin Connect or COROS and save selected summaries. | Imports run on request. Account previews cover up to 10 recent activities from the last seven days. Files work without an account connection. |
+| Device imports | Review activities from Garmin Connect or COROS and save selected summaries. | Imports run on request. Account previews cover up to 10 recent activities from the last seven days. Files work without connecting a device account. |
 
 For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) or [lift CSV](http://127.0.0.1:5173/api/export/lifts) while the app is running locally. Automatic device sync, Google Sheets sync, a spreadsheet editor and a VO₂ max chart are still open work.
 
@@ -41,7 +42,7 @@ The **Previous** column shows the most recent saved sets for that exercise on or
 
 Check each completed set. Only checked sets contribute to progress, volume and the saved workout. **Finish** pauses the clock for review. **Go back** restores the prior timer state. **Save workout** writes a new record and leaves the original template or session unchanged. Use **Log Activity** to add an earlier workout.
 
-The browser saves a draft as you edit. Return from the banner on another screen or reopen the same site in the same browser profile. A running timer includes time away. A paused timer stays paused. If saving fails, keep the draft and retry. Clearing site data removes the draft. A server connection is required to save to history.
+The browser saves a draft for the signed-in athlete as you edit. If your session expires, sign back into the same account to resume. Signing out or switching athletes removes the draft on this device. Return from the banner on another screen or reopen the same site in the same browser profile. A running timer includes time away. A paused timer stays paused. If saving fails, keep the draft and retry. Clearing site data removes the draft. A server connection is required to save to history.
 
 ## Settings and profile
 
@@ -58,7 +59,7 @@ In Dashboard settings, **Reset to defaults** selects running and lifting. **Disc
 
 Running charts show miles. Lifting charts show pounds lifted. Cycling, swimming, elliptical, StairMaster and sauna charts show time. Each chart shows today and the six previous local dates. Swipe, use the arrows or select a dot to change charts. The summary uses the same seven dates. The workout count and recent activity include every sport. **Progress → Trends** offers four weeks, twelve weeks, six months and one year.
 
-Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorites and adjust your training goals. The dashboard greets you by first name and the profile button shows your initials. Choose **Use profile favorites** in Settings to copy your favorites into the dashboard. You can change either list independently afterward. Profile settings belong to the app’s single shared athlete. A display name does not create a separate account.
+Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorites and adjust your training goals. The dashboard greets you by first name and the profile button shows your initials. Choose **Use profile favorites** in Settings to copy your favorites into the dashboard. You can change either list independently afterward. Profile settings are private to your account. Theme choice stays with the browser.
 
 ## Build a training plan
 
@@ -80,10 +81,10 @@ Plan checks compare detected activities and the busiest seven days with your pro
 
 Open [Settings → Connected apps](http://127.0.0.1:5173/settings/connected-apps) on your own trusted machine. Select the activities you want before saving. An existing import is blocked, and a possible match to an older manual or Strava record starts unchecked. Reassign unknown sports during review. Imported strength summaries include duration without fabricated sets or weights.
 
-- **Files** work independently of sign-in. Choose up to 25 unzipped FIT, TCX or GPX files at a time, each up to 16 MB and 100 activities. The browser reads files locally and sends selected summaries to the log. GPX distance is estimated from track points. GPS tracks are not saved.
+- **Files** require only your training log account. Choose up to 25 unzipped FIT, TCX or GPX files at a time, each up to 16 MB and 100 activities. The browser reads files locally and sends selected summaries to the log. GPX distance is estimated from track points. GPS tracks are not saved.
 - **Garmin Connect** uses the [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) for your own data. Enter a personal API key in the local app. The server exchanges the key for an access token and discards the key. Disconnect to forget the token. Manage or revoke keys in Garmin Connect.
 - **COROS** opens [COROS authorization](https://support.coros.com/hc/en-us/articles/53181619102996-Build-on-COROS-MCP) with PKCE. The server uses the [activity tools](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md) to read summaries and may request FIT data when details are missing. These requests count toward COROS limits. Disconnect also requests revocation.
-- Account imports are manual. Click **Review activities** after connecting. Access is tied to a browser cookie and held in server memory for up to 24 hours. Restarting the API clears these connections. The default local origins are `http://127.0.0.1:5173` and `http://localhost:5173`. Set `UFT_APP_ORIGIN` to one exact trusted origin without a trailing slash for another port or an HTTPS deployment. The COROS callback path is `/api/devices/coros/callback`. The training database remains single-athlete.
+- Account imports are manual. Click **Review activities** after connecting. Garmin and COROS access is bound to the athlete, current sign-in and browser. These connections stay in memory for up to 24 hours. Strava is stored per account in the database. Restarting the API clears these connections. The default local origins are `http://127.0.0.1:5173` and `http://localhost:5173`. Set `UFT_APP_ORIGIN` to one exact trusted origin without a trailing slash for another port or an HTTPS deployment. The COROS callback path is `/api/devices/coros/callback`.
 
 ## Run locally
 
@@ -98,10 +99,12 @@ pnpm --filter @workspace/db run push
 pnpm dev
 ```
 
-Open [the dashboard](http://127.0.0.1:5173/). Vite forwards `/api` to Express on port 8080. [Check API health](http://127.0.0.1:5173/api/healthz) if the dashboard is blank. Stop both servers with **Ctrl+C**. For later sessions, set `DATABASE_URL` and run `pnpm dev` from the app directory.
+Open [Create account](http://127.0.0.1:5173/create-account). Use an email address and a password of 12 to 256 characters. A fresh database starts with an empty log for each signup. Sign out from **Settings**. Vite forwards `/api` to Express on port 8080. [Check API health](http://127.0.0.1:5173/api/healthz) if the dashboard is blank. Stop both servers with **Ctrl+C**. For later sessions, set `DATABASE_URL` and run `pnpm dev` from the app directory.
 
-- For a **new database**, use the schema push above. The original Replit post-merge script also runs a schema push.
-- For an **existing database**, back it up first. From the app directory apply any missing migrations in order before launching the new server. For an installation through migration 0003, apply [0004](lib/db/migrations/0004_plan_programming.sql). It adds an empty schedule to each existing plan and keeps the existing outline and logs.
+### Upgrading an existing log
+
+1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
+2. Apply any missing migrations through [0004](lib/db/migrations/0004_plan_programming.sql) in order. Skip these commands if already at 0004.
 
   ```sh
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0001_active_workouts.sql
@@ -110,6 +113,20 @@ Open [the dashboard](http://127.0.0.1:5173/). Vite forwards `/api` to Express on
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0004_plan_programming.sql
   ```
 
+3. Run [0005_accounts.sql](lib/db/migrations/0005_accounts.sql) once, using the original athlete’s email in place of the example. This transaction assigns existing data to one owner. It can safely be rerun. If you omit the email setting, the owner starts as `owner@bootstrap.invalid` and the first successful claim sets the address.
+
+  ```sh
+  export UFT_BOOTSTRAP_EMAIL="owner@example.com"
+  PGOPTIONS="-c uft.bootstrap_email=$UFT_BOOTSTRAP_EMAIL" psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0005_accounts.sql
+  ```
+
+4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.
+5. Verify the original history and profile, remove `UFT_BOOTSTRAP_TOKEN` from the API environment and restart. Other athletes can now create empty accounts. If the old database had multiple Strava connections, only the newest remains active. The others are retained in the restricted `strava_tokens_legacy` table. Treat the database and backups as sensitive.
+
+### Deployment and checks
+
+- Serve the UI and `/api` from one HTTPS origin. Set `NODE_ENV=production` and `UFT_APP_ORIGIN` to the exact origin. A reverse proxy must overwrite forwarded client addresses. Set `UFT_TRUSTED_PROXIES` only to the explicit IP addresses or networks of trusted proxies, separated by commas. By default the server uses the direct peer IP.
+- Passwords use Argon2id. A random HttpOnly, SameSite=Lax cookie expires in 30 days and uses Secure in production. Only the token digest is stored in PostgreSQL. Login and signup share in-memory limits of eight attempts per email and forty per IP per 15 minutes. Use shared rate limiting and shared OAuth state before scaling beyond one API process.
 - Local logging works without a Strava account. The optional flow reads `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` on the server. The default local callback is `http://127.0.0.1:5173/api/strava/callback`. Authorization returns to **Settings → Connected apps**. **Setup required** means the server cannot start authorization yet. Keep tokens, credentials, database backups and personal workout exports out of Git.
 - `pnpm test` checks calendar dates, timer continuity, draft recovery, copying workouts, completed sets, save payloads, settings, rolling totals, combined history, sport filters, records, plan dates, document parsing and activity imports. `pnpm run build` runs the workspace type checks and builds the API, web app and Replit mockup sandbox. These checks need no database.
 - For [API regression tests](artifacts/api-server/test/active-workouts.test.mjs), set `UFT_TEST_POSTGRES_URL` to a local maintenance connection such as `postgresql://127.0.0.1:5432/template1` with permission to create databases. Run `node --test artifacts/api-server/test/*.test.mjs`. Provider tests use simulated responses. The test creates an isolated database, starts a separate API on a free port and drops the test database afterward. It skips when the variable is absent.
@@ -120,8 +137,7 @@ Open [the dashboard](http://127.0.0.1:5173/). Vite forwards `/api` to Express on
 2. **Extend the activity history.** Add editing and export across all sports to the searchable workout history. Preserve pace and distance for endurance, sets and load for strength, and time for recovery. Add background sync after validating real provider accounts and choosing a durable credential store.
 3. **Make progress interpretable.** Add a VO₂ max trend only when an estimate has a known source, date, sport and units. Show missing data honestly. Keep running, cycling and lifting metrics distinct.
 4. **Turn goals into scheduled sessions.** Use availability, recent training, equipment and event dates to select and scale reviewed plans. Show the proposed week before adding it to the calendar.
-
-Before inviting another athlete, add sign-in, per-athlete data ownership, authorization checks and isolated integration tokens. Confirm that one account cannot read or change another account’s history.
+5. **Add account recovery.** Verify email ownership and support password resets that revoke open sessions. Validate live provider connections with multiple accounts.
 
 ## Code map
 

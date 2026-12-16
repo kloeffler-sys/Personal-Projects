@@ -1,3 +1,4 @@
+import { sessionFetch } from "@workspace/api-client-react"
 import { trainingDate } from "@/lib/training"
 import { useState, useMemo } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -34,17 +35,16 @@ import {
 } from "recharts"
 import { useToast } from "@/hooks/use-toast"
 
-const API = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 async function deletePlan(id: number) {
-  const response = await fetch(`${API}/api/plans/${id}`, { method: "DELETE" })
+  const response = await sessionFetch(`/api/plans/${id}`, { method: "DELETE" })
   if (!response.ok) throw new Error("Couldn’t delete plan.")
 }
 async function updatePhaseNotes(planId: number, phaseId: number, patch: object) {
-  return fetch(`${API}/api/plans/${planId}/phases/${phaseId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) })
+  return sessionFetch(`/api/plans/${planId}/phases/${phaseId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) })
 }
 async function updatePlanNotes(planId: number, notes: string) {
-  return fetch(`${API}/api/plans/${planId}/notes`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }) })
+  return sessionFetch(`/api/plans/${planId}/notes`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }) })
 }
 
 // ─── Focus area config ────────────────────────────────────────────────────────

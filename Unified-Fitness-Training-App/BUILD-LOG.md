@@ -129,3 +129,21 @@ Manual entries still need to be submitted before leaving the page. The next hist
 - Built a two-phase plan, scheduled two sessions, changed one from the calendar and confirmed the other survived a narrower window. The API rejected a session beyond the month boundary and preserved the saved outline after a rejected edit. The existing local plan survived migration.
 - A sample PDF and a printed English image each produced two editable sessions in Chrome without sending the source to a service. A separate pasted plan kept later dates outside the first month. Tested a TCX import and duplicate detection across both file pickers using a separate database.
 - Provider access, refresh, cancellation, disconnection and error behavior were exercised using fixtures. Real Garmin and COROS sign-in, device-specific files and physical touchscreens still need validation.
+
+## December 16, 2026 · Athlete accounts and private training logs
+
+**Sign-in** protects workouts, plans, profiles, exports and connected services. After sign-in, the athlete returns to the screen they requested. Settings shows the current email and a sign-out button. Expired sessions can resume a draft after the same athlete signs back in. Explicit sign-out or a change of athlete clears the draft and cached training data.
+
+**Existing logs** move to one owner with [migration 0005](lib/db/migrations/0005_accounts.sql). The owner claims the log with a private setup code and the configured email, if supplied. A clean installation uses ordinary signup. The Replit post-merge hook leaves database upgrades to the explicit migration steps.
+
+### Security choices
+
+- Argon2id password hashes use 64 MiB of memory and three iterations. Login rotates the 256-bit random session token. PostgreSQL stores its SHA-256 digest and a 30-day expiry. The cookie is HttpOnly, SameSite=Lax and Secure in production. The API checks request origins on writes and disables response caching.
+- Login and signup share limits by IP and normalized email. Proxy trust is opt-in. Password recovery can use the session revocation helper when email verification is available.
+- Ownership checks include child rows, raw aggregates, previous sets, CSVs and import identifiers. Foreign IDs return 404. OAuth state is tied to the initiating account and session. Device grants require a matching browser and athlete. A stale browser tab cannot submit another athlete’s edits after an account switch.
+
+### Verification
+
+- The frozen install and workspace build passed. All 46 client checks passed in America/Chicago, UTC and Pacific/Auckland. All 41 API checks passed against isolated PostgreSQL 16 and simulated provider responses. No OpenAPI definitions changed.
+- Tested the existing-data upgrade twice, claim protection, token rotation, expiry, logout, request origins, throttling, signed-out route coverage, cross-account reads and writes, reports, exports and import ownership.
+- Chrome checks at mobile and desktop widths covered signup, secure cookie attributes, two independent histories, recovery after expiry, clearing a workout on sign-out, restoring a filtered route and rejecting an external return address. Real provider logins and outbound email were outside these tests.

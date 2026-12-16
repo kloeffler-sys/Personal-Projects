@@ -1,10 +1,12 @@
 import express, { type Express } from "express";
-import cors from "cors";
+import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 
 const app: Express = express();
+// Only accept forwarded IPs from the explicit addresses of the app proxy.
+if (process.env.UFT_TRUSTED_PROXIES) app.set("trust proxy", process.env.UFT_TRUSTED_PROXIES);
 
 app.use(
   pinoHttp({
@@ -25,10 +27,12 @@ app.use(
     },
   }),
 );
-// Local clients use Vite's same-origin proxy.
-if (process.env.REPL_ID || process.env.REPLIT_DEPLOYMENT) {
-  app.use(cors());
-}
+// All browser traffic goes through the same-origin app proxy.
+app.use(cookieParser());
+app.use("/api", (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

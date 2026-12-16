@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { workoutDate } from "../lib/workout-date";
-import { eq, and, gte, lte, desc, sql } from "drizzle-orm";
+import { eq, and, gte, lte, desc } from "drizzle-orm";
 import { db, runsTable } from "@workspace/db";
 import {
   ListRunsQueryParams,
@@ -50,7 +50,7 @@ router.get("/runs", async (req, res): Promise<void> => {
   }
   const { dateFrom, dateTo, type, limit } = parsed.data;
 
-  const conditions = [];
+  const conditions = [eq(runsTable.userId, req.userId)];
   if (dateFrom) conditions.push(gte(runsTable.date, dateFrom));
   if (dateTo) conditions.push(lte(runsTable.date, dateTo));
   if (type) conditions.push(eq(runsTable.type, type));
@@ -58,7 +58,7 @@ router.get("/runs", async (req, res): Promise<void> => {
   const query = db
     .select()
     .from(runsTable)
-    .where(conditions.length ? and(...conditions) : undefined)
+    .where(and(...conditions))
     .orderBy(desc(runsTable.date), desc(runsTable.id));
 
   const runs = limit
@@ -79,11 +79,12 @@ router.post("/runs", async (req, res): Promise<void> => {
     .insert(runsTable)
     .values({
       ...rest,
+      userId: req.userId,
       distanceMiles: String(distanceMiles),
       durationSeconds,
       inclinePercent: inclinePercent != null ? String(inclinePercent) : null,
     })
-    .onConflictDoNothing({ target: runsTable.clientSessionId })
+    .onConflictDoNothing({ target: [runsTable.userId, runsTable.clientSessionId] })
     .returning();
   if (run) {
     res.status(201).json(serializeRun(run));
@@ -92,7 +93,7 @@ router.post("/runs", async (req, res): Promise<void> => {
 
   // The first POST may have committed even if the client lost the response.
   const [existing] = await db.select().from(runsTable)
-    .where(eq(runsTable.clientSessionId, rest.clientSessionId!));
+    .where(and(eq(runsTable.userId, req.userId), eq(runsTable.clientSessionId, rest.clientSessionId!)));
   if (!existing) {
     res.status(409).json({ error: "Run removed during retry" });
     return;
@@ -106,7 +107,7 @@ router.get("/runs/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [run] = await db.select().from(runsTable).where(eq(runsTable.id, params.data.id));
+  const [run] = await db.select().from(runsTable).where(and(eq(runsTable.userId, req.userId), eq(runsTable.id, params.data.id)));
   if (!run) {
     res.status(404).json({ error: "Run not found" });
     return;
@@ -135,7 +136,7 @@ router.patch("/runs/:id", async (req, res): Promise<void> => {
   const [run] = await db
     .update(runsTable)
     .set(updateData)
-    .where(eq(runsTable.id, params.data.id))
+    .where(and(eq(runsTable.userId, req.userId), eq(runsTable.id, params.data.id)))
     .returning();
   if (!run) {
     res.status(404).json({ error: "Run not found" });
@@ -150,7 +151,7 @@ router.delete("/runs/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [run] = await db.delete(runsTable).where(eq(runsTable.id, params.data.id)).returning();
+  const [run] = await db.delete(runsTable).where(and(eq(runsTable.userId, req.userId), eq(runsTable.id, params.data.id))).returning();
   if (!run) {
     res.status(404).json({ error: "Run not found" });
     return;
@@ -159,8 +160,8 @@ router.delete("/runs/:id", async (req, res): Promise<void> => {
 });
 
 // CSV export
-router.get("/export/runs", async (_req, res): Promise<void> => {
-  const runs = await db.select().from(runsTable).orderBy(desc(runsTable.date));
+router.get("/export/runs", async (req, res): Promise<void> => {
+  const runs = await db.select().from(runsTable).where(eq(runsTable.userId, req.userId)).orderBy(desc(runsTable.date));
   const headers = ["id","date","distance_miles","duration_seconds","avg_hr","max_hr","type","treadmill","incline_percent","elevation_gain_feet","notes","rpe"];
   const rows = runs.map(r => [
     r.id, r.date, r.distanceMiles, r.durationSeconds,

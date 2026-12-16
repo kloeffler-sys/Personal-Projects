@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { testUpgrade, testAccounts } from "./accounts.mjs";
+import { testOwnership } from "./ownership.mjs";
 import { join } from "node:path";
 import test from "node:test";
 import { build } from "esbuild";
@@ -49,14 +50,14 @@ test("workout and profile API", { skip }, async (t) => {
   execFileSync("pnpm", ["--filter", "@workspace/db", "run", "push"], { cwd: root });
 
   // Bundle current source outside dist and bind a fresh loopback port, independent of any dev server.
-  dir = await mkdtemp(join(tmpdir(), "uft-api-"));
+  dir = await mkdtemp(join(import.meta.dirname, "../node_modules/.uft-test-"));
   const outfile = join(dir, "app.cjs");
   await build({
     stdin: {
-      contents: 'export { default as app } from "./src/app"; export { pool } from "@workspace/db";',
+      contents: 'export { default as app } from "./src/app"; export { pool } from "@workspace/db"; export { default as router } from "./src/routes";',
       resolveDir: join(import.meta.dirname, ".."),
     },
-    bundle: true, platform: "node", format: "cjs", external: ["pg-native"], outfile,
+    bundle: true, platform: "node", format: "cjs", external: ["pg-native", "@node-rs/argon2"], outfile,
   });
   const api = require(outfile);
   pool = api.pool;
@@ -64,12 +65,14 @@ test("workout and profile API", { skip }, async (t) => {
   server = api.app.set("env", "test").listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${server.address().port}/api/`;
+  await testUpgrade(t, pool);
+  const { a, b } = await testAccounts(t, { base, pool, router: api.router });
   const get = async (path) => {
-    const response = await fetch(base + path);
+    const response = await a(path);
     assert.equal(response.status, 200, path);
     return response.json();
   };
-  const post = (path, body) => fetch(base + path, {
+  const post = (path, body) => a(path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const date = "2026-11-05";
@@ -127,7 +130,7 @@ test("workout and profile API", { skip }, async (t) => {
   });
 
   const writeProfile = async (method, body, expected = 200, path = "profile") => {
-    const response = await fetch(base + path, {
+    const response = await a(path, {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     assert.equal(response.status, expected, method + " /" + path);
@@ -230,7 +233,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await get("plans")).length, 1);
 
     const path = "plans/" + saved.id;
-    const update = sessions => fetch(base + path, {
+    const update = sessions => a(path, {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, updatedAt: saved.updatedAt, programming: { interval: "day", weeks: 1, sessions } }),
     });
@@ -242,7 +245,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.deepEqual((await shortened.json()).programming.sessions[1], sessions[1]);
     assert.equal((await update(sessions)).status, 409);
     const revised = await get(path);
-    const patch = (id, body) => fetch(base + path + "/phases/" + id, {
+    const patch = (id, body) => a(path + "/phases/" + id, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     assert.equal((await patch(saved.phases[0].id, { notes: "Stale phase" })).status, 404);
@@ -287,7 +290,7 @@ test("workout and profile API", { skip }, async (t) => {
       delete process.env[key];
     }
     const redirect = async (path, headers) => {
-      const result = await fetch(base + "strava/" + path, { redirect: "manual", headers });
+      const result = await a("strava/" + path, { redirect: "manual", headers });
       assert.equal(result.status, 302);
       return result.headers;
     };
@@ -302,17 +305,28 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(params.get("redirect_uri"), base + "strava/callback");
     const cookie = auth.get("set-cookie").split(";")[0];
     assert.equal((await redirect("callback?code=sample&state=wrong", { cookie })).get("location"), destination + "error");
+    const callback = "strava/callback?code=sample&state=" + params.get("state");
+    const crossed = await b(callback, { redirect: "manual", headers: { cookie } });
+    assert.equal(crossed.headers.get("location"), destination + "error");
     assert.equal(exchanges, 0);
     assert.equal((await redirect("callback?code=sample&state=" + params.get("state"), { cookie })).get("location"), destination + "connected");
     assert.equal(exchanges, 1);
     assert.equal((await get("strava/status")).connected, true);
+    assert.equal((await (await b("strava/status")).json()).connected, false);
+    assert.equal((await b("strava/import", { method: "POST" })).status, 409);
+    assert.equal((await b("strava/disconnect", { method: "DELETE" })).status, 204);
+    assert.equal((await get("strava/status")).connected, true);
     const count = (await get("runs")).length;
     assert.equal((await (await post("strava/import?days=30", {})).json()).imported, 3);
     assert.equal((await (await post("strava/import?days=30", {})).json()).imported, 0);
-    assert.equal((await fetch(base + "strava/disconnect", { method: "DELETE" })).status, 204);
+    assert.equal((await a("strava/disconnect", { method: "DELETE" })).status, 204);
     assert.equal((await get("strava/status")).connected, false);
     const runs = await get("runs");
     assert.equal(runs.length, count + 3);
     assert.deepEqual(runs.filter(r => r.stravaId).map(r => r.notes).sort(), ["Run", "TrailRun", "VirtualRun"]);
+    assert.deepEqual(await (await b("runs")).json(), []);
+    assert.equal((await redirect("callback?code=sample&state=" + params.get("state"), { cookie })).get("location"), destination + "error");
   });
+
+  await testOwnership(t, { base, a, b, pool });
 });

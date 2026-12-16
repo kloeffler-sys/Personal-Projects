@@ -35,14 +35,14 @@ router.get("/training-activities", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const conditions = [];
+  const conditions = [eq(trainingActivitiesTable.userId, req.userId)];
   if (parsed.data.dateFrom) conditions.push(gte(trainingActivitiesTable.date, parsed.data.dateFrom));
   if (parsed.data.dateTo) conditions.push(lte(trainingActivitiesTable.date, parsed.data.dateTo));
 
   const activities = await db
     .select()
     .from(trainingActivitiesTable)
-    .where(conditions.length ? and(...conditions) : undefined)
+    .where(and(...conditions))
     .orderBy(desc(trainingActivitiesTable.date), desc(trainingActivitiesTable.createdAt));
 
   res.json(ListTrainingActivitiesResponse.parse(activities.map(serializeActivity)));
@@ -59,9 +59,10 @@ router.post("/training-activities", async (req, res): Promise<void> => {
     .insert(trainingActivitiesTable)
     .values({
       ...parsed.data,
+      userId: req.userId,
       distanceMiles: parsed.data.distanceMiles != null ? String(parsed.data.distanceMiles) : null,
     })
-    .onConflictDoNothing({ target: trainingActivitiesTable.clientSessionId })
+    .onConflictDoNothing({ target: [trainingActivitiesTable.userId, trainingActivitiesTable.clientSessionId] })
     .returning();
 
   if (activity) {
@@ -69,7 +70,7 @@ router.post("/training-activities", async (req, res): Promise<void> => {
     return;
   }
   const [existing] = await db.select().from(trainingActivitiesTable)
-    .where(eq(trainingActivitiesTable.clientSessionId, parsed.data.clientSessionId!));
+    .where(and(eq(trainingActivitiesTable.userId, req.userId), eq(trainingActivitiesTable.clientSessionId, parsed.data.clientSessionId!)));
   if (!existing) {
     res.status(409).json({ error: "Activity removed during retry" });
     return;
@@ -86,7 +87,7 @@ router.delete("/training-activities/:id", async (req, res): Promise<void> => {
 
   const [activity] = await db
     .delete(trainingActivitiesTable)
-    .where(eq(trainingActivitiesTable.id, parsed.data.id))
+    .where(and(eq(trainingActivitiesTable.userId, req.userId), eq(trainingActivitiesTable.id, parsed.data.id)))
     .returning();
   if (!activity) {
     res.status(404).json({ error: "Training activity not found" });

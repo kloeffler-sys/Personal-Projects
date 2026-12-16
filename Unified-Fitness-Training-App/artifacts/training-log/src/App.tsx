@@ -6,7 +6,7 @@ import { ThemeProvider } from 'next-themes';
 import { Layout } from '@/components/layout';
 
 import WorkoutPage from '@/pages/workout';
-import { WorkoutProvider } from '@/workout/store';
+import { AuthGate } from '@/components/auth-gate';
 import NotFound from '@/pages/not-found';
 import Dashboard from '@/pages/dashboard';
 import LiftDetail from '@/pages/lifts-detail';
@@ -65,9 +65,9 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-            <WorkoutProvider>
+            <AuthGate>
               <Router />
-            </WorkoutProvider>
+            </AuthGate>
           </WouterRouter>
           <Toaster />
         </TooltipProvider>

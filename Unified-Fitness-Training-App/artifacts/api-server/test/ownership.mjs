@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+// Run inside the disposable Postgres suite. A has existing data, B is a fresh
+// account. The callers carry separate session cookies and the trusted origin.
+export async function testOwnership(t, { a, b }) {
+  async function request(client, path, method = "GET", body, status = 200) {
+    const response = await client(path, { method, body: JSON.stringify(body) });
+    assert.equal(response.status, status, method + " /" + path);
+    if (status === 204) return;
+    if (path.startsWith("export/")) return response.text();
+    return response.json();
+  }
+  const post = (client, path, data) => request(client, path, "POST", data, 201);
+  const denied = (path, method, body) => request(b, path, method, body, 404);
+  const now = new Date();
+  const date = new Date(+now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const month = "calendar?year=" + date.slice(0, 4) + "&month=" + date.slice(5, 7);
+  const [first, second] = await Promise.all([request(a, "profile"), request(b, "profile")]);
+  assert.notEqual(first.id, second.id);
+
+  await t.test("profile, dashboard selections and notification settings belong to the session", async () => {
+    assert.equal(second.displayName, null);
+    assert.deepEqual(second.dashboardModalities, ["running", "strength"]);
+    assert.deepEqual(second.notificationPreferences, {
+      workoutReminders: false, activityImports: false, weeklySummary: false,
+    });
+    const saved = await request(b, "profile", "PUT", {
+      userId: first.id, displayName: "Second", primarySport: "general", focusAreas: ["Speed"],
+      favoriteModalities: ["cycling"], trainingDaysPerWeek: 3,
+    });
+    assert.equal(saved.id, second.id);
+    await request(b, "profile", "PATCH", { dashboardModalities: ["elliptical"] });
+    await request(b, "profile/notifications", "PATCH", {
+      workoutReminders: true, activityImports: false, weeklySummary: true,
+    });
+    const updated = await request(b, "profile?userId=" + first.id);
+    assert.equal(updated.displayName, "Second");
+    assert.deepEqual(updated.dashboardModalities, ["elliptical"]);
+    assert.equal(updated.notificationPreferences.weeklySummary, true);
+    assert.deepEqual(await request(a, "profile"), first);
+  });
+
+  // Deliberately reuse an import id between users and include an untrusted
+  // userId in every body. Ownership always comes from the session cookie.
+  const clientSessionId = randomUUID();
+  const bodies = (tag, userId, miles, weightLbs) => {
+    const common = { userId, clientSessionId, date, durationSeconds: 1800, notes: tag };
+    return {
+      runs: { ...common, type: "Easy", distanceMiles: miles },
+      "lift-sessions": { ...common, name: tag, exercises: [
+        { exerciseName: tag, sets: [{ weightLbs, reps: 5 }] },
+      ] },
+      "training-activities": { ...common, activityType: "cycling", durationMinutes: 30 },
+    };
+  };
+  const payloadA = bodies("First private", second.id, 26.2, 200);
+  const payloadB = bodies("Second private", first.id, 2, 50);
+  const addresses = Object.keys(payloadA);
+  const own = {};
+  for (const path of addresses) own[path] = await post(a, path, payloadA[path]);
+  const lift = own["lift-sessions"];
+  const exercise = lift.exercises[0];
+  const set = exercise.sets[0];
+
+  await t.test("a new athlete has empty lists, reports, calendar, exports and exercise history", async () => {
+    for (const path of addresses) assert.deepEqual(await request(b, path + "?userId=" + first.id), [], path);
+    assert.deepEqual(await request(b, "lift-sessions/previous?date=" + date), []);
+    assert.ok(!(await request(b, "exercise-names")).includes("First private"));
+    assert.deepEqual((await request(b, month)).days, {});
+    const dashboard = await request(b, "dashboard");
+    assert.equal(dashboard.workoutsThisWeek, 0);
+    assert.equal(dashboard.tonnageThisMonth, 0);
+    assert.equal(dashboard.runMileageThisYear, 0);
+    assert.deepEqual(dashboard.recentActivity, []);
+    assert.equal((await request(b, "stats/runs")).totalRuns, 0);
+    assert.equal((await request(b, "stats/lifts")).totalTonnage, 0);
+    assert.equal((await request(b, "prs/runs")).longestRun, null);
+    assert.deepEqual(await request(b, "prs/lifts"), []);
+    for (const path of ["export/runs", "export/lifts"]) {
+      assert.equal((await request(b, path)).trim().split("\n").length, 1, path);
+      assert.match(await request(a, path), /First private/);
+    }
+  });
+
+  await t.test("foreign workout and child ids return 404 without changing an owner's log", async () => {
+    const runPath = "runs/" + own.runs.id;
+    const liftPath = "lift-sessions/" + lift.id;
+    const exercisePath = "exercises/" + exercise.id;
+    const setPath = "sets/" + set.id;
+    await denied(runPath, "GET");
+    await denied(runPath, "PATCH", { distanceMiles: 0.5 });
+    await denied(liftPath, "GET");
+    await denied(liftPath, "PATCH", { name: "Changed" });
+    await denied(liftPath + "/exercises", "POST", { exerciseName: "New" });
+    await denied(exercisePath, "PATCH", { exerciseName: "Changed" });
+    await denied(exercisePath + "/sets", "POST", { weightLbs: 70, reps: 1 });
+    await denied(setPath, "PATCH", { reps: 1 });
+    for (const path of [setPath, exercisePath, liftPath, runPath, "training-activities/" + own["training-activities"].id]) {
+      await denied(path, "DELETE");
+    }
+    assert.deepEqual(await request(a, runPath), own.runs);
+    assert.deepEqual(await request(a, liftPath), lift);
+    assert.ok((await request(a, "training-activities")).some(row => row.id === own["training-activities"].id));
+  });
+
+  const other = {};
+  await t.test("a shared clientSessionId deduplicates separately for each athlete", async () => {
+    for (const path of addresses) {
+      other[path] = await post(b, path, payloadB[path]);
+      assert.notEqual(other[path].id, own[path].id);
+      assert.deepEqual(await request(b, path, "POST", payloadB[path]), other[path]);
+      assert.deepEqual(await request(a, path, "POST", payloadA[path]), own[path]);
+      const list = await request(b, path + "?dateFrom=" + date + "&dateTo=" + date);
+      assert.deepEqual(list.map(row => row.id), [other[path].id]);
+      assert.ok(!(await request(a, path)).some(row => row.id === other[path].id));
+    }
+  });
+
+  await t.test("reports, PRs, filters and exports reflect only the signed-in athlete", async () => {
+    const dashboard = await request(b, "dashboard");
+    assert.equal(dashboard.longestRunEver, 2);
+    assert.equal(dashboard.recentActivity.length, 3);
+    assert.ok(dashboard.recentActivity.every(row => row.detail === "Second private"));
+    const days = (await request(b, month)).days;
+    assert.deepEqual(Object.keys(days), [date]);
+    const day = days[date];
+    assert.equal(day.totalMiles, 2);
+    assert.equal(day.totalTonnage, 250);
+    assert.equal(day.totalActivityMinutes, 30);
+    assert.deepEqual(day.lifts[0].exerciseNames, ["Second private"]);
+    assert.equal((await request(b, "stats/runs")).totalMiles, 2);
+    const stats = await request(b, "stats/lifts");
+    assert.equal(stats.totalSessions, 1);
+    assert.equal(stats.totalTonnage, 250);
+    assert.deepEqual(stats.exerciseBests.map(row => row.exerciseName), ["Second private"]);
+    assert.equal((await request(b, "prs/runs")).longestRun.id, other.runs.id);
+    const records = await request(b, "prs/lifts");
+    assert.equal(records.length, 1);
+    assert.equal(records[0].maxWeight.sessionId, other["lift-sessions"].id);
+    assert.deepEqual(await request(b, "lift-sessions?exerciseName=First%20private"), []);
+    assert.equal((await request(b, "lift-sessions?exerciseName=Second%20private")).length, 1);
+    const previous = await request(b, "lift-sessions/previous?date=" + date);
+    assert.deepEqual(previous.map(row => row.exerciseName), ["Second private"]);
+    const names = await request(b, "exercise-names");
+    assert.ok(names.includes("Second private") && !names.includes("First private"));
+    for (const path of ["export/runs", "export/lifts"]) {
+      const csv = await request(b, path);
+      assert.equal(csv.trim().split("\n").length, 2);
+      assert.match(csv, /Second private/);
+      assert.doesNotMatch(csv, /First private/);
+      assert.doesNotMatch(await request(a, path), /Second private/);
+    }
+  });
+
+  await t.test("owners can edit their own workout tree and delete their own logs", async () => {
+    const runPath = "runs/" + other.runs.id;
+    const liftPath = "lift-sessions/" + other["lift-sessions"].id;
+    await request(a, liftPath, "GET", undefined, 404);
+    assert.equal((await request(b, runPath, "PATCH", { notes: "Edited" })).notes, "Edited");
+    assert.equal((await request(b, liftPath, "PATCH", { name: "Edited" })).name, "Edited");
+    const extra = await post(b, liftPath + "/exercises", { exerciseName: "Extra" });
+    const exercisePath = "exercises/" + extra.id;
+    await request(b, exercisePath, "PATCH", { exerciseName: "Extra edited" });
+    const added = await post(b, exercisePath + "/sets", { weightLbs: 20, reps: 3 });
+    const setPath = "sets/" + added.id;
+    await request(b, setPath, "PATCH", { reps: 4 });
+    assert.equal((await request(b, liftPath)).totalTonnage, 330);
+    for (const path of [setPath, exercisePath, liftPath, runPath, "training-activities/" + other["training-activities"].id]) {
+      await request(b, path, "DELETE", undefined, 204);
+    }
+    for (const path of addresses) assert.deepEqual(await request(b, path), []);
+  });
+
+  await t.test("templates and their exercises are readable and replaceable only by their owner", async () => {
+    const body = { name: "Private routine", exercises: [{ exerciseName: "Private" }] };
+    const template = await post(a, "templates", { ...body, userId: second.id });
+    const path = "templates/" + template.id;
+    assert.deepEqual(await request(b, "templates"), []);
+    await denied(path, "GET");
+    await denied(path, "PUT", { ...body, name: "Changed" });
+    await denied(path, "DELETE");
+    assert.deepEqual(await request(a, path), template);
+    const updated = await request(a, path, "PUT", { ...body, exercises: [{ exerciseName: "Changed" }] });
+    assert.equal(updated.exercises[0].exerciseName, "Changed");
+    await request(a, path, "DELETE", undefined, 204);
+  });
+
+  await t.test("template choices are shared, but saved plans and phase edits stay private", async () => {
+    assert.deepEqual(await request(b, "plans/prebuilt-templates"), await request(a, "plans/prebuilt-templates"));
+    const body = { name: "Private plan", totalWeeks: 1, phases: [{ phaseName: "Base", weekStart: 1, weekEnd: 1 }] };
+    const plan = await post(a, "plans", { ...body, userId: second.id });
+    const path = "plans/" + plan.id;
+    const phasePath = "/phases/" + plan.phases[0].id;
+    assert.deepEqual(await request(b, "plans"), []);
+    await denied(path, "GET");
+    await denied(path, "PUT", { ...body, name: "Changed" });
+    await denied(path + "/notes", "PATCH", { notes: "Changed" });
+    await denied(path + phasePath, "PATCH", { notes: "Changed" });
+    await denied(path, "DELETE");
+    const ownPlan = await post(b, "plans", body);
+    await denied("plans/" + ownPlan.id + phasePath, "PATCH", { notes: "Changed" });
+    assert.deepEqual(await request(a, path), plan);
+    await request(a, path + "/notes", "PATCH", { notes: "Owner update" });
+    assert.equal((await request(a, path)).notes, "Owner update");
+    await request(a, path, "DELETE", undefined, 204);
+    await request(b, "plans/" + ownPlan.id, "DELETE", undefined, 204);
+  });
+}

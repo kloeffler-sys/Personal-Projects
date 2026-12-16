@@ -17,8 +17,8 @@ const STANDARD_DISTANCES = [
 
 // ─── GET /prs/runs ─────────────────────────────────────────────────────────────
 
-router.get("/prs/runs", async (_req, res): Promise<void> => {
-  const allRuns = await db.select().from(runsTable).orderBy(desc(runsTable.date));
+router.get("/prs/runs", async (req, res): Promise<void> => {
+  const allRuns = await db.select().from(runsTable).where(eq(runsTable.userId, req.userId)).orderBy(desc(runsTable.date));
 
   if (allRuns.length === 0) {
     res.json({
@@ -71,7 +71,7 @@ router.get("/prs/runs", async (_req, res): Promise<void> => {
 
 // ─── GET /prs/lifts ────────────────────────────────────────────────────────────
 
-router.get("/prs/lifts", async (_req, res): Promise<void> => {
+router.get("/prs/lifts", async (req, res): Promise<void> => {
   // Single joined query: sets → exercises → sessions
   const rows = await db
     .select({
@@ -84,7 +84,8 @@ router.get("/prs/lifts", async (_req, res): Promise<void> => {
     })
     .from(liftSetsTable)
     .innerJoin(exercisesTable, eq(liftSetsTable.exerciseId, exercisesTable.id))
-    .innerJoin(liftSessionsTable, eq(exercisesTable.sessionId, liftSessionsTable.id));
+    .innerJoin(liftSessionsTable, eq(exercisesTable.sessionId, liftSessionsTable.id))
+    .where(eq(liftSessionsTable.userId, req.userId));
 
   if (rows.length === 0) {
     res.json([]);

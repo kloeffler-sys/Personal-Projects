@@ -1,8 +1,10 @@
+import { usersTable } from "./users";
 import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
 
 export const stravaTokensTable = pgTable("strava_tokens", {
   id: serial("id").primaryKey(),
-  athleteId: integer("athlete_id").notNull().unique(),
+  userId: integer("user_id").notNull().unique().references(() => usersTable.id),
+  athleteId: integer("athlete_id").notNull(),
   accessToken: text("access_token").notNull(),
   refreshToken: text("refresh_token").notNull(),
   expiresAt: integer("expires_at").notNull(), // Unix timestamp seconds

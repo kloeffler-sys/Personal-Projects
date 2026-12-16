@@ -1,3 +1,4 @@
+import { trustedOrigin } from "../lib/origin";
 import { randomBytes } from "node:crypto";
 import cookieParser from "cookie-parser";
 import { Router, type Request, type Response } from "express";
@@ -9,6 +10,8 @@ const returnPath = "/settings/connected-apps";
 const cookie = "uft_devices";
 const lifetime = 24 * 60 * 60 * 1000;
 type DeviceSession = {
+  userId: number;
+  sessionHash: string;
   expires: number;
   garmin?: GarminConnection;
   coros?: CorosConnection;
@@ -16,7 +19,7 @@ type DeviceSession = {
   exchanging?: CorosPending;
 };
 
-// Local single-athlete app. Tokens stay in this process, never in settings,
+// Tokens stay in this process, never in settings,
 // persistent storage, URLs or browser-readable cookies. Restarting clears them.
 const sessions = new Map<string, DeviceSession>();
 function purge() {
@@ -29,19 +32,16 @@ function purge() {
 }
 setInterval(purge, 60_000).unref();
 
-function trustedOrigin(req: Request) {
-  const origin = req.get("Origin");
-  const allowed = process.env.UFT_APP_ORIGIN ? [process.env.UFT_APP_ORIGIN]
-    : ["http://127.0.0.1:5173", "http://localhost:5173"];
-  return origin && allowed.includes(origin) && (origin.startsWith("https://") ||
-    /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) ? origin : undefined;
+function lookup(req: Request) {
+  const session = sessions.get(req.cookies[cookie]);
+  return session && session.userId === req.userId && session.sessionHash === req.sessionHash ? session : undefined;
 }
 
 function sessionFor(req: Request, res: Response, origin: string) {
-  const current = sessions.get(req.cookies[cookie]);
+  const current = lookup(req);
   if (current) return current;
   const id = randomBytes(32).toString("base64url");
-  const session: DeviceSession = { expires: Date.now() + lifetime };
+  const session: DeviceSession = { userId: req.userId, sessionHash: req.sessionHash, expires: Date.now() + lifetime };
   if (sessions.size >= 100) throw new Error("Connection limit reached");
   sessions.set(id, session);
   res.cookie(cookie, id, {
@@ -61,7 +61,7 @@ router.use("/devices", cookieParser(), (req, res, next) => {
 });
 
 router.get("/devices/:provider/status", (req, res) => {
-  const session = sessions.get(req.cookies[cookie]);
+  const session = lookup(req);
   const connected = req.params.provider === "garmin" ? !!session?.garmin : req.params.provider === "coros" && !!session?.coros;
   res.json({ connected });
 });
@@ -72,7 +72,7 @@ router.post("/devices/garmin/connect", async (req, res) => {
     sessionFor(req, res, trustedOrigin(req)!).garmin = connection;
     res.json({ connected: true });
   } catch (error) {
-    if (error instanceof GarminError) res.status(error.status).json({ error: error.message });
+    if (error instanceof GarminError) res.status(error.status === 401 ? 409 : error.status).json({ error: error.message });
     else res.status(502).json({ error: "Couldn’t connect to Garmin. Try again." });
   }
 });
@@ -94,7 +94,9 @@ router.get("/devices/coros/callback", async (req, res) => {
   const session = sessions.get(req.cookies[cookie]);
   const pending = session?.pending;
   const failed = returnPath + "?coros=failed";
-  if (!session || !pending || req.query.state !== pending.auth.state) return res.redirect(failed);
+  if (!session || !pending || req.query.state !== pending.auth.state ||
+      !req.sessionHash || session.sessionHash !== req.sessionHash) return res.redirect(failed);
+  req.userId = session.userId;
   delete session.pending;
   if (req.query.error || typeof req.query.code !== "string" || !req.query.code) return res.redirect(failed);
   session.exchanging = pending.auth;
@@ -114,21 +116,21 @@ router.get("/devices/coros/callback", async (req, res) => {
 });
 
 router.post("/devices/:provider/preview", async (req, res) => {
-  const session = sessions.get(req.cookies[cookie]);
+  const session = lookup(req);
   try {
     if (req.params.provider === "garmin" && session?.garmin) res.json({ activities: await previewGarmin(session.garmin) });
     else if (req.params.provider === "coros" && session?.coros) res.json({ activities: await previewCoros(session.coros) });
-    else res.status(401).json({ error: "Connect your account again to see recent activities." });
+    else res.status(409).json({ error: "Connect your account again to see recent activities." });
   } catch (error) {
     if (error instanceof GarminError) {
       if (session && error.status === 401) delete session.garmin;
-      res.status(error.status).json({ error: error.message });
+      res.status(error.status === 401 ? 409 : error.status).json({ error: error.message });
     } else res.status(502).json({ error: "Couldn’t read COROS activities. Try reconnecting or import a file." });
   }
 });
 
 router.post("/devices/:provider/disconnect", async (req, res) => {
-  const session = sessions.get(req.cookies[cookie]);
+  const session = lookup(req);
   if (session && req.params.provider === "garmin") delete session.garmin;
   if (session && req.params.provider === "coros") {
     const connection = session.coros;

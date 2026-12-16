@@ -13,7 +13,6 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
-const PROFILE_ID = 1;
 
 // Orval's Zod generator covers allowed values and length, but not uniqueItems.
 const dashboardModalities = UpdateDashboardSettingsBody.shape.dashboardModalities.refine(
@@ -31,16 +30,16 @@ const profileUpdate = UpdateTrainingProfileBody.extend({
   trainingDaysPerWeek: UpdateTrainingProfileBody.shape.trainingDaysPerWeek.int(),
 });
 
-async function ensureProfile() {
+async function ensureProfile(userId: number) {
   const [existing] = await db
     .select()
     .from(trainingProfileTable)
-    .where(eq(trainingProfileTable.id, PROFILE_ID));
+    .where(eq(trainingProfileTable.userId, userId));
   if (existing) return existing;
 
   const [created] = await db
     .insert(trainingProfileTable)
-    .values({ id: PROFILE_ID })
+    .values({ userId })
     .onConflictDoNothing()
     .returning();
   if (created) return created;
@@ -48,14 +47,14 @@ async function ensureProfile() {
   const [raced] = await db
     .select()
     .from(trainingProfileTable)
-    .where(eq(trainingProfileTable.id, PROFILE_ID));
+    .where(eq(trainingProfileTable.userId, userId));
   if (!raced) throw new Error("Unable to initialize training profile");
   return raced;
 }
 
 function serializeProfile(profile: typeof trainingProfileTable.$inferSelect) {
   return {
-    id: profile.id,
+    id: profile.userId,
     displayName: profile.displayName,
     dashboardModalities: profile.dashboardModalities,
     notificationPreferences: profile.notificationPreferences,
@@ -68,8 +67,8 @@ function serializeProfile(profile: typeof trainingProfileTable.$inferSelect) {
   };
 }
 
-router.get("/profile", async (_req, res): Promise<void> => {
-  const profile = await ensureProfile();
+router.get("/profile", async (req, res): Promise<void> => {
+  const profile = await ensureProfile(req.userId);
   res.json(GetTrainingProfileResponse.parse(serializeProfile(profile)));
 });
 
@@ -78,12 +77,12 @@ type ProfileChanges =
   | z.infer<typeof dashboardUpdate>
   | { notificationPreferences: z.infer<typeof notificationUpdate> };
 
-async function saveProfile(changes: ProfileChanges) {
+async function saveProfile(userId: number, changes: ProfileChanges) {
   // Update only supplied fields so separate profile and settings edits can safely overlap.
   const [profile] = await db.insert(trainingProfileTable)
-    .values({ id: PROFILE_ID, ...changes })
+    .values({ ...changes, userId })
     .onConflictDoUpdate({
-      target: trainingProfileTable.id,
+      target: trainingProfileTable.userId,
       set: { ...changes, updatedAt: new Date() },
     })
     .returning();
@@ -96,7 +95,7 @@ router.put("/profile", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  res.json(UpdateTrainingProfileResponse.parse(await saveProfile(parsed.data)));
+  res.json(UpdateTrainingProfileResponse.parse(await saveProfile(req.userId, parsed.data)));
 });
 
 router.patch("/profile", async (req, res): Promise<void> => {
@@ -105,7 +104,7 @@ router.patch("/profile", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  res.json(UpdateDashboardSettingsResponse.parse(await saveProfile(parsed.data)));
+  res.json(UpdateDashboardSettingsResponse.parse(await saveProfile(req.userId, parsed.data)));
 });
 
 router.patch("/profile/notifications", async (req, res): Promise<void> => {
@@ -114,7 +113,7 @@ router.patch("/profile/notifications", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const profile = await saveProfile({ notificationPreferences: parsed.data });
+  const profile = await saveProfile(req.userId, { notificationPreferences: parsed.data });
   res.json(UpdateNotificationPreferencesResponse.parse(profile));
 });
 

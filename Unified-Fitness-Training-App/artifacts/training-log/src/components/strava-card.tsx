@@ -1,3 +1,4 @@
+import { sessionFetch } from "@workspace/api-client-react"
 import { useEffect, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { invalidateTraining } from "@/lib/invalidate-training"
@@ -16,13 +17,13 @@ type StravaStatus = { connected: boolean; configured: boolean; athleteName?: str
 type ImportResult = { imported: number; skipped: number; message: string }
 
 async function fetchStravaStatus(): Promise<StravaStatus> {
-  const response = await fetch(`${api}/status`)
+  const response = await sessionFetch(`${api}/status`)
   if (!response.ok) throw new Error("Couldn’t check the Strava connection.")
   return response.json()
 }
 
 async function importStravaRuns(days: number): Promise<ImportResult> {
-  const response = await fetch(`${api}/import?days=${days}`, { method: "POST" })
+  const response = await sessionFetch(`${api}/import?days=${days}`, { method: "POST" })
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string }
     throw new Error(body.error ?? "Couldn’t import runs. Try again shortly.")
@@ -31,7 +32,7 @@ async function importStravaRuns(days: number): Promise<ImportResult> {
 }
 
 async function disconnectStrava() {
-  const response = await fetch(`${api}/disconnect`, { method: "DELETE" })
+  const response = await sessionFetch(`${api}/disconnect`, { method: "DELETE" })
   if (!response.ok) throw new Error("Couldn’t disconnect Strava. Try again shortly.")
 }
 

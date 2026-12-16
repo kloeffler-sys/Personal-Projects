@@ -1,3 +1,4 @@
+import { sessionFetch } from "@workspace/api-client-react"
 import { useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Check, LoaderCircle, RefreshCw } from "lucide-react"
@@ -8,7 +9,7 @@ import { deviceNames, deviceSport, type DeviceSession, type DeviceProvider } fro
 export function DeviceSync({ provider, onPreview }: {
   provider: DeviceProvider; onPreview: (sessions: DeviceSession[]) => void
 }) {
-  const root = import.meta.env.BASE_URL + "api/devices/" + provider + "/"
+  const root = "/api/devices/" + provider + "/"
   const label = deviceNames[provider]
   const key = useRef<HTMLInputElement>(null)
   const [enterKey, setEnterKey] = useState(false)
@@ -19,7 +20,7 @@ export function DeviceSync({ provider, onPreview }: {
   const status = useQuery({
     queryKey: ["device-connection", provider],
     queryFn: async () => {
-      const response = await fetch(root + "status")
+      const response = await sessionFetch(root + "status")
       if (!response.ok) throw new Error()
       return (await response.json()).connected === true
     },
@@ -32,12 +33,12 @@ export function DeviceSync({ provider, onPreview }: {
     try {
       const body = action === "connect" && key.current ? { key: key.current.value.trim() } : {}
       if (key.current) key.current.value = ""
-      const response = await fetch(root + action, {
+      const response = await sessionFetch(root + action, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       })
       const data = await response.json()
       if (!response.ok) {
-        if (response.status === 401) await status.refetch()
+        if (response.status === 409) await status.refetch()
         setMessage(data.error || "Connection failed. Try again.")
       } else if (action === "preview") {
         const activities: Omit<DeviceSession, "sport">[] = data.activities

@@ -2,7 +2,17 @@ import { useEffect, useState, type ReactNode } from "react"
 import { clock, draftSchema, elapsedMs, type Workout } from "./model"
 import { WorkoutContext, type State } from "./context"
 
-const storageKey = "uft.active-workout.v1"
+const legacyKey = "uft.active-workout.v1"
+const keyForUser = (userId: number) => "uft.active-workout.v2." + userId
+
+export function clearDrafts(keepUserId?: number) {
+  try {
+    const keep = keepUserId == null ? null : keyForUser(keepUserId)
+    for (const key of Object.keys(localStorage)) {
+      if (key === legacyKey || (key.startsWith("uft.active-workout.v2.") && key !== keep)) localStorage.removeItem(key)
+    }
+  } catch { /* Storage is disabled. The keyed provider still clears its memory. */ }
+}
 const unavailable = "Browser storage is unavailable. Keep this tab open until you save."
 
 function decodeDraft(raw: string): Workout | null {
@@ -14,7 +24,7 @@ function decodeDraft(raw: string): Workout | null {
   }
 }
 
-function restore(): State {
+function restore(storageKey: string): State {
   try {
     const raw = localStorage.getItem(storageKey)
     if (!raw) return { workout: null, warning: "" }
@@ -26,15 +36,16 @@ function restore(): State {
   }
 }
 
-export function WorkoutProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState(restore)
+export function WorkoutProvider({ children, userId }: { children: ReactNode; userId: number }) {
+  const storageKey = keyForUser(userId)
+  const [state, setState] = useState(() => restore(storageKey))
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === storageKey || event.key === null) setState(restore())
+      if (event.key === storageKey || event.key === null) setState(restore(storageKey))
     }
     window.addEventListener("storage", sync)
     return () => window.removeEventListener("storage", sync)
-  }, [])
+  }, [storageKey])
 
   // Save at the time of the edit, including just before a tab is backgrounded.
   function update(next: Workout | null) {
