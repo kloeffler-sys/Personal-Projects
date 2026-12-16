@@ -141,7 +141,8 @@ Imported workouts retain Strava IDs, retry IDs and the original device start mar
 ### Verification
 
 - Regenerated the API client and validators. The frozen install, workspace type checks and production build passed. The existing Vite tooltip source map and bundle size warnings remain.
-- All 50 client tests passed in each of America/Chicago, UTC and Pacific/Auckland. Coverage includes duration rounding, minute-only records, zero elevation, set ordering, optional fields and device import matching.
+- All 51 client tests passed in each of America/Chicago, UTC and Pacific/Auckland. Coverage includes duration rounding, minute-only records, zero elevation, set ordering, optional fields, device import matching and unsaved Back navigation.
 - All 32 API tests passed using a disposable PostgreSQL database and simulated provider responses. Tests covered every timed sport, concurrent run saves, stale edits, changes through individual set routes, rollback after a forced database failure and a repeated Strava import after an edit. The cycling test compared records and weekly totals computed from the API list responses, plus the Calendar response, before and after changing distance and time.
+- In Chrome at 390 × 844, edited a treadmill run from the dashboard and a ride from Calendar, triggered a stale save and reloaded the newer notes. Reordered sets and exercises from History and verified the weight and effort after saving. The first browser Back check exposed an early route change. After registering the guard before the router, declining Back twice, Cancel and an app link each kept the edited weight visible. Confirming discard left the saved workout unchanged, and an untouched form closed without a prompt.
 
 Combined export and real provider testing remain open.

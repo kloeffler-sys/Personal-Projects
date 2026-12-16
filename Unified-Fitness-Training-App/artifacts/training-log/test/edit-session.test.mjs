@@ -4,6 +4,7 @@ import {
   activityPayload, activityValues, importInfo, liftPayload, liftValues,
   runPayload, runValues, splitDuration, timedDuration,
 } from "../src/lib/edit-session.ts"
+import { guardEditNavigation, handleEditNavigation } from "../src/lib/edit-navigation.ts"
 import { reviewSessions } from "../src/lib/device-review.ts"
 
 const date = "2026-05-12"
@@ -78,4 +79,36 @@ test("the read-only device marker still matches a new file after editing date, s
   const [result] = await reviewSessions("garmin", [{ date, sport: "run", durationSeconds: 124, startTime: start }], [history])
   assert.equal(result.duplicate, "Already in your log")
   assert.equal(result.selected, false)
+})
+
+test("declining Back restores the editor before the router can discard it", () => {
+  const events = new EventTarget()
+  const editUrl = "/activities/lift/2/edit?from=lift"
+  const location = { href: editUrl }
+  const history = {
+    state: { view: "edit" },
+    pushState(state, _title, url) { this.state = state; location.href = url },
+  }
+  let routed = 0
+  let allow = false
+  events.addEventListener("popstate", handleEditNavigation)
+  events.addEventListener("popstate", () => { routed++ })
+  const detach = guardEditNavigation({ location, history }, () => allow)
+  function back() {
+    location.href = "/lifts/2"
+    history.state = null
+    events.dispatchEvent(new Event("popstate"))
+  }
+  back()
+  assert.equal(routed, 0)
+  assert.equal(location.href, editUrl)
+  assert.deepEqual(history.state, { view: "edit" })
+  allow = true
+  back()
+  assert.equal(routed, 1)
+  assert.equal(location.href, "/lifts/2")
+  detach()
+  allow = false
+  back()
+  assert.equal(routed, 2)
 })

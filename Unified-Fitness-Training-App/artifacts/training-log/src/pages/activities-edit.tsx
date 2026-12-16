@@ -7,6 +7,7 @@ import {
 } from "@workspace/api-client-react"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
+import { guardEditNavigation } from "@/lib/edit-navigation"
 import { importInfo } from "@/lib/edit-session"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { sportNames } from "@/workout/model"
@@ -27,8 +28,7 @@ function useDiscardGuard() {
     return !dirty.current || window.confirm("Discard your unsaved workout changes?")
   }
   useEffect(() => {
-    const url = window.location.href
-    const state = window.history.state
+    const removeGuard = guardEditNavigation(window, confirmLeave)
     function close(event: BeforeUnloadEvent) {
       if (!dirty.current) return
       event.preventDefault()
@@ -45,19 +45,12 @@ function useDiscardGuard() {
         dirty.current = false
       }
     }
-    function goBack(event: PopStateEvent) {
-      if (window.location.href === url || confirmLeave()) return
-      // Restore the edit route before wouter's location subscriber unmounts the form.
-      event.stopImmediatePropagation()
-      window.history.pushState(state, "", url)
-    }
     window.addEventListener("beforeunload", close)
     document.addEventListener("click", followLink, true)
-    window.addEventListener("popstate", goBack, true)
     return () => {
       window.removeEventListener("beforeunload", close)
       document.removeEventListener("click", followLink, true)
-      window.removeEventListener("popstate", goBack, true)
+      removeGuard()
     }
   }, [])
   return { dirty, confirmLeave }
