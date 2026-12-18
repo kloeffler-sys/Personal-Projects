@@ -9,6 +9,17 @@ const start = new Date(2026, 11, 15, 23, 59, 45).getTime()
 const restore = workout => draftSchema.parse(JSON.parse(JSON.stringify(workout)))
 const checked = (weight, reps, rpe = "") => ({ ...newSet(weight, reps), done: true, rpe })
 
+test("a phone on HTTP can create valid, distinct workout and row IDs without crypto.randomUUID", t => {
+  const getRandomValues = crypto.getRandomValues.bind(crypto)
+  t.mock.getter(globalThis, "crypto", () => ({ getRandomValues }))
+  const workout = startWorkout({ sport: "strength" }, start)
+  workout.exercises = [newExercise("Squat")]
+  const saved = restore(workout)
+  const ids = [saved.id, saved.exercises[0].id, saved.exercises[0].sets[0].id]
+  assert.equal(new Set(ids).size, 3)
+  for (const id of ids) assert.match(id, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
+})
+
 test("pause and resume count only active time, including across a reload and midnight", () => {
   const workout = startWorkout({ sport: "run" }, start)
   assert.equal(workout.date, "2026-12-15")

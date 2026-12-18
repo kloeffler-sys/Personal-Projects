@@ -1,4 +1,10 @@
 import { EditSessionLink } from "@/components/edit-session-link"
+import { useQuery } from "@tanstack/react-query"
+import { TodayPlan } from "@/components/today-plan"
+import { TodayCompleted } from "@/components/today-completed"
+import { fetchPlans } from "@/lib/plans"
+import { coversToday, todaysPlan } from "@/lib/today"
+import { activityHref } from "@/workout/history"
 import { getGetTrainingProfileQueryKey, useGetDashboard, useGetTrainingProfile } from "@workspace/api-client-react"
 import { formatDistance, formatPace, formatTonnage } from "@/lib/utils"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
@@ -12,22 +18,22 @@ import { chartLabels, dashboardCharts } from "@/lib/dashboard-settings"
 import { sports } from "@/workout/shared"
 import { DashboardProgress, useDashboardProgress } from "@/components/dashboard-progress"
 
-function activityHref(type: string, id: number) {
-  if (type === "lift") return `/lifts/${id}`
-  return `/workout?tab=history&${type}=${id}`
-}
-
 export default function Dashboard() {
   const { workout } = useWorkout()
-  const { data, isLoading } = useGetDashboard()
+  const { data, isLoading, refetch } = useGetDashboard()
   const { data: profile, isLoading: loadingProfile } = useGetTrainingProfile({ query: { queryKey: getGetTrainingProfileQueryKey(), staleTime: 60_000 } })
   const modalities = dashboardCharts(profile?.dashboardModalities)
   const progress = useDashboardProgress()
+  const plans = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000, retry: 1 })
+  const today = todaysPlan(plans.data ?? [], progress.today)
+  const sessions = today.kind === "sessions" ? today.sessions : []
+  const hasPlanned = sessions.some(session => session.status === "planned")
 
-  if (isLoading || loadingProfile) {
+  if (loadingProfile) {
     return (
       <div className="space-y-5">
         <Skeleton className="h-10 w-56" />
+        <Skeleton className="h-52 sm:h-36" />
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-24" />)}
         </div>
@@ -35,11 +41,6 @@ export default function Dashboard() {
       </div>
     )
   }
-
-  if (!data) return <div className="space-y-4">
-    <p role="alert">Training history is unavailable.</p>
-    <Link href="/workout" className="text-primary underline">{workout ? "Return to workout" : "Start workout"}</Link>
-  </div>
 
   const summaryCards = modalities.flatMap(modality => {
     const query = progress.queryFor(modality)
@@ -90,7 +91,7 @@ export default function Dashboard() {
     testId: "stat-dashboard-weekly-workouts",
   })
 
-  const recentActivity = data.recentActivity.filter(activity => activity.date <= progress.today).slice(0, 5)
+  const recentActivity = data?.recentActivity.filter(activity => activity.date <= progress.today).slice(0, 5) ?? []
 
   return (
     <div className="space-y-5 pb-3 animate-in fade-in zoom-in-95 duration-500">
@@ -102,10 +103,16 @@ export default function Dashboard() {
           </h1>
         </div>
         {!workout && <Link href="/workout" data-testid="start-workout"
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 font-semibold text-white transition hover:bg-primary/90 sm:w-auto">
-          <Play className="size-4 fill-current" />Start workout
+          className={hasPlanned
+            ? "flex h-11 items-center justify-center gap-2 rounded-xl border bg-card px-4 text-sm font-semibold hover:bg-muted"
+            : "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 font-semibold text-primary-foreground transition hover:bg-primary/90 sm:w-auto"}>
+          <Play className="size-4 fill-current" />{hasPlanned ? "Quick start" : "Start workout"}
         </Link>}
       </header>
+
+      <TodayPlan day={progress.today} plan={today} loading={plans.isPending} failed={plans.isError}
+        retry={() => plans.refetch()} showPlanNames={(plans.data ?? []).filter(plan => coversToday(plan, progress.today)).length > 1} />
+      <TodayCompleted progress={progress} sessions={sessions} />
 
       <section aria-label="Training summary" className={`grid grid-cols-2 gap-2.5 xl:gap-3 ${summaryCards.length === 3 || summaryCards.length === 6 ? "lg:grid-cols-3" : summaryCards.length > 3 ? "xl:grid-cols-4" : ""}`}>
         {summaryCards.map(({ title, value, detail, icon: Icon, tone, testId }) => (
@@ -136,7 +143,12 @@ export default function Dashboard() {
             </Link>
           </CardHeader>
           <CardContent className="p-0">
-            {recentActivity.length === 0 ? (
+            {isLoading ? <Skeleton className="h-24" /> : !data ? (
+              <p role="alert" className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+                Training history is unavailable.
+                <button className="font-semibold text-primary hover:underline" onClick={() => refetch()}>Retry</button>
+              </p>
+            ) : recentActivity.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
                 <Dumbbell className="size-6 text-muted-foreground/50" />
                 <p className="text-sm text-muted-foreground">No workouts logged yet.</p>

@@ -6,6 +6,7 @@
   "scripts": {
     "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
     "dev": "pnpm --parallel --filter @workspace/api-server --filter @workspace/training-log run dev",
+    "dev:phone": "UFT_LAN=1 UFT_WEB_PORT=${PORT:-5173} PORT=8080 pnpm dev",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "test": "node --test artifacts/training-log/test/*.test.mjs",
     "typecheck:libs": "tsc --build",

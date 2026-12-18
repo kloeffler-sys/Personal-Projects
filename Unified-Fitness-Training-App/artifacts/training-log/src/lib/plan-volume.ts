@@ -12,12 +12,12 @@ export function planWeekForChartWeek(planStart: string, monday: string) {
   return weeksBetween(planStart, addDays(monday, 3))
 }
 
-function startOfPlan(plan: TrainingPlan) {
+export function startOfPlan(plan: TrainingPlan) {
   // Older plans without an explicit start use their creation date in the API.
   return plan.startDate ?? localDateInput(new Date(plan.createdAt))
 }
 
-function endOfPlan(plan: TrainingPlan) {
+export function endOfPlan(plan: TrainingPlan) {
   return plan.targetDate ?? addDays(startOfPlan(plan), plan.totalWeeks * 7 - 1)
 }
 

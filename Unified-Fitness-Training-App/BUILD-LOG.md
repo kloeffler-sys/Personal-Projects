@@ -198,3 +198,22 @@ Combined export and real provider testing remain open.
 - Rehearsed upgrades separately from the original 0004 schema on a disposable PostgreSQL 16 database. Reapplication preserved a 38-minute workout link, 25.3 miles and three strength sessions per week, and one owner for the original log.
 - Chrome at 375 and 1280 pixels covered creating a plan with Power focus, filling Run and Bike estimates, selecting days without scrolling or adding entries, adding three sessions on a day, moving one and saving two. Verified phase edits, inline errors, reopening, dashed target lines, current-week markers and toggling future weeks. Tooltips showed 12 of 15 miles and 38 of 55 minutes.
 - Further signed-in Chrome checks covered scanning pasted plan text, preserving newer edits on a stale save, linked timer recovery after reload, read-only results, linked workout edits, reorderable strength sets and canceling Back navigation. Tests used synthetic training data and simulated providers. Physical phones, live provider authorization and a production rollout remain untested.
+
+## December 18, 2026 · Today on the dashboard and phone access
+
+The dashboard opens with today's sessions across plans, ordered by time. Start a timer, resume an active workout, log a result, link an existing workout or skip. The last schedule save now records its date inside the plan's existing programming data. This distinguishes rest from a day that still needs scheduling. Older plans use the last plan revision until their schedule is saved. A quick note or phase change keeps the window in place. No database migration or OpenAPI update is needed.
+
+**Done today** shares the three seven-day queries with the charts and summary. It appears after the first workout and shows actual time, optional distance and lifting volume. A planned tag identifies a same-day link. The section updates when a session changes and clears at local midnight.
+
+[Open on your phone](README.md#open-on-your-phone) explains the opt-in Wi-Fi preview and optional private HTTPS setup. Only the development web server listens on the network. The API stays on loopback. The phone layout allows pinch zoom, clears the safe areas and includes standalone home-screen icons. Workout IDs and file import duplicate checks also work on local HTTP.
+
+[Planned session](docs/screenshots/today/planned.png) · [Rest day](docs/screenshots/today/rest.png) · [After logging](docs/screenshots/today/logged.png) · 390×844, sample account
+
+### Verification
+
+- The frozen install and workspace build passed with Node 24 and pnpm 10.33.0. Vite still reports the existing tooltip source map and bundle size warnings.
+- All 87 client tests passed separately in America/Chicago, UTC and Pacific/Auckland. Import IDs matched Web Crypto for 101 sample records on the HTTP fallback.
+- All 58 API checks passed with zero skips using PostgreSQL 16 and simulated provider responses. The checks cover private address ranges, ports, the opt-in flag, production restrictions and preservation of the schedule date.
+- Regular development bound both servers to loopback. Phone mode printed the Network URL and same-Wi-Fi hint. [Playwright](scripts/check-today.cjs) used that HTTP address with disposable accounts in Chrome at 375×812 and 390×844. Sign-in, rest, skip and undo, starting and resuming, logging, editing, Calendar day details and all three builder steps passed. Saving a second plan updated the dashboard. Measured page widths, 44 px touch heights and 16 px form text.
+- Confirmed no reload between saving and editing a ride. Additional checks covered dismissing the empty prompt, retrying a failed plans request, linking an existing workout and rolling over midnight in an open tab. A run, lift and ride totaled 1 h 25 min, 4.2 mi and 700 lbs.
+- Next check on a physical phone over trusted Wi-Fi, including the firewall prompt and home-screen launch. The tests used browser emulation. Tailscale and live provider sign-ins remain untested.

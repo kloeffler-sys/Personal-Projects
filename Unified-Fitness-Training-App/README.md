@@ -11,6 +11,8 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Workflow | What you can do | Current limit |
 | --- | --- | --- |
 | Accounts | Create an account with email and password, return to your previous screen after signing in and sign out from Settings. | No email verification or password recovery yet. |
+| Today | See all of today's sessions in time order at the top of the dashboard. Start, log, link or skip from the card. **Quick start** opens the regular workout picker. | An empty day is a rest day only inside every active plan's saved schedule. Outside that window, open the schedule from the reminder. You can dismiss **No active plan** in this browser. |
+| Done today | See today's saved workouts, total time, miles and lifting volume. Open or edit an entry and see which planned session it fulfilled. | Appears after the first log of the local day. The totals use actual workouts, including any extra sessions. |
 | Log Activity | Choose Strength, Run, Bike, Swim, Elliptical, StairMaster or Sauna and record a completed session. | Manual entries are saved when submitted. Use Workout for a timer and a recoverable draft. |
 | Edit a workout | Correct any of the seven sports from History, Calendar or the dashboard. Reorder exercises and sets, update exact durations and review the revised totals. | Unlink a planned workout before changing its sport. You can switch among the five timed activities. Moving between running, strength and timed activities requires deleting and logging again. |
 | Active workout | Start from a sport, scheduled session, template or previous workout. Pause and resume the timer. A scheduled workout keeps its plan link across reloads. | One draft per browser and site address. No GPS recording or cross-device sync. |
@@ -20,7 +22,7 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Review | **Dashboard** shows a swipeable seven-day view and five recent activities. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
 | Plans | Choose sports, estimate weekly volume by phase and schedule individual days. Scan a plan or use a preset. | Schedule up to a month ahead. Set rough targets for the full plan. |
 | Weekly targets | Compare logged workouts with the most recently updated active plan for each sport. Switch on **Show plan ahead** to see future targets. | One metric per sport per phase. Charts look ahead to the plan end or 12 weeks, whichever comes first. |
-| Scheduled sessions | From Calendar or Plans, start a timer, log the actual workout, link a saved entry or skip with an optional reason. | Actions appear on the scheduled day and afterward. **Link existing** searches the same sport within two days either side. Each workout can satisfy one session. |
+| Scheduled sessions | From Today, Calendar or Plans, start a timer, log the actual workout, link a saved entry or skip with an optional reason. | Actions appear on the scheduled day and afterward. **Link existing** searches the same sport within two days either side. Each workout can satisfy one session. |
 | Device imports | Review activities from Garmin Connect or COROS and save selected summaries. | Imports run on request. Account previews cover up to 10 recent activities from the last seven days. Files work without connecting a device account. |
 
 For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) or [lift CSV](http://127.0.0.1:5173/api/export/lifts) while the app is running locally. Automatic device sync, Google Sheets sync, a spreadsheet editor and a VO₂ max chart are still open work.
@@ -124,6 +126,22 @@ pnpm dev
 
 Open [Create account](http://127.0.0.1:5173/create-account). Use an email address and a password of 12 to 256 characters. A fresh database starts with an empty log for each signup. Sign out from **Settings**. Vite forwards `/api` to Express on port 8080. [Check API health](http://127.0.0.1:5173/api/healthz) if the dashboard is blank. Stop both servers with **Ctrl+C**. For later sessions, set `DATABASE_URL` and run `pnpm dev` from the app directory.
 
+### Open on your phone
+
+1. Connect your computer and phone to the same trusted Wi-Fi. Keep the database running and `DATABASE_URL` set. Stop a running `pnpm dev` with **Ctrl+C**, then run `pnpm dev:phone` from the app directory.
+2. If the firewall prompts you, allow Node on private networks only. On your phone, open the **Network** URL printed by Vite, such as `http://192.168.1.23:5173`. Use the address from your own terminal. If the page won't load, check that the Wi-Fi allows devices to reach each other.
+3. Sign in with a local test account. Try starting a workout, logging a session, editing it and checking Today. For a shortcut, use **Share → Add to Home Screen** in Safari. Keep the computer awake and the app running. Stop with **Ctrl+C** when finished.
+
+Phone mode serves the web app on the network over unencrypted HTTP. Use test credentials and sample workouts. The browser reaches the API through Vite. Express stays on `127.0.0.1:8080`. To change the web port use `PORT=5200 pnpm dev:phone`. Regular `pnpm dev` stays on the computer. Connect **Strava and COROS** from the computer at [localhost](http://localhost:5173/settings/connected-apps) so their authorization callbacks work.
+
+For private HTTPS away from home, connect both devices to the same tailnet. Use [Tailscale Serve](https://tailscale.com/kb/1312/serve) and enable HTTPS when prompted. Run `tailscale serve 5173` on the computer. In another terminal with `DATABASE_URL` set, substitute the exact machine name from Serve's output and start the app.
+
+```sh
+UFT_ALLOWED_HOSTS=machine.tailnet.ts.net UFT_APP_ORIGIN=https://machine.tailnet.ts.net pnpm dev
+```
+
+Open the HTTPS URL on the phone. `UFT_ALLOWED_HOSTS` accepts comma-separated hostnames. `UFT_APP_ORIGIN` takes one exact origin without a trailing slash. Localhost remains available in development. Workout drafts stay in the browser at the address where you started them.
+
 ### Upgrading an existing log
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
@@ -155,6 +173,17 @@ Open [Create account](http://127.0.0.1:5173/create-account). Use an email addres
 - Local logging works without a Strava account. The optional flow reads `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` on the server. The default local callback is `http://127.0.0.1:5173/api/strava/callback`. Authorization returns to **Settings → Connected apps**. **Setup required** means the server cannot start authorization yet. Keep tokens, credentials, database backups and personal workout exports out of Git.
 - `pnpm test` checks calendar dates, timer continuity, draft recovery, copying workouts, completed sets, save payloads, settings, rolling totals, combined history, sport filters, records, plan dates and workout links, document parsing and activity imports. `pnpm run build` runs the workspace type checks and builds the API, web app and Replit mockup sandbox. These checks need no database.
 - For [API regression tests](artifacts/api-server/test/active-workouts.test.mjs), set `UFT_TEST_POSTGRES_URL` to a local maintenance connection such as `postgresql://127.0.0.1:5432/template1` with permission to create databases. Run `node --test artifacts/api-server/test/*.test.mjs`. Provider tests use simulated responses. The test creates an isolated database, starts a separate API on a free port and drops the test database afterward. It skips when the variable is absent.
+
+### Check the phone layout
+
+[The Playwright check](scripts/check-today.cjs) creates sample accounts and training records at both phone sizes. Run the app against a **disposable database** and set the test URL to its Network address. With Chrome installed, run the following in a second terminal. The temporary installation keeps Playwright out of the app dependencies. Set `UFT_SHOTS` to an output directory to save 390×844 screenshots.
+
+```sh
+test_tools=$(mktemp -d)
+npm install --prefix "$test_tools" playwright
+NODE_PATH="$test_tools/node_modules" PLAYWRIGHT_CHANNEL=chrome \
+  UFT_PHONE_TEST_URL=http://192.168.1.23:5173 node scripts/check-today.cjs
+```
 
 ## Next milestones
 

@@ -28,7 +28,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     (href === "/workout" && (location.startsWith("/lifts/") || location.startsWith("/templates")))
 
   return (
-    <div className="flex h-[100dvh] w-full bg-background dark:bg-background">
+    // Keep the scroll container and its sticky workout timer below the status bar.
+    <div className="flex h-[100dvh] w-full bg-background pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* ── Desktop sidebar ─────────────────────────────────────────────── */}
       <nav className="w-16 md:w-64 flex-shrink-0 overflow-y-auto border-r border-border bg-card flex flex-col justify-between hidden sm:flex">
         <div className="p-4 flex flex-col gap-6">
@@ -83,7 +84,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* ── Mobile bottom nav (exactly 5 tabs) ──────────────────────────── */}
-      <nav className="sm:hidden fixed bottom-0 left-0 right-0 h-16 border-t border-border bg-card flex items-center z-50">
+      <nav className="sm:hidden fixed bottom-0 left-0 right-0 h-[var(--mobile-nav-height)] pb-[env(safe-area-inset-bottom)] border-t border-border bg-card flex items-center z-50">
         {mobileNav.map((item) => (
           <Link
             key={item.href}
@@ -100,20 +101,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* ── Page content ─────────────────────────────────────────────────── */}
-      <main key={location} className="min-w-0 flex-1 overflow-auto pb-20 sm:pb-0 relative">
+      <main key={location} className="min-w-0 flex-1 overflow-auto pb-[calc(var(--mobile-nav-height)+1rem)] sm:pb-0 relative">
         <div className="max-w-6xl mx-auto p-4 md:p-8 min-h-full">
           {!(onWorkout && workout) && <div className="mb-4 flex items-center justify-between gap-2 sm:hidden">
             {logging ? <span /> : (
-              <Link href="/activities/new" className="flex min-h-10 items-center gap-1 rounded-lg text-sm font-semibold text-primary">
+              <Link href="/activities/new" className="flex min-h-11 items-center gap-1 rounded-lg text-sm font-semibold text-primary">
                 <Plus className="size-4" />Log Activity
               </Link>
             )}
             <div className="flex items-center gap-2">
               <Link href="/settings" title="Settings" aria-label="Settings" aria-current={isActive("/settings") ? "page" : undefined}
-                className="grid size-10 place-items-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted aria-[current=page]:text-primary">
+                className="grid size-11 place-items-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted aria-[current=page]:text-primary">
                 <Settings className="size-5" />
               </Link>
-              <Link href="/profile" aria-label="Profile" data-testid="link-profile-header" className="inline-flex h-10 items-center gap-2 rounded-full border border-border/70 bg-card pl-1 pr-3 text-xs font-semibold">
+              <Link href="/profile" aria-label="Profile" data-testid="link-profile-header" className="inline-flex h-11 items-center gap-2 rounded-full border border-border/70 bg-card pl-1 pr-3 text-xs font-semibold">
                 <ProfileIcon name={profile?.displayName} /> Profile
               </Link>
             </div>

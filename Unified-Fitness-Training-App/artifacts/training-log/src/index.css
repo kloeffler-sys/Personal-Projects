@@ -60,6 +60,7 @@
 }
 
 :root {
+  --mobile-nav-height: calc(4rem + env(safe-area-inset-bottom, 0px));
   --background: 220 40% 98%;
   --foreground: 222 47% 11%;
   --border: 214 27% 85%;
@@ -158,6 +159,28 @@
   }
   body {
     @apply font-sans antialiased bg-background text-foreground;
+  }
+  @media (width < 40rem) {
+    a[href] {
+      display: inline-flex;
+      align-items: center;
+    }
+    button:not([role="switch"]), a[href], [role="option"],
+    select:not([aria-hidden="true"]), input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+    label:has(> :is(input[type="checkbox"], input[type="radio"], [role="switch"])) {
+      min-height: 2.75rem;
+    }
+  }
+}
+
+@media (width < 40rem) {
+  /* Keep compact actions tappable without shrinking larger controls. */
+  :is(button, a[href]):is(.min-h-8, .min-h-9, .min-h-10) {
+    min-height: 2.75rem;
+  }
+  /* Prevent iOS focus zoom, including native selects and compact form overrides. */
+  select, :is(input, textarea, [role="combobox"]):is(.text-xs, .text-sm) {
+    font-size: 1rem;
   }
 }
 

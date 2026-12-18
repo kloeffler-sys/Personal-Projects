@@ -1,5 +1,6 @@
 import type { LiftSessionInput, RunInput, TrainingActivityInput } from "@workspace/api-client-react"
 import { deviceNames, metersPerMile, type DeviceProvider, type DeviceSession } from "./device-import.ts"
+import { formatUuid } from "./uuid.ts"
 
 export type ReviewRow = DeviceSession & {
   clientSessionId: string
@@ -28,11 +29,12 @@ async function importId(provider: DeviceProvider, session: DeviceSession) {
   // never a credential. The log's unique indexes also protect concurrent saves.
   const namespace = [0x6b, 0xa7, 0xb8, 0x11, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8]
   const input = Uint8Array.from([...namespace, ...new TextEncoder().encode("urn:training-log:device:" + key)])
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", input))
+  const hash = crypto.subtle
+    ? new Uint8Array(await crypto.subtle.digest("SHA-1", input))
+    : (await import("./import-digest.ts")).importDigest(input)
   hash[6] = (hash[6] & 0x0f) | 0x50
   hash[8] = (hash[8] & 0x3f) | 0x80
-  const hex = Array.from(hash.slice(0, 16), n => n.toString(16).padStart(2, "0")).join("")
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-")
+  return formatUuid(hash)
 }
 
 export function storedMiles(session: DeviceSession) {

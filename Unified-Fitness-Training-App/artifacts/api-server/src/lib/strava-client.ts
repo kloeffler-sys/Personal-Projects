@@ -1,5 +1,6 @@
 import { db, stravaTokensTable } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
+import { localDevelopment } from "./origin";
 
 const STRAVA_API_BASE = "https://www.strava.com/api/v3";
 const STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token";
@@ -142,13 +143,15 @@ export function mapStravaType(sportType: string): string {
   return map[sportType] ?? "Easy";
 }
 
-// The local Vite proxy preserves its host and port. Only loopback origins
-// and the configured Replit domain may receive an OAuth authorization code.
+// Vite preserves the host and port. In local development even an explicitly
+// configured phone URL must not replace the computer's callback address.
 export function getCallbackUrl(host: string | undefined): string | null {
-  const origin = process.env.UFT_APP_ORIGIN;
-  if (origin) return origin + "/api/strava/callback";
-  const domain = process.env["REPLIT_DEV_DOMAIN"]?.trim();
-  if (domain) return `https://${domain}/api/strava/callback`;
+  if (!localDevelopment()) {
+    const origin = process.env.UFT_APP_ORIGIN;
+    if (origin) return origin + "/api/strava/callback";
+    const domain = process.env["REPLIT_DEV_DOMAIN"]?.trim();
+    if (domain) return `https://${domain}/api/strava/callback`;
+  }
   if (!host || !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(host)) return null;
   const callback = `http://${host}/api/strava/callback`;
   return URL.canParse(callback) ? callback : null;

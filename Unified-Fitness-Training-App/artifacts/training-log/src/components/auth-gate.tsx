@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { authPath, returnPath } from "@/lib/account-path"
+import { randomUuid } from "@/lib/uuid"
 import { clearDrafts, WorkoutProvider } from "@/workout/store"
 import { useWorkout } from "@/workout/context"
 
@@ -17,7 +18,7 @@ const auth = "/api/auth/"
 const changed = "uft.account-change"
 
 function notifyTabs() {
-  try { localStorage.setItem(changed, crypto.randomUUID()) } catch { /* Recheck the cookie on focus. */ }
+  try { localStorage.setItem(changed, randomUuid()) } catch { /* Recheck the cookie on focus. */ }
 }
 
 function currentPath() {

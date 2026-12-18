@@ -71,17 +71,20 @@ function providers(t) {
 }
 
 test("device connection routes", async t => {
-  const previous = process.env.UFT_APP_ORIGIN;
+  const previous = { NODE_ENV: process.env.NODE_ENV, UFT_APP_ORIGIN: process.env.UFT_APP_ORIGIN };
+  process.env.NODE_ENV = "production";
+  process.env.UFT_APP_ORIGIN = origin;
   const dir = await mkdtemp(join(tmpdir(), "uft-devices-"));
   const outfile = join(dir, "router.cjs");
   let server;
   t.after(async () => {
-    if (previous === undefined) delete process.env.UFT_APP_ORIGIN;
-    else process.env.UFT_APP_ORIGIN = previous;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     if (server) await new Promise(resolve => server.close(resolve));
     await rm(dir, { recursive: true, force: true });
   });
-  process.env.UFT_APP_ORIGIN = origin;
   const loopbackFetch = globalThis.fetch;
   const calls = providers(t);
   await build({
@@ -139,6 +142,19 @@ test("device connection routes", async t => {
       const denied = await request("garmin/connect", undefined, { key: "privateKey" }, headers);
       assert.equal(denied.status, 403);
       assert.equal(denied.cookie, undefined);
+    }
+    assert.equal(calls.count(), 0);
+  });
+
+  await t.test("local development keeps COROS callbacks off phone and tailnet addresses", async t => {
+    t.mock.property(process, "env", {
+      ...process.env, REPL_ID: "", REPLIT_DEPLOYMENT: "", REPLIT_DEV_DOMAIN: "",
+      NODE_ENV: "development", UFT_LAN: "1", UFT_WEB_PORT: "5173",
+    });
+    for (const value of ["http://192.168.0.10:5173", origin]) {
+      const response = await request("coros/connect", undefined, {}, { Origin: value });
+      assert.equal(response.status, 403);
+      assert.match(response.data.error, /localhost/);
     }
     assert.equal(calls.count(), 0);
   });

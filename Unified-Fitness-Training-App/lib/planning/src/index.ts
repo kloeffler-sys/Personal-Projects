@@ -44,7 +44,9 @@ export const programmingSchema = z.object({
 }).refine(p => new Set(p.sessions.map(s => s.id.toLowerCase())).size === p.sessions.length, "Duplicate session ID.")
 
 export type PlanSession = z.infer<typeof sessionSchema>
-export type Programming = z.infer<typeof programmingSchema>
+// The server records the calendar day of the last schedule save. Leave it
+// out of the input schema so clients cannot set it on a plan.
+export type Programming = z.infer<typeof programmingSchema> & { savedOn?: string }
 export type Cadence = Pick<Programming, "interval" | "weeks">
 
 export function programmingWindow(start: string, target: string, today: string, cadence: Cadence) {
@@ -67,7 +69,7 @@ export function outlineError(phases: { phaseName: string; weekStart: number; wee
 }
 
 export function compareSessions(a: PlanSession, b: PlanSession) {
-  return (a.date + (a.time ?? "")).localeCompare(b.date + (b.time ?? ""))
+  return a.date.localeCompare(b.date) || (a.time ?? "24:00").localeCompare(b.time ?? "24:00")
 }
 
 // Outcomes come from the relational link, never from user-supplied schedule JSON.
