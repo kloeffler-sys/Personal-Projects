@@ -1,4 +1,4 @@
-import { trustedOrigin } from "../lib/origin";
+import { localDevelopment, loopbackOrigin, trustedOrigin } from "../lib/origin";
 import { randomBytes } from "node:crypto";
 import cookieParser from "cookie-parser";
 import { Router, type Request, type Response } from "express";
@@ -80,6 +80,10 @@ router.post("/devices/garmin/connect", async (req, res) => {
 router.post("/devices/coros/connect", async (req, res) => {
   try {
     const origin = trustedOrigin(req)!;
+    if (localDevelopment() && !loopbackOrigin.test(origin)) {
+      res.status(403).json({ error: "Connect COROS from localhost on the computer running the app." });
+      return;
+    }
     const auth = await startConnection(origin + "/api/devices/coros/callback");
     const session = sessionFor(req, res, origin);
     delete session.exchanging;

@@ -1,0 +1,167 @@
+// Run against a disposable development database. Creates a fresh test account per size.
+// Playwright can be installed outside the workspace (see README).
+const assert = require("node:assert/strict")
+const { randomUUID } = require("node:crypto")
+const { join } = require("node:path")
+const { chromium } = require("playwright")
+
+const url = process.env.UFT_PHONE_TEST_URL
+assert(url, "Set UFT_PHONE_TEST_URL to the Vite URL for a disposable test database")
+
+async function check(browser, width, height) {
+  const page = await browser.newPage({ baseURL: url, viewport: { width, height }, isMobile: true, hasTouch: true })
+  page.setDefaultTimeout(10000)
+  const link = name => page.getByRole("link", { name, exact: true })
+  const button = name => page.getByRole("button", { name, exact: true })
+  const today = page.getByRole("region", { name: /^Today/ })
+  const done = page.getByRole("region", { name: "Done today" })
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
+  const date = await page.evaluate(() => new Date().toLocaleDateString("sv-SE"))
+  const data = { email: randomUUID() + "@example.invalid", password: randomUUID() }
+  async function save(path, body, method = "POST") {
+    const response = await page.request.fetch("/api/" + path, {
+      method, data: body, headers: { Origin: new URL(url).origin },
+    })
+    assert(response.ok(), path + " returned " + response.status())
+    return response.json()
+  }
+  await save("auth/signup", data)
+  await save("profile", {
+    displayName: "Alex", primarySport: "hybrid", trainingDaysPerWeek: 4,
+    focusAreas: ["Endurance"], favoriteModalities: ["cycling"], dashboardModalities: ["cycling", "strength", "running"],
+  }, "PUT")
+  const plan = {
+    name: "Spring base", startDate: date, totalWeeks: 4,
+    phases: [{ phaseName: "Base", weekStart: 1, weekEnd: 4 }],
+    programming: { interval: "day", weeks: 1, sessions: [] },
+  }
+  const { id } = await save("plans", plan)
+
+  async function layout(label) {
+    await page.evaluate(() => document.fonts.ready)
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(a =>
+      a.effect.getTiming().iterations !== Infinity).map(a => a.finished)))
+    const issues = await page.evaluate(() => {
+      const issues = []
+      const checks = document.querySelectorAll("html, body, main, [role=dialog], button, a[href], .fc-daygrid-event, .fc-daygrid-day-frame, input, select, textarea, [role=combobox]")
+      for (const el of checks) {
+        const rect = el.getBoundingClientRect()
+        if (!rect.width || !rect.height || el.closest('[aria-hidden=true], [inert]') || el.matches("input[type=file]")) continue
+        const name = el.getAttribute("aria-label") || el.innerText?.trim().slice(0, 30) || el.tagName
+        if (el.matches("html, body, main, [role=dialog]")) {
+          if (el.scrollWidth > el.clientWidth + 1) issues.push(name + " overflows by " + (el.scrollWidth - el.clientWidth))
+        } else if (rect.height < 44) issues.push(name + " height " + rect.height)
+        if (el.matches("input, select, textarea, [role=combobox]") && parseFloat(getComputedStyle(el).fontSize) < 16) {
+          issues.push(name + " text below 16px")
+        }
+      }
+      return issues
+    })
+    assert.deepEqual(issues, [], label + " at " + width + ": " + issues.join(", "))
+  }
+  async function snapshot(label) {
+    await layout(label)
+    if (width !== 390 || !process.env.UFT_SHOTS) return
+    await button("Dismiss notification").first().waitFor({ state: "hidden" })
+    await page.screenshot({ path: join(process.env.UFT_SHOTS, label + ".png"), animations: "disabled" })
+  }
+
+  await page.context().clearCookies()
+  await page.goto("/sign-in")
+  await page.getByLabel("Email").fill(data.email)
+  await page.getByLabel("Password", { exact: true }).fill(data.password)
+  await layout("Sign in")
+  await button("Sign in").click()
+  await today.getByText("Rest day").waitFor()
+  await page.getByTestId("stat-dashboard-weekly-workouts").getByText("0", { exact: true }).waitFor()
+  assert.equal(await done.count(), 0)
+  await snapshot("rest")
+  plan.programming.sessions.push({
+    id: randomUUID(), date, sport: "cycling", time: "07:30", durationMinutes: 45,
+    title: "Endurance ride", notes: "Stay at a conversational pace.",
+  })
+  await save("plans/" + id, plan, "PUT")
+  await page.reload()
+  await today.getByText("Endurance ride").waitFor()
+  await snapshot("planned")
+  const navigation = await page.evaluate(() => performance.timeOrigin)
+  await button("Skip").click()
+  await button("Skip session").click()
+  await button("Undo skip").click()
+  await today.getByRole("link", { name: "Start workout" }).click()
+  await button("Start workout").click()
+  await button("Pause timer").waitFor()
+  await layout("Active workout")
+  await link("Dashboard").click()
+  await link("Resume workout").click()
+  assert.equal(new URL(page.url()).search, "")
+  await button("Discard session").click()
+  await button("Discard").click()
+  await link("Dashboard").click()
+  await link("Log as done").click()
+  await page.getByTestId("input-activity-duration").fill("42")
+  await page.getByTestId("input-activity-distance").fill("12.5")
+  await layout("Log as done")
+  await button("Save activity").click()
+  await page.waitForURL(/tab=history/)
+  await link("Dashboard").click()
+  await done.getByText("Planned: Endurance ride").waitFor()
+  await done.getByText("1 workout · 42 min · 12.5 mi").waitFor()
+  await snapshot("logged")
+  await done.getByRole("link", { name: "Edit" }).click()
+  await page.getByTestId("input-activity-duration").fill("41")
+  await button("Save changes").click()
+  await done.getByText("1 workout · 41 min · 12.5 mi").waitFor()
+  assert.equal(await page.evaluate(() => performance.timeOrigin), navigation, "dashboard updates without a reload")
+
+  await link("Start workout").click()
+  await page.getByText("Start a workout", { exact: true }).waitFor()
+  await layout("Start workout")
+  await link("Log Activity").first().click()
+  await page.getByTestId("activity-type-run").waitFor()
+  await layout("Log Activity")
+  await page.goto("/calendar?date=" + date)
+  await button("Close day details").waitFor()
+  await layout("Calendar")
+  await page.goto("/progress?tab=plans&new=1")
+  await page.getByPlaceholder("Spring training").fill("Sample plan")
+  await layout("Plan goal")
+  await button("Endurance").click()
+  await button("Phases & volume").click()
+  await button("Schedule sessions").waitFor()
+  await layout("Phases")
+  await button("Schedule sessions").click()
+  await button("Day by day").click()
+  await page.getByTestId("add-plan-session").click()
+  await button("Remove session 1").waitFor()
+  await layout("Plan schedule")
+  await button("Create plan").click()
+  await page.waitForURL("**/progress?tab=plans")
+  await link("Dashboard").click()
+  await today.getByText("1 of 2 done").waitFor()
+  await layout("Multiple plans")
+
+  // A suspended tab can wake up the next day without a navigation.
+  await done.waitFor()
+  const tomorrow = await page.evaluate(() => new Date().setHours(36, 0, 0, 0))
+  await page.clock.setFixedTime(tomorrow)
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await today.getByText("Today isn't scheduled yet").waitFor()
+  assert.equal(await done.count(), 0)
+  assert.deepEqual(errors, [])
+  console.log(width + "×" + height + " passed")
+  await page.close()
+}
+
+async function main() {
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL })
+  try {
+    await check(browser, 390, 844)
+    await check(browser, 375, 812)
+  } finally {
+    await browser.close()
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1 })

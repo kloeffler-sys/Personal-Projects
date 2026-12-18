@@ -48,10 +48,13 @@ export function useDashboardProgress() {
   }, today), [runs.data, lifts.data, activities.data, today])
   const queryFor = (modality: DashboardModality) =>
     modality === "running" ? runs : modality === "strength" ? lifts : activities
-  return { ...data, today, queryFor, allLoaded: runs.isSuccess && lifts.isSuccess && activities.isSuccess }
+  const logs = runs.isSuccess && lifts.isSuccess && activities.isSuccess
+    ? { runs: runs.data, lifts: lifts.data, activities: activities.data }
+    : null
+  return { ...data, today, queryFor, logs, allLoaded: logs !== null }
 }
 
-type Progress = ReturnType<typeof useDashboardProgress>
+export type Progress = ReturnType<typeof useDashboardProgress>
 type Unit = "mi" | "lbs" | "min"
 
 function formatValue(value: number, unit: Unit) {

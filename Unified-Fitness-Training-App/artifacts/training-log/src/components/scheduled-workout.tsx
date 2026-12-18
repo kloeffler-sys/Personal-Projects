@@ -12,7 +12,8 @@ import { canLink, matchingDates, planComparison, sessionStatus } from "@/lib/pla
 import { changePlanLink, type PlanAction, type TrainingPlan } from "@/lib/plans"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
-import { historyItems, shortDate } from "@/workout/history"
+import { activityHref, historyItems, shortDate } from "@/workout/history"
+import { useWorkout } from "@/workout/context"
 import { sportNames } from "@/workout/model"
 import { dialogStyle } from "@/workout/shared"
 
@@ -51,37 +52,37 @@ function MatchList({ session, pending, submit }: {
   </div>
 }
 
-type Props = { planId: number; session: ScheduledWorkout; planName?: string; readOnly?: boolean }
+type Props = { planId: number; session: ScheduledWorkout; planName?: string; readOnly?: boolean; today?: boolean }
 
-export function ScheduledWorkoutCard({ planId, session, planName, readOnly = false }: Props) {
+export function ScheduledWorkoutCard({ planId, session, planName, readOnly = false, today = false }: Props) {
   const status = sessionStatus(session)
   const completed = status === "completed"
   const skipped = status === "skipped"
   const workout = session.workout
   const Icon = completed ? CheckCircle2 : skipped ? SkipForward : CalendarClock
-  return <article className={cn("space-y-2 rounded-xl border p-3 text-sm",
+  return <article className={cn("space-y-2 rounded-xl border p-3 text-sm", today && "p-4",
     completed ? "border-emerald-500/40 bg-emerald-500/5" : skipped ? "bg-muted/30" : "border-dashed border-primary/50 bg-primary/5")}>
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <span className={cn("inline-flex items-center gap-1 font-semibold", completed ? "text-emerald-700 dark:text-emerald-400" : !skipped && "text-primary")}>
         <Icon className="size-3.5" />{completed ? "Completed" : skipped ? "Skipped" : "Planned"}
       </span>
-      {!planName && <span>{shortDate(session.date)}</span>}
+      {!today && !planName && <span>{shortDate(session.date)}</span>}
       {session.time && <time dateTime={session.date + "T" + session.time}>{session.time}</time>}
       <span>{sportNames[session.sport]}</span>
       {!completed && session.durationMinutes != null && <span>{session.durationMinutes} min</span>}
     </div>
-    <p className={cn("break-words font-semibold", skipped && "text-muted-foreground line-through")}>{session.title}</p>
+    <p className={cn("break-words font-semibold", today && "text-lg tracking-tight", skipped && "text-muted-foreground line-through")}>{session.title}</p>
     {session.notes && <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{session.notes}</p>}
     {skipped && session.skipReason && <p className="break-words text-xs">{session.skipReason}</p>}
-    {workout && <div>
-      <p className="font-medium">{planComparison(session.durationMinutes, workout)}</p>
-      {readOnly ? (workout.date !== session.date && <p className="text-xs text-muted-foreground">Logged {shortDate(workout.date)}</p>) :
-        <Link className="inline-flex items-center gap-1 py-1 text-xs font-medium text-primary hover:underline"
-        href={workout.kind === "lift" ? "/lifts/" + workout.workoutId : "/workout?tab=history&" + workout.kind + "=" + workout.workoutId}>
+    {workout && <p className="font-medium">{planComparison(session.durationMinutes, workout)}</p>}
+    {readOnly && workout && workout.date !== session.date && <p className="text-xs text-muted-foreground">Logged {shortDate(workout.date)}</p>}
+    {!readOnly && <div className={cn(workout && "flex flex-wrap items-center gap-x-4 gap-y-1")}>
+      {workout && <Link className="inline-flex items-center gap-1 py-1 text-xs font-medium text-primary hover:underline"
+        href={activityHref(workout.kind, workout.workoutId)}>
         View workout{workout.date !== session.date && " · " + shortDate(workout.date)}<ExternalLink className="size-3" />
-        </Link>}
+      </Link>}
+      <ScheduledWorkoutActions planId={planId} session={session} />
     </div>}
-    {!readOnly && <ScheduledWorkoutActions planId={planId} session={session} />}
     {planName && <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
       <span className="min-w-0 truncate text-muted-foreground">{planName}</span>
       <Link href={"/progress?tab=plans&edit=" + planId} className="shrink-0 font-medium text-primary hover:underline">Edit plan</Link>
@@ -90,6 +91,7 @@ export function ScheduledWorkoutCard({ planId, session, planName, readOnly = fal
 }
 
 export function ScheduledWorkoutActions({ planId, session }: Pick<Props, "planId" | "session">) {
+  const { workout } = useWorkout()
   const [dialog, setDialog] = useState<"skip" | "link" | null>(null)
   const [reason, setReason] = useState("")
   const client = useQueryClient()
@@ -114,8 +116,12 @@ export function ScheduledWorkoutActions({ planId, session }: Pick<Props, "planId
       <Button size="sm" variant="outline" disabled={change.isPending} className="gap-1.5 text-xs" onClick={() => change.mutate({ type: "unlink" })}>
         <Undo2 className="size-3.5" />{completed ? "Unlink workout" : "Undo skip"}
       </Button> : session.date <= localDateInput() && (
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" className="gap-1.5 text-xs" asChild><Link href={"/workout?" + query}><Play className="size-3.5" />Start workout</Link></Button>
+      <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:flex-wrap">
+        <Button size="sm" className="gap-1.5 px-1 text-xs sm:px-3" asChild>
+          <Link href={workout ? "/workout" : "/workout?" + query}>
+            <Play className="size-3.5" />{workout ? "Resume workout" : "Start workout"}
+          </Link>
+        </Button>
         <Button size="sm" variant="outline" className="text-xs" asChild><Link href={"/activities/new?" + query}>Log as done</Link></Button>
         <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => setDialog("link")}><Link2 className="size-3.5" />Link existing</Button>
         <Button size="sm" variant="ghost" className="text-xs" onClick={() => setDialog("skip")}>Skip</Button>

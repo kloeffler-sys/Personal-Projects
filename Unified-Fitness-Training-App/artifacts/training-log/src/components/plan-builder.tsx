@@ -14,6 +14,7 @@ import { useToast } from "@/hooks/use-toast"
 import { savePlan, type PrebuiltTemplate, type TrainingPlan } from "@/lib/plans"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
+import { randomUuid } from "@/lib/uuid"
 import { ChooseTargetSports } from "@/components/volume-fields"
 import { enteredTargets, suggestedSports, targetRows } from "@/lib/volume-draft"
 import type { Sport } from "@/workout/model"
@@ -110,7 +111,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
     if (suggestion.targetDate) setTarget(suggestion.targetDate)
     if (suggestion.focusAreas?.length) setFocus(suggestion.focusAreas)
     if (suggestion.notes) setNotes(suggestion.notes)
-    setScanned((suggestion.sessions ?? []).map(s => ({ ...s, id: crypto.randomUUID() })))
+    setScanned((suggestion.sessions ?? []).map(s => ({ ...s, id: randomUuid() })))
     if (suggestion.sessions?.length) setCadence({ interval: "month", weeks: 1 })
     setError("")
   }

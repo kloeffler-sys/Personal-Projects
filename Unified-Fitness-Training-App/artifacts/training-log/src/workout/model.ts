@@ -3,6 +3,7 @@ import type { PlannedStart } from "../lib/plans.ts"
 import type { LiftSessionDetail, PreviousLiftExercise, Run, TrainingActivity } from "@workspace/api-client-react"
 import type { WorkoutTemplate } from "../pages/templates"
 import { localDateInput } from "../lib/training.ts"
+import { randomUuid } from "../lib/uuid.ts"
 
 export const types = ["strength", "run", "cycling", "swimming", "elliptical", "stairmaster", "sauna"] as const
 export type Sport = typeof types[number]
@@ -35,18 +36,18 @@ export type Start = ({ sport: Sport } | { template: WorkoutTemplate } |
 export const keyFor = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase()
 
 export function newSet(weight: number | string | null = "", reps: number | string = ""): WorkoutSet {
-  return { id: crypto.randomUUID(), weight: String(weight ?? ""), reps: String(reps), rpe: "", done: false }
+  return { id: randomUuid(), weight: String(weight ?? ""), reps: String(reps), rpe: "", done: false }
 }
 
 export function newExercise(name: string, sets = [newSet()]): WorkoutExercise {
-  return { id: crypto.randomUUID(), name: name.trim(), sets }
+  return { id: randomUuid(), name: name.trim(), sets }
 }
 
 export function startWorkout(source: Start, now = Date.now()): Workout {
   const sport = "sport" in source ? source.sport : "run" in source ? "run"
     : "activity" in source ? source.activity.activityType : "strength"
   const result: Workout = {
-    id: crypto.randomUUID(), date: localDateInput(new Date(now)), sport,
+    id: randomUuid(), date: localDateInput(new Date(now)), sport,
     name: sportNames[sport], startedAt: now, accumulatedMs: 0, exercises: [],
     distance: "", rpe: "", notes: "", runType: "Easy", treadmill: false, incline: "", reference: "",
   }

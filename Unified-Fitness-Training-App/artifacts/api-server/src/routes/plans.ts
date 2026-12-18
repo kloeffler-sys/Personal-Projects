@@ -93,6 +93,24 @@ function ownedPlan(userId: number, planId: number) {
   return and(eq(trainingPlansTable.userId, userId), eq(trainingPlansTable.id, planId));
 }
 
+const revisionFields = {
+  id: trainingPlansTable.id, updatedAt: trainingPlansTable.updatedAt, programming: trainingPlansTable.programming,
+};
+type PlanRevision = Pick<typeof trainingPlansTable.$inferSelect, keyof typeof revisionFields>;
+
+// Older schedules used the plan revision as their best available save date.
+// Preserve that date before a quick note or phase edit changes the revision.
+function savedSchedule(plan: PlanRevision) {
+  return { ...plan.programming, savedOn: plan.programming.savedOn ?? localDay(plan.updatedAt) };
+}
+
+function quickRevision(plan: PlanRevision) {
+  return {
+    programming: plan.programming.savedOn ? undefined : savedSchedule(plan),
+    updatedAt: new Date(Math.max(Date.now(), plan.updatedAt.getTime() + 1)),
+  };
+}
+
 async function getFullPlan(userId: number, planId: number) {
   const [plan] = await db.select().from(trainingPlansTable).where(ownedPlan(userId, planId));
   if (!plan) return null;
@@ -276,11 +294,12 @@ async function savePlan(userId: number, body: unknown, id?: number) {
     if (existing && updatedAt && updatedAt !== existing.updatedAt.toISOString()) {
       return { error: "This plan has changed. Reopen it before making edits.", status: 409 };
     }
-    const schedule = programming ?? existing?.programming;
+    const now = new Date();
+    const schedule = programming ? { ...programming, savedOn: localDay(now) } : existing && savedSchedule(existing);
     if (schedule && (schedule.sessions.length || existing?.programming.sessions.length)) {
       if (!startDate) return { error: "Choose a start date to schedule sessions.", status: 400 };
       const end = targetDate ?? addDays(startDate, values.totalWeeks * 7 - 1);
-      const window = programmingWindow(startDate, end, localDay(), schedule);
+      const window = programmingWindow(startDate, end, localDay(now), schedule);
       const before = new Map(existing?.programming.sessions.map(s => [s.id.toLowerCase(), s]));
       const changedSports: string[] = [];
       for (const session of schedule.sessions) {
@@ -311,7 +330,7 @@ async function savePlan(userId: number, body: unknown, id?: number) {
     }
     const row = { ...values, eventName: values.eventName ?? null, notes: values.notes ?? null,
       startDate: startDate ?? null, targetDate: targetDate ?? null, prebuiltKey: prebuiltKey ?? null,
-      programming: schedule, updatedAt: new Date() };
+      programming: schedule, updatedAt: now };
     const [saved] = existing
       ? await tx.update(trainingPlansTable).set(row).where(ownedPlan(userId, existing.id)).returning()
       : await tx.insert(trainingPlansTable).values({ ...row, userId }).returning();
@@ -350,8 +369,13 @@ router.patch("/plans/:id/notes", async (req, res): Promise<void> => {
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   const parsed = phaseSchema.pick({ notes: true }).safeParse(req.body);
   if (!parsed.success || parsed.data.notes === undefined) { res.status(400).json({ error: "Invalid notes" }); return; }
-  const [updated] = await db.update(trainingPlansTable).set({ notes: parsed.data.notes, updatedAt: new Date() })
-    .where(ownedPlan(req.userId, id)).returning({ id: trainingPlansTable.id });
+  const updated = await db.transaction(async tx => {
+    const where = ownedPlan(req.userId, id);
+    const [plan] = await tx.select(revisionFields).from(trainingPlansTable).where(where).for("update");
+    if (!plan) return false;
+    await tx.update(trainingPlansTable).set({ notes: parsed.data.notes, ...quickRevision(plan) }).where(where);
+    return true;
+  });
   if (!updated) { res.status(404).json({ error: "Plan not found" }); return; }
   res.json({ ok: true });
 });
@@ -388,7 +412,7 @@ router.patch("/plans/:id/phases/:phaseId", async (req, res): Promise<void> => {
   const found = await db.transaction(async tx => {
     // Lock in the same order as a full plan edit, and update its revision so
     // a stale editor cannot overwrite changes made in the quick editor.
-    const [plan] = await tx.select({ id: trainingPlansTable.id, updatedAt: trainingPlansTable.updatedAt }).from(trainingPlansTable)
+    const [plan] = await tx.select(revisionFields).from(trainingPlansTable)
       .where(ownedPlan(req.userId, planId)).for("update");
     if (!plan) return false;
     const match = and(eq(trainingPlanPhasesTable.id, phaseId), eq(trainingPlanPhasesTable.planId, plan.id));
@@ -398,8 +422,7 @@ router.patch("/plans/:id/phases/:phaseId", async (req, res): Promise<void> => {
       ...volumeColumns(patchedTargets(phase, patch)),
       notes: patch.notes, weeklySpeedSessions: patch.weeklySpeedSessions,
     }).where(match);
-    const updatedAt = new Date(Math.max(Date.now(), plan.updatedAt.getTime() + 1));
-    await tx.update(trainingPlansTable).set({ updatedAt }).where(ownedPlan(req.userId, plan.id));
+    await tx.update(trainingPlansTable).set(quickRevision(plan)).where(ownedPlan(req.userId, plan.id));
     return true;
   });
   if (!found) { res.status(404).json({ error: "Phase not found" }); return; }

@@ -84,6 +84,16 @@ test("rejects unsafe XML, oversized files, routes and unsupported file formats",
   await assert.rejects(readDeviceFile(file("archive", "workout.zip")), /Unzip/)
 })
 
+test("phone HTTP creates the same file and provider import IDs as local Web Crypto", async t => {
+  const records = [run, ...Array.from({ length: 100 }, (_, i) => ({
+    ...run, sourceId: "ride-" + "x".repeat(i),
+  }))]
+  const secure = await reviewSessions("garmin", records, [])
+  t.mock.getter(globalThis, "crypto", () => ({}))
+  const phone = await reviewSessions("garmin", records, [])
+  assert.deepEqual(phone.map(row => row.clientSessionId), secure.map(row => row.clientSessionId))
+})
+
 test("repeat exports, edited provider pulls, and pulls after a file import are skipped", async () => {
   const [first, second] = await reviewSessions("coros", [run, { ...run, distanceMeters: 5000 }], [])
   assert.equal(first.selected, true)

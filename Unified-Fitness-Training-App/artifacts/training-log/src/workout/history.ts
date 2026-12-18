@@ -15,6 +15,10 @@ export interface HistoryItem {
   name: string
   date: string
   createdAt: string
+  durationSeconds: number | null
+  durationMinutes?: number
+  distanceMiles?: number | null
+  totalTonnage?: number
   notes?: string | null
   summary: string
   details: string
@@ -34,6 +38,11 @@ export function historySelection(params: URLSearchParams): { sport: HistorySport
 
 export function historyUrl(sport: HistorySport, expanded = "") {
   return "/workout?tab=history" + (sport === "all" ? "" : `&sport=${sport}`) + (expanded ? `&${expanded}` : "")
+}
+
+export function activityHref(type: string, id: number) {
+  if (type === "lift") return `/lifts/${id}`
+  return `/workout?tab=history&${type}=${id}`
 }
 
 function parts(...descriptions: (string | false | null | undefined)[]) {

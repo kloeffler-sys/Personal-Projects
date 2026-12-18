@@ -122,3 +122,18 @@
 .uft-calendar .fc-day-other .fc-daygrid-day-number {
   opacity: 0.35;
 }
+
+@media (width < 40rem) {
+  /* FullCalendar uses anchors without href for the day panel. */
+  .uft-calendar .fc-daygrid-day-frame,
+  .uft-calendar .fc-daygrid-event {
+    min-height: 44px;
+  }
+
+  .uft-calendar .fc-event-main {
+    display: grid;
+    align-items: center;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

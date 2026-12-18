@@ -12,6 +12,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { build } from "esbuild";
 import { activityRecords, weeklyStats } from "../../training-log/src/lib/activity-stats.ts";
+import { localDateInput } from "../../training-log/src/lib/training.ts";
 
 const adminUrl = process.env.UFT_TEST_POSTGRES_URL;
 const skip = !adminUrl && "Set UFT_TEST_POSTGRES_URL to a local PostgreSQL template1 URL";
@@ -376,6 +377,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(saved.currentWeek, 0);
     assert.equal(saved.phases[1].weekStart, 5);
     const planned = s => ({ ...s, status: "planned", workout: null, skipReason: null });
+    assert.equal(saved.programming.savedOn, localDateInput(new Date(saved.updatedAt)));
     assert.deepEqual(saved.programming.sessions, sessions.map(planned));
     assert.deepEqual((await get("calendar?year=2096&month=1")).days, {});
 
@@ -416,6 +418,34 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(completed.phases.length, 1);
     assert.equal(completed.phases[0].weekEnd, 1);
     assert.ok(completed.currentWeek > completed.totalWeeks);
+  });
+
+  await t.test("only a schedule save advances the programming window, including on legacy plans", async () => {
+    const body = {
+      name: "Rolling schedule", totalWeeks: 1, startDate: "2096-04-07",
+      phases: [{ phaseName: "Base", weekStart: 1, weekEnd: 1 }],
+      programming: { interval: "day", weeks: 1, sessions: [], savedOn: "2096-04-12" },
+    };
+    const created = await (await post("plans", body)).json();
+    assert.equal(created.programming.savedOn, localDateInput(new Date(created.updatedAt)));
+    const path = "plans/" + created.id;
+    const patch = async (route, data) => {
+      const response = await a(path + route, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+      });
+      assert.equal(response.status, 200);
+    };
+    const old = new Date(2025, 0, 1, 12);
+    await pool.query("update training_plans set programming = programming - 'savedOn', updated_at = $1 where id = $2",
+      [old, created.id]);
+    await patch("/notes", { notes: "Schedule stays put" });
+    assert.equal((await get(path)).programming.savedOn, localDateInput(old));
+    await patch("/phases/" + created.phases[0].id, { weeklyMileageTarget: 12 });
+    assert.equal((await get(path)).programming.savedOn, localDateInput(old));
+    const updated = await (await a(path, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    })).json();
+    assert.equal(updated.programming.savedOn, localDateInput(new Date(updated.updatedAt)));
   });
 
   await t.test("link one actual, handle conflicts, skip, restore and remove links without double-counting", async () => {

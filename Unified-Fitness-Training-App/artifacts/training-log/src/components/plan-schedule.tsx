@@ -12,6 +12,7 @@ import {
 } from "@/lib/plan-days"
 import { trainingDate } from "@/lib/training"
 import { cn } from "@/lib/utils"
+import { randomUuid } from "@/lib/uuid"
 
 const choices = [["day", "Day by day"], ["weeks", "Weeks"], ["month", "One month"]] as const
 const shortDay = (date: string) => trainingDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric" })
@@ -81,7 +82,7 @@ export function PlanSchedule({
   }
 
   function addSession() {
-    const id = crypto.randomUUID()
+    const id = randomUuid()
     focusRequest.current = { id: "session-" + id + "-title", preventScroll: true }
     setNotice("")
     onChange(addSessionToDay(sessions, day, defaultSport, id))

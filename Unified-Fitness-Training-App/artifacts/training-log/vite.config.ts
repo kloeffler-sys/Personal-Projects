@@ -7,7 +7,11 @@ import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
 const onReplit = Boolean(process.env.REPL_ID || process.env.REPLIT_DEPLOYMENT);
 const host = onReplit ? '0.0.0.0' : '127.0.0.1';
-const port = Number(process.env.PORT ?? 5173);
+const development = !onReplit && process.env.NODE_ENV !== 'production';
+const phone = development && process.env.UFT_LAN === '1';
+const extraHosts = process.env.UFT_ALLOWED_HOSTS?.split(',').map(host => host.trim()).filter(Boolean) ?? [];
+// dev:phone passes the requested web port separately so Express still runs on 8080.
+const port = Number((phone ? process.env.UFT_WEB_PORT : undefined) ?? process.env.PORT ?? 5173);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('Invalid PORT');
 }
@@ -26,6 +30,16 @@ export default defineConfig({
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
+    phone && {
+      name: 'uft-phone-hint',
+      configureServer(server) {
+        const printUrls = server.printUrls;
+        server.printUrls = () => {
+          printUrls();
+          server.config.logger.info('On your phone (same Wi-Fi), open the Network URL above.');
+        };
+      },
+    },
     ...(process.env.NODE_ENV !== 'production' &&
     process.env.REPL_ID !== undefined
       ? [
@@ -60,9 +74,9 @@ export default defineConfig({
   server: {
     port,
     strictPort: true,
-    host,
+    host: phone ? '0.0.0.0' : host,
     proxy,
-    allowedHosts: onReplit ? true : undefined,
+    allowedHosts: onReplit ? true : development ? [...extraHosts, ...(phone ? ['.local'] : [])] : undefined,
     fs: {
       strict: true,
     },
