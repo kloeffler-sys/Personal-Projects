@@ -1,23 +1,51 @@
 import path from 'path';
+import { randomUUID } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
 const onReplit = Boolean(process.env.REPL_ID || process.env.REPLIT_DEPLOYMENT);
 const host = onReplit ? '0.0.0.0' : '127.0.0.1';
 const development = !onReplit && process.env.NODE_ENV !== 'production';
-const phone = development && process.env.UFT_LAN === '1';
+const tailscale = development && process.env.UFT_TAILSCALE === '1';
+const phone = development && !tailscale && process.env.UFT_LAN === '1';
 const extraHosts = process.env.UFT_ALLOWED_HOSTS?.split(',').map(host => host.trim()).filter(Boolean) ?? [];
-// dev:phone passes the requested web port separately so Express still runs on 8080.
-const port = Number((phone ? process.env.UFT_WEB_PORT : undefined) ?? process.env.PORT ?? 5173);
+const tailHost = tailscale && process.env.UFT_APP_ORIGIN
+  ? new URL(process.env.UFT_APP_ORIGIN).hostname : undefined;
+if (tailscale && (!tailHost || !extraHosts.includes(tailHost))) {
+  throw new Error('Start Tailscale access with pnpm dev:tailscale.');
+}
+// Both phone scripts pass the web port separately so Express still runs on 8080.
+const port = Number((phone || tailscale ? process.env.UFT_WEB_PORT : undefined) ?? process.env.PORT ?? 5173);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('Invalid PORT');
 }
 
 // Replit routes /api to Express. Vite provides the same path for local development.
 const proxy = onReplit ? undefined : { '/api': 'http://127.0.0.1:8080' };
+
+// Vite copies public/ verbatim. Stamp only the output, never the source files.
+function installableApp(): Plugin {
+  let base: string;
+  return {
+    name: 'uft-installable-app',
+    configResolved(config) { base = config.base; },
+    async writeBundle({ dir }) {
+      if (!dir) return;
+      const sw = path.join(dir, 'sw.js');
+      const manifestPath = path.join(dir, 'manifest.webmanifest');
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+      // Unlike start_url, the manifest ID resolves against the origin.
+      manifest.id = new URL(base, 'https://localhost/').pathname;
+      await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+      const source = await readFile(sw, 'utf8');
+      await writeFile(sw, source.replace('__UFT_BUILD_ID__', randomUUID()));
+    },
+  };
+}
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
@@ -27,6 +55,7 @@ export default defineConfig({
     include: ['@garmin/fitsdk', 'pdfjs-dist/legacy/build/pdf.mjs', 'tesseract.js'],
   },
   plugins: [
+    installableApp(),
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
@@ -75,6 +104,7 @@ export default defineConfig({
     port,
     strictPort: true,
     host: phone ? '0.0.0.0' : host,
+    hmr: tailscale ? { protocol: 'wss', host: tailHost, clientPort: 443 } : undefined,
     proxy,
     allowedHosts: onReplit ? true : development ? [...extraHosts, ...(phone ? ['.local'] : [])] : undefined,
     fs: {
