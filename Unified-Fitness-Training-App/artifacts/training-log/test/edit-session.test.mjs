@@ -21,11 +21,12 @@ test("exact seconds take precedence over rounded minutes and older entries use l
 test("all timed sports preserve date, distance, effort and notes and can clear optional fields", () => {
   for (const activityType of ["cycling", "swimming", "elliptical", "stairmaster", "sauna"]) {
     const session = {
-      date, activityType, durationSeconds: 1854, durationMinutes: 31,
+      date, activityType, durationSeconds: 1854, durationMinutes: 31, competition: true,
       distanceMiles: activityType === "sauna" ? null : 4.82, notes: "Felt good", rpe: 6,
     }
     const values = activityValues(session)
     assert.deepEqual(activityPayload(activityType, values), session)
+    assert.equal(activityPayload(activityType, { ...values, competition: false }).competition, false)
     assert.deepEqual(activityPayload("elliptical", { ...values, distance: "", rpe: "", notes: "" }), {
       ...session, activityType: "elliptical", distanceMiles: null, rpe: null, notes: null,
     })
@@ -46,7 +47,7 @@ test("running preserves three-decimal distances, incline, exact seconds, heart r
 
 test("strength replacements renumber moved exercises and sets and retain per-set RPE and notes", () => {
   const values = liftValues({
-    date, name: "Upper", durationSeconds: 3622, notes: "Work sets",
+    date, name: "Upper", durationSeconds: 3622, notes: "Work sets", competition: true,
     exercises: [
       { exerciseName: "Row", notes: "Cable", sets: [{ weightLbs: 90, reps: 10, rpe: 7 }] },
       { exerciseName: "Bench", sets: [{ weightLbs: 122.25, reps: 6 }, { weightLbs: 125, reps: 5, rpe: 9 }] },
@@ -54,8 +55,9 @@ test("strength replacements renumber moved exercises and sets and retain per-set
   })
   values.exercises.reverse()
   values.exercises[0].sets.reverse()
+  assert.equal(liftPayload({ ...values, competition: false }).competition, false)
   assert.deepEqual(liftPayload(values), {
-    date, name: "Upper", durationSeconds: 3622, notes: "Work sets",
+    date, name: "Upper", durationSeconds: 3622, notes: "Work sets", competition: true,
     exercises: [
       { orderIndex: 0, exerciseName: "Bench", notes: null, sets: [
         { setNumber: 1, weightLbs: 125, reps: 5, rpe: 9 }, { setNumber: 2, weightLbs: 122.25, reps: 6, rpe: null },
@@ -67,7 +69,7 @@ test("strength replacements renumber moved exercises and sets and retain per-set
 
 test("editing an imported strength summary requires no invented exercise or duration", () => {
   const session = { date, name: null, durationSeconds: null, exercises: [], notes: "Imported from COROS · 2026-05-12T16:00:00Z" }
-  assert.deepEqual(liftPayload(liftValues(session)), { ...session, notes: null })
+  assert.deepEqual(liftPayload(liftValues(session)), { ...session, notes: null, competition: false })
   assert.deepEqual(importInfo(session), { provider: "COROS", notes: "" })
   assert.deepEqual(importInfo({ stravaId: "source", notes: "Tempo" }), { provider: "Strava", notes: "Tempo" })
 })

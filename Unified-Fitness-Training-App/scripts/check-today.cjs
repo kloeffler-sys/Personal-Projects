@@ -46,13 +46,16 @@ async function check(browser, width, height) {
       const issues = []
       const checks = document.querySelectorAll("html, body, main, [role=dialog], button, a[href], .fc-daygrid-event, .fc-daygrid-day-frame, input, select, textarea, [role=combobox]")
       for (const el of checks) {
-        const rect = el.getBoundingClientRect()
+        // The wrapping label is the tap target for a native checkbox or radio.
+        const toggle = el.matches('input[type="checkbox"], input[type="radio"]')
+        const target = toggle ? el.closest("label") ?? el : el
+        const rect = target.getBoundingClientRect()
         if (!rect.width || !rect.height || el.closest('[aria-hidden=true], [inert]') || el.matches("input[type=file]")) continue
         const name = el.getAttribute("aria-label") || el.innerText?.trim().slice(0, 30) || el.tagName
         if (el.matches("html, body, main, [role=dialog]")) {
           if (el.scrollWidth > el.clientWidth + 1) issues.push(name + " overflows by " + (el.scrollWidth - el.clientWidth))
         } else if (rect.height < 44) issues.push(name + " height " + rect.height)
-        if (el.matches("input, select, textarea, [role=combobox]") && parseFloat(getComputedStyle(el).fontSize) < 16) {
+        if (!toggle && el.matches("input, select, textarea, [role=combobox]") && parseFloat(getComputedStyle(el).fontSize) < 16) {
           issues.push(name + " text below 16px")
         }
       }

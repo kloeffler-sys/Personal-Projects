@@ -2,7 +2,8 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { programmingWindow, sessionSchema } from "../../../lib/planning/src/index.ts"
 import {
-  addSessionToDay, changeSessionSport, firstInvalidSession, scheduleCells, selectedDay, sessionErrors, sessionsForDay,
+  addSessionToDay, changeRunType, changeSessionSport, duplicateSession, firstInvalidSession, plannedDetails,
+  scheduleCells, selectedDay, sessionErrors, sessionsForDay,
 } from "../src/lib/plan-days.ts"
 
 const windowFor = (today, interval = "weeks", weeks = 1) =>
@@ -64,10 +65,59 @@ test("changing activity updates a default session name and respects custom or in
   }
 })
 
+const [newRun] = addSessionToDay([], "2026-03-04", "run", crypto.randomUUID())
+const tempo = { ...changeRunType(newRun, "Tempo"), time: "07:30", durationMinutes: 45,
+  notes: "Warm up first", distanceMiles: 5, treadmill: true, inclinePercent: 2, competition: true }
+
+test("the automatic name follows type changes until the athlete names the session", () => {
+  assert.equal(newRun.runType, "Easy")
+  assert.equal(tempo.title, "Tempo run")
+  assert.equal(changeRunType(tempo, "Long Run").title, "Long run")
+  assert.equal(changeRunType(tempo, "Trail", true).title, "Tempo run")
+  for (const title of ["Hill repeats", ""]) {
+    assert.equal(changeRunType({ ...tempo, title }, "Interval").title, title)
+  }
+})
+
+test("the editor clears incompatible fields without dropping competition or other details", () => {
+  assert.equal(plannedDetails(tempo), "Run · Tempo · Treadmill 2% · 5 mi · 45 min")
+  assert.equal(plannedDetails({ ...tempo, inclinePercent: 0 }, false), "Run · Tempo · Treadmill 0%")
+  const bike = changeSessionSport(tempo, "cycling")
+  assert.equal(plannedDetails(bike), "Bike · 5 mi · 45 min")
+  for (const sport of ["strength", "cycling", "swimming", "elliptical", "stairmaster", "sauna"]) {
+    const next = changeSessionSport(tempo, sport)
+    for (const field of ["runType", "treadmill", "inclinePercent"]) assert.ok(!(field in next))
+    assert.equal("distanceMiles" in next, sport !== "strength" && sport !== "sauna")
+    assert.equal(next.competition, true)
+    assert.equal(next.notes, tempo.notes)
+    assert.equal(changeSessionSport(next, "run").runType, "Easy")
+  }
+})
+
+test("duplicate inserts a fresh schedule entry and leaves completed, skipped and out-of-window originals intact", () => {
+  for (const status of ["planned", "completed", "skipped"]) {
+    const source = Object.freeze({ ...tempo, id: crypto.randomUUID(), status, workout: { workoutId: 7 }, skipReason: "Rest", planId: 10 })
+    const before = Object.freeze([newRun, source, { ...newRun, id: crypto.randomUUID() }])
+    const id = crypto.randomUUID()
+    const copy = duplicateSession(before, source.id, id)
+    assert.deepEqual(copy, [newRun, source, { ...tempo, id }, before[2]])
+    assert.equal(copy[1], source)
+    assert.equal(copy[3], before[2])
+    assert.deepEqual(sessionSchema.parse(copy[2]), copy[2])
+    const selected = "2026-04-05"
+    assert.deepEqual(duplicateSession(before, source.id, id, selected)[2], { ...tempo, id, date: selected })
+    assert.equal(duplicateSession(before, "missing", id), before)
+  }
+})
+
 test("save recovery finds the first bad session and field, including a session on a different day", () => {
   const [session] = addSessionToDay([], "2026-03-04", "run", crypto.randomUUID())
   const invalid = { ...session, id: crypto.randomUUID(), date: "2026-03-09", title: "  ", durationMinutes: -1 }
   assert.deepEqual(firstInvalidSession([session, invalid]), { session: invalid, field: "title" })
+  for (const field of ["distanceMiles", "inclinePercent"]) {
+    const bad = { ...tempo, [field]: -1 }
+    assert.deepEqual(firstInvalidSession([session, bad]), { session: bad, field })
+  }
   for (const durationMinutes of [0, -1, 0.5, 1800]) {
     const bad = { ...invalid, title: "Run", durationMinutes }
     assert.ok(sessionErrors(bad).durationMinutes)

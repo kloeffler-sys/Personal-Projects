@@ -20,6 +20,8 @@ tags:
     description: Sets within an exercise
   - name: dashboard
     description: Dashboard and stats
+  - name: calendar
+    description: Monthly training log
   - name: export
     description: Data export
 
@@ -798,6 +800,32 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /calendar:
+    get:
+      operationId: getCalendar
+      tags: [calendar]
+      summary: Get the signed-in athlete’s logged workouts by day
+      parameters:
+        - name: year
+          in: query
+          schema: { type: integer }
+        - name: month
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 12 }
+      responses:
+        "200":
+          description: Calendar month with entries for days containing workouts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarMonth"
+        "400":
+          description: Invalid year or month
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   # ─── EXPORT ──────────────────────────────────────────────────────────────────
 
   /export/runs:
@@ -900,10 +928,11 @@ components:
 
     TrainingActivity:
       type: object
-      required: [id, date, clientSessionId, durationSeconds, activityType, durationMinutes, createdAt, updatedAt]
+      required: [id, date, clientSessionId, durationSeconds, competition, activityType, durationMinutes, createdAt, updatedAt]
       properties:
         clientSessionId: { type: ["string", "null"], format: uuid }
         durationSeconds: { type: ["integer", "null"] }
+        competition: { type: boolean }
         id: { type: integer }
         date: { type: string, description: "YYYY-MM-DD" }
         activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sauna] }
@@ -920,6 +949,7 @@ components:
       properties:
         clientSessionId: { type: string, format: uuid, description: "Reuse the same UUID when retrying a workout save." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        competition: { type: boolean }
         date: { type: string }
         activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sauna] }
         durationMinutes: { type: integer, minimum: 1, maximum: 2147483647, multipleOf: 1 }
@@ -933,11 +963,74 @@ components:
       properties:
         updatedAt: { type: string, description: "Revision loaded before editing. Reload on conflict." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        competition: { type: boolean }
         date: { type: string }
         activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sauna] }
         durationMinutes: { type: integer, minimum: 1, maximum: 2147483647, multipleOf: 1 }
         distanceMiles: { type: ["number", "null"], minimum: 0, maximum: 999999.99 }
         rpe: { type: ["integer", "null"], minimum: 1, maximum: 10, multipleOf: 1 }
+        notes: { type: ["string", "null"] }
+
+    CalendarMonth:
+      type: object
+      required: [year, month, days]
+      properties:
+        year: { type: integer }
+        month: { type: integer }
+        days:
+          type: object
+          description: Entries keyed by local date in YYYY-MM-DD format
+          additionalProperties:
+            $ref: "#/components/schemas/CalendarDay"
+
+    CalendarDay:
+      type: object
+      required: [runs, lifts, activities, totalMiles, totalTonnage, totalActivityMinutes]
+      properties:
+        runs: { type: array, items: { $ref: "#/components/schemas/CalendarRun" } }
+        lifts: { type: array, items: { $ref: "#/components/schemas/CalendarLift" } }
+        activities: { type: array, items: { $ref: "#/components/schemas/CalendarActivity" } }
+        totalMiles: { type: number }
+        totalTonnage: { type: number }
+        totalActivityMinutes: { type: integer }
+
+    CalendarRun:
+      type: object
+      required: [id, type, distanceMiles, durationSeconds, treadmill, inclinePercent, notes, avgHr, rpe]
+      properties:
+        id: { type: integer }
+        type: { type: string }
+        distanceMiles: { type: number }
+        durationSeconds: { type: integer }
+        treadmill: { type: boolean }
+        inclinePercent: { type: ["number", "null"] }
+        notes: { type: ["string", "null"] }
+        avgHr: { type: ["integer", "null"] }
+        rpe: { type: ["integer", "null"] }
+
+    CalendarLift:
+      type: object
+      required: [id, name, competition, durationSeconds, notes, exerciseNames, tonnage]
+      properties:
+        id: { type: integer }
+        name: { type: ["string", "null"] }
+        competition: { type: boolean }
+        durationSeconds: { type: ["integer", "null"] }
+        notes: { type: ["string", "null"] }
+        exerciseNames: { type: array, items: { type: string } }
+        tonnage: { type: number }
+
+    CalendarActivity:
+      type: object
+      required: [id, activityType, competition, durationMinutes, durationSeconds, distanceMiles, rpe, notes]
+      properties:
+        id: { type: integer }
+        activityType: { type: string }
+        competition: { type: boolean }
+        durationMinutes: { type: integer }
+        durationSeconds: { type: ["integer", "null"] }
+        distanceMiles: { type: ["number", "null"] }
+        rpe: { type: ["integer", "null"] }
         notes: { type: ["string", "null"] }
 
     DashboardModality:
@@ -1025,10 +1118,11 @@ components:
 
     LiftSession:
       type: object
-      required: [id, date, clientSessionId, durationSeconds, name, exerciseNames, totalTonnage, exerciseCount, setCount, createdAt, updatedAt]
+      required: [id, date, clientSessionId, durationSeconds, competition, name, exerciseNames, totalTonnage, exerciseCount, setCount, createdAt, updatedAt]
       properties:
         clientSessionId: { type: ["string", "null"], format: uuid }
         durationSeconds: { type: ["integer", "null"] }
+        competition: { type: boolean }
         name: { type: ["string", "null"] }
         exerciseNames: { type: array, items: { type: string } }
         id: { type: integer }
@@ -1042,10 +1136,11 @@ components:
 
     LiftSessionDetail:
       type: object
-      required: [id, date, clientSessionId, durationSeconds, name, exercises, totalTonnage, createdAt, updatedAt]
+      required: [id, date, clientSessionId, durationSeconds, competition, name, exercises, totalTonnage, createdAt, updatedAt]
       properties:
         clientSessionId: { type: ["string", "null"], format: uuid }
         durationSeconds: { type: ["integer", "null"] }
+        competition: { type: boolean }
         name: { type: ["string", "null"] }
         id: { type: integer }
         date: { type: string }
@@ -1064,6 +1159,7 @@ components:
       properties:
         clientSessionId: { type: string, format: uuid, description: "Reuse the same UUID when retrying a workout save." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        competition: { type: boolean }
         name: { type: ["string", "null"], minLength: 1, maxLength: 120, pattern: '\S' }
         date: { type: string }
         notes: { type: ["string", "null"] }
@@ -1078,6 +1174,7 @@ components:
       properties:
         updatedAt: { type: string, description: "Revision loaded before editing. Reload on conflict." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        competition: { type: boolean }
         name: { type: ["string", "null"], minLength: 1, maxLength: 120, pattern: '\S' }
         date: { type: string }
         notes: { type: ["string", "null"] }
@@ -1090,6 +1187,7 @@ components:
       type: object
       properties:
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        competition: { type: boolean }
         name: { type: ["string", "null"], minLength: 1, maxLength: 120, pattern: '\S' }
         date: { type: string }
         notes: { type: ["string", "null"] }

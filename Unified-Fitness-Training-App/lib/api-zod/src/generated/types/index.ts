@@ -8,6 +8,12 @@
 
 export * from './activityItem';
 export * from './activityItemType';
+export * from './calendarActivity';
+export * from './calendarDay';
+export * from './calendarLift';
+export * from './calendarMonth';
+export * from './calendarMonthDays';
+export * from './calendarRun';
 export * from './dashboard';
 export * from './dashboardModalities';
 export * from './dashboardModality';
@@ -19,6 +25,7 @@ export * from './exerciseDetail';
 export * from './exerciseInput';
 export * from './exerciseInputWithSets';
 export * from './exerciseUpdate';
+export * from './getCalendarParams';
 export * from './getLiftStatsParams';
 export * from './getPreviousLiftSetsParams';
 export * from './getRunStatsParams';

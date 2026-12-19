@@ -3,6 +3,7 @@ import { useLocation, useSearch } from "wouter"
 import { useQueryClient } from "@tanstack/react-query"
 import { createLiftSession, createRun, createTrainingActivity } from "@workspace/api-client-react"
 import { Check, Pause, Play, Trash2 } from "lucide-react"
+import { CompetitionField } from "@/components/competition-field"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -37,7 +38,7 @@ function Endurance({ workout, update }: Props) {
     <div className="flex items-center gap-3">
       <SportIcon sport={workout.sport} />
       <div className="min-w-0"><h2 className="break-words text-xl font-bold">{workout.name}</h2>
-        {workout.reference && <p className="text-sm text-muted-foreground">Last time · {workout.reference}</p>}
+        {workout.reference && <p className="text-sm text-muted-foreground">{!workout.planId && "Last time · "}{workout.reference}</p>}
       </div>
     </div>
     {workout.sport !== "sauna" && <div className="flex items-end gap-4">
@@ -189,6 +190,8 @@ export function ActiveSession({ workout }: { workout: Workout }) {
           </div>
           {strength && remaining > 0 && completed > 0 && <p className="text-sm text-amber-300">Only checked sets will be saved. {remaining} unchecked {remaining === 1 ? "set will" : "sets will"} be left out.</p>}
           {!strength && workout.sport !== "sauna" && <fieldset disabled={saving}><Distance workout={workout} update={update} /></fieldset>}
+          {workout.sport !== "run" && <CompetitionField checked={workout.competition} disabled={saving}
+            onChange={event => update({ ...workout, competition: event.target.checked })} />}
           {(issue || error) && <p role="alert" className="text-sm text-amber-300">{issue || error}</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" disabled={saving} onClick={cancel}>Go back</Button>

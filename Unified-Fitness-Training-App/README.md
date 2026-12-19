@@ -20,9 +20,10 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Running | Record time, distance, pace, run type, heart rate, elevation, treadmill incline, effort and notes. Review mileage and personal records. | Strava import is manual and run-focused. Live authorization and import still need testing. |
 | Cross-training | Record cycling, swimming, elliptical, StairMaster and sauna sessions with duration, optional effort and notes. | Optional distances use miles. No automatic GPS, lap or stair counts. |
 | Review | **Dashboard** shows a swipeable seven-day view and five recent activities. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
+| Calendar and competitions | All regular runs share one blue swatch. A red trophy identifies a race or competition in any sport. Choose **Race** as the logged run type or check **Race / competition** on a lift, timed activity or planned session. | A planned competition has a dashed red border until you complete or skip it. Run types remain visible in event titles and day details. |
 | Plans | Choose sports, estimate weekly volume by phase and schedule individual days. Scan a plan or use a preset. | Schedule up to a month ahead. Set rough targets for the full plan. |
 | Weekly targets | Compare logged workouts with the most recently updated active plan for each sport. Switch on **Show plan ahead** to see future targets. | One metric per sport per phase. Charts look ahead to the plan end or 12 weeks, whichever comes first. |
-| Scheduled sessions | From Today, Calendar or Plans, start a timer, log the actual workout, link a saved entry or skip with an optional reason. | Actions appear on the scheduled day and afterward. **Link existing** searches the same sport within two days either side. Each workout can satisfy one session. |
+| Scheduled sessions | Set time, minutes, optional miles and run settings. Duplicate a session for the same day or move the copy. From Today, Calendar or Plans, start, log, link or skip it. | Distance applies to runs, rides, swims, Elliptical and StairMaster. Actual distance starts blank. **Link existing** searches the same sport within two days either side. Each workout can satisfy one session. |
 | Device imports | Review activities from Garmin Connect or COROS and save selected summaries. | Imports run on request. Account previews cover up to 10 recent activities from the last seven days. Files work without connecting a device account. |
 
 For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) or [lift CSV](http://127.0.0.1:5173/api/export/lifts) while the app is running locally. Automatic device sync, Google Sheets sync, a spreadsheet editor and a VO₂ max chart are still open work.
@@ -78,15 +79,16 @@ Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorit
 2. Choose sports under **Goal** or select **Skip for now**. The defaults follow your focus and profile. Open **Phases & volume** to name your phases and set their end weeks. **Add phase** splits a phase. For plans of four weeks or more, **Use four phases** divides the outline into Base, Build, Peak and Taper.
 3. Enter weekly estimates by sport or use **Quick fill**. A start of 15 miles and peak of 30 miles gives 15, 22.5, 30 and 18 miles per week across those four phases. Taper uses 60% of peak. A single regular phase takes the start value. Edit any estimate or leave it blank. Speed sessions are tracked separately.
 4. Choose **Schedule sessions**. Program one day, one to four weeks, or one calendar month at a time. The window starts today or on the plan start, whichever is later. It stops at the target. A month starting December 16 runs through January 15. When the corresponding date is missing, the window stops on the last day of the next month.
-5. Select a date in the Monday–Sunday grid. Only **Add session** creates an entry. Use it again to add another workout to the same day. The activity supplies a default name. You can change the name, date, time, duration and notes. Save and return through **Schedule** for workouts or **Edit plan** for volume. Narrowing the window preserves previously saved sessions. Completed and skipped sessions are read-only in the builder.
-6. Open a date on [Calendar](http://127.0.0.1:5173/calendar) or expand the plan in **Progress → Plans**. Dashed entries are still planned. For a session scheduled today or earlier, choose how to record the result.
+5. Select a date in the Monday–Sunday grid and choose **Add session**. Enter a start time, minutes, optional miles and notes as needed. For a run, choose the run type and optionally **Treadmill** and an incline. The default name follows the run type until you edit it. Check **Race / competition** for a race or meet in any sport.
+6. Use the **Duplicate** icon beside the session name to copy the session, then change the focused date to move it. You can also copy a completed or skipped session. The original keeps its result. **Copy from outside this window** sends the copy to the selected day. Save the plan and return through **Schedule** for workouts or **Edit plan** for volume.
+7. Open a date on [Calendar](http://127.0.0.1:5173/calendar) or expand the plan in **Progress → Plans**. Dashed entries are still planned. For a session scheduled today or earlier, choose how to record the result.
 
-- **Start workout** opens the timer preview with the session title. Strength sessions can use a saved template. The timer records the day you start. Refreshing the browser keeps the plan and session IDs in the draft.
+- **Start workout** opens the timer preview with the session title and targets. Run type, treadmill and incline carry over. A competition run starts as **Race**. You can change these settings before saving. Strength sessions can use a saved template. The timer records the day you start. Refreshing the browser keeps the plan and session IDs in the draft.
 - **Log as done** presets the sport and scheduled date. Enter the actual numbers and adjust the date if necessary. Saving a timed or manual workout also links it to the plan.
 - **Link existing** attaches a workout already in History, including an imported entry. Choose one of the same sport logged within two days before or after the scheduled date, through today. If a workout saves but linking fails, check History before trying to link it again.
 - **Skip** accepts an optional reason. **Undo skip** and **Unlink workout** return a session to planned. Removing a scheduled session leaves the workout in History. Deleting a linked workout restores the planned session.
 
-A check mark shows a completed session. For example, **Planned 45 min · Did 38 min** contributes one 38-minute ride to Calendar, Dashboard and Progress. If the days differ, the result appears alongside the target and counts on the actual workout date. Planned and skipped sessions contribute nothing to training totals or records.
+A check mark shows a completed session. **Planned 5 mi · 45 min · Did 5.2 mi in 44:10** contributes one 5.2-mile run lasting 44:10. If the days differ, the result appears alongside the target and counts on the actual workout date. Planned and skipped sessions contribute nothing to training totals or records.
 
 ### Compare targets with training
 
@@ -158,6 +160,14 @@ Regular `pnpm dev` stays on the computer. Both phone modes forward `/api` to Exp
 
 ### Upgrading an existing log
 
+**Already using accounts (0007)?** Back up the database, stop the app and apply only [0008_competition_flag.sql](lib/db/migrations/0008_competition_flag.sql) with `DATABASE_URL` set. This adds a boolean to lifts and timed activities, initially false for all existing entries. Runs and plan JSON need no migration. Restart the app afterward.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0008_competition_flag.sql
+```
+
+For older logs, follow the account upgrade below.
+
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
 2. Apply only the missing migrations in order through [0006](lib/db/migrations/0006_plan_volume_targets.sql). [0004](lib/db/migrations/0004_plan_programming.sql) adds programming, [0005](lib/db/migrations/0005_plan_session_links.sql) links scheduled sessions to results, and 0006 copies legacy mileage and strength goals into weekly targets. An installation at 0004 needs the last two commands in this block before the account upgrade.
 
@@ -175,6 +185,7 @@ Regular `pnpm dev` stays on the computer. Both phone modes forward `/api` to Exp
   ```sh
   export UFT_BOOTSTRAP_EMAIL="owner@example.com"
   PGOPTIONS="-c uft.bootstrap_email=$UFT_BOOTSTRAP_EMAIL" psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0007_accounts.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0008_competition_flag.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.
@@ -245,7 +256,7 @@ NODE_PATH="$test_tools/node_modules" PLAYWRIGHT_CHANNEL=chrome \
 | [Device connections](artifacts/api-server/src/routes/devices.ts) | Garmin and COROS authorization, temporary sessions and previews |
 | [API routes](artifacts/api-server/src/routes/) | Express routes, history, totals, templates, plans and Strava |
 | [Database schema](lib/db/src/schema/) | PostgreSQL tables defined with Drizzle |
-| [OpenAPI contract](lib/api-spec/openapi.yaml) | Contract for generated clients and validation. Some routes, including templates, plans, calendar, records and Strava, use direct requests. |
+| [OpenAPI contract](lib/api-spec/openapi.yaml) | Contract for generated clients and validation, including calendar entries. Templates, plans, records and Strava still use direct requests. |
 | [Original Replit notes](replit.md) | Historical notes under the early name AthleteLog. Use this README for current setup. |
 
 Run `pnpm --filter @workspace/api-spec run codegen` after changing the contract. Keep generated clients and validators in sync. Add a dated entry to [the build log](BUILD-LOG.md) with each milestone, including the change, evidence, limitations and next step.

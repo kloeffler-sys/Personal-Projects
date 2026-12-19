@@ -10,9 +10,9 @@ import {
   isRunActivity,
   metersToMiles,
   metersToFeet,
-  mapStravaType,
   getCallbackUrl,
 } from "../lib/strava-client";
+import { mapStravaType } from "../lib/strava-run";
 
 const router: IRouter = Router();
 
@@ -206,7 +206,7 @@ router.post("/strava/import", async (req, res): Promise<void> => {
     durationSeconds: a.moving_time,
     avgHr: a.average_heartrate != null ? Math.round(a.average_heartrate) : null,
     maxHr: a.max_heartrate != null ? Math.round(a.max_heartrate) : null,
-    type: mapStravaType(a.sport_type ?? a.type),
+    type: mapStravaType(a),
     elevationGainFeet: Math.round(metersToFeet(a.total_elevation_gain)),
     notes: a.name || null,
     stravaId: String(a.id),

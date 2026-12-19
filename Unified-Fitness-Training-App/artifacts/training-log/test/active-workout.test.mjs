@@ -9,6 +9,57 @@ const start = new Date(2026, 11, 15, 23, 59, 45).getTime()
 const restore = workout => draftSchema.parse(JSON.parse(JSON.stringify(workout)))
 const checked = (weight, reps, rpe = "") => ({ ...newSet(weight, reps), done: true, rpe })
 
+test("competitions survive a draft reload and can be changed before finishing", () => {
+  const plan = { planId: 12, sessionId: crypto.randomUUID(), title: "Meet", competition: true }
+  for (const sport of ["strength", "cycling", "swimming", "elliptical", "stairmaster", "sauna"]) {
+    const fresh = startWorkout({ sport }, start)
+    assert.equal(fresh.competition, false)
+    delete fresh.competition
+    assert.equal(restore(fresh).competition, false, "older drafts default to a normal workout")
+    const workout = restore(startWorkout({ sport, plan }, start))
+    if (sport === "strength") workout.exercises = [newExercise("Squat", [checked(200, 1)])]
+    assert.equal(finishPayload(workout, start).body.competition, true)
+    assert.equal(finishPayload({ ...workout, competition: false }, start).body.competition, false)
+  }
+})
+
+test("planned settings carry into a run while target mileage stays out of the actual distance", () => {
+  const plan = { planId: 3, sessionId: crypto.randomUUID(), title: "Tempo run", runType: "Tempo",
+    durationMinutes: 45, distanceMiles: 5, treadmill: true, inclinePercent: 2 }
+  const workout = restore(startWorkout({ sport: "run", plan }, start))
+  assert.equal(workout.name, plan.title)
+  assert.equal(workout.runType, "Tempo")
+  assert.equal(workout.treadmill, true)
+  assert.equal(workout.incline, "2")
+  assert.equal(workout.reference, "Planned 5 mi · 45 min")
+  assert.equal(workout.distance, "")
+  assert.ok(finishIssue(workout))
+  const { body } = finishPayload({ ...workout, distance: "5.2" }, start + 2_650_000)
+  assert.equal(body.distanceMiles, 5.2)
+  assert.equal(body.durationSeconds, 2650)
+  assert.equal(body.inclinePercent, 2)
+  assert.equal(startWorkout({ sport: "run", plan: { ...plan, inclinePercent: 0 } }).incline, "0")
+})
+
+test("a bike mileage target never replaces the distance actually ridden", () => {
+  const plan = { planId: 3, sessionId: crypto.randomUUID(), title: "Endurance", distanceMiles: 20 }
+  const workout = startWorkout({ sport: "cycling", plan }, start)
+  assert.equal(workout.reference, "Planned 20 mi")
+  assert.equal(workout.distance, "")
+  assert.equal(finishPayload(workout, start).body.distanceMiles, null)
+})
+
+test("a planned race uses the editable run type and never posts a second flag", () => {
+  const plan = { planId: 3, sessionId: crypto.randomUUID(), title: "Race day", competition: true, runType: "Tempo" }
+  const workout = restore(startWorkout({ sport: "run", plan }, start))
+  assert.equal(workout.runType, "Race")
+  workout.distance = "3.1"
+  const { body } = finishPayload(workout, start)
+  assert.equal(body.type, "Race")
+  assert.ok(!("competition" in body))
+  assert.equal(finishPayload({ ...workout, runType: "Easy" }, start).body.type, "Easy")
+})
+
 test("a phone on HTTP can create valid, distinct workout and row IDs without crypto.randomUUID", t => {
   const getRandomValues = crypto.getRandomValues.bind(crypto)
   t.mock.getter(globalThis, "crypto", () => ({ getRandomValues }))

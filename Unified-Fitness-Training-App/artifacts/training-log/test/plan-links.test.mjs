@@ -35,6 +35,11 @@ test("matching dates include the two days either side across DST, capped at toda
 })
 
 test("actual metrics retain seconds, distance, and strength volume independent of the target", () => {
+  assert.equal(planComparison(45, { ...actual, durationSeconds: 2650, distanceMiles: 5.2 }, 5),
+    "Planned 5 mi · 45 min · Did 5.2 mi in 44:10")
+  assert.equal(planComparison(undefined, { ...actual, durationSeconds: null, distanceMiles: 20.5 }, 20),
+    "Planned 20 mi · Did 20.5 mi")
+  assert.equal(planComparison(45, actual, 5), "Planned 5 mi · 45 min · Did 38 min")
   assert.equal(planComparison(45, actual), "Planned 45 min · Did 38 min")
   assert.equal(planComparison(undefined, { ...actual, durationSeconds: 3615, distanceMiles: 15 }), "Did 1:00:15 · 15 mi")
   assert.equal(planComparison(30, { ...actual, kind: "lift", durationSeconds: null, tonnage: 800 }), "Planned 30 min · Did 800 lb")

@@ -28,22 +28,50 @@ function lastDayOfWindow(start: string) {
 }
 
 export const dateSchema = z.string().refine(validDate, "Use a valid calendar date.")
-export const sessionSchema = z.object({
+export const plannedRunTypes = ["Easy", "Tempo", "Interval", "Long Run", "Trail", "Other"] as const
+export const sessionFields = z.object({
   id: z.string().uuid(),
   date: dateSchema,
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   sport: z.enum(["run", "strength", "cycling", "swimming", "elliptical", "stairmaster", "sauna"]),
   title: z.string().trim().min(1, "Name each session.").max(150),
   durationMinutes: z.number().int().min(1).max(1440).optional(),
+  competition: z.boolean().optional(),
+  runType: z.enum(plannedRunTypes).optional(),
+  treadmill: z.boolean().optional(),
+  inclinePercent: z.number().min(0).max(30).multipleOf(0.1).optional(),
+  distanceMiles: z.number().positive().lt(1000).refine(miles => Math.round(miles * 100) / 100 === miles,
+    "Use at most two decimal places.").optional(),
   notes: z.string().max(2000).optional(),
 })
+export type PlanSession = z.infer<typeof sessionFields>
+
+export function allowsDistance(sport: PlanSession["sport"]) {
+  return allowedMetrics(sport).includes("miles")
+}
+
+export const sessionSchema = sessionFields
+  .refine(s => s.sport !== "run" || s.inclinePercent == null || s.treadmill, {
+    message: "Incline requires a treadmill run.", path: ["inclinePercent"],
+  })
+  .refine(s => s.distanceMiles == null || allowsDistance(s.sport), {
+    message: "This activity does not track distance.", path: ["distanceMiles"],
+  })
+  .transform((session): PlanSession => {
+    if (session.sport !== "run") {
+      // Zod has already cloned the input. Keep stale run settings out of stored plans.
+      delete session.runType
+      delete session.treadmill
+      delete session.inclinePercent
+    }
+    return session
+  })
 export const programmingSchema = z.object({
   interval: z.enum(["day", "weeks", "month"]),
   weeks: z.number().int().min(1).max(4),
   sessions: z.array(sessionSchema),
 }).refine(p => new Set(p.sessions.map(s => s.id.toLowerCase())).size === p.sessions.length, "Duplicate session ID.")
 
-export type PlanSession = z.infer<typeof sessionSchema>
 // The server records the calendar day of the last schedule save. Leave it
 // out of the input schema so clients cannot set it on a plan.
 export type Programming = z.infer<typeof programmingSchema> & { savedOn?: string }
@@ -114,7 +142,7 @@ export function defaultMetric(sport: PlanSession["sport"]): VolumeMetric {
 }
 
 export const volumeTargetSchema = z.object({
-  sport: sessionSchema.shape.sport,
+  sport: sessionFields.shape.sport,
   metric: volumeMetricSchema,
   value: z.number().min(0).max(99999.9),
 }).refine(target => allowedMetrics(target.sport).includes(target.metric), {

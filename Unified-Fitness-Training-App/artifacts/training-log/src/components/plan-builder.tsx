@@ -55,6 +55,8 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
     return { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions, volumeTargets }
   }
   const [sessions, setSessions] = useState<PlanSession[]>(original)
+  // Remember an explicit name even if it happens to match an automatic one.
+  const [editedNames, setEditedNames] = useState(() => new Set<string>())
   const [cadence, setCadence] = useState<Cadence>({
     interval: plan?.programming?.interval ?? "weeks", weeks: plan?.programming?.weeks ?? 1,
   })
@@ -250,7 +252,10 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
           <Button size="sm" variant="outline" onClick={restoreResolvedSessions}>Keep saved session details</Button>
         </div>}
         <PlanSchedule validationAttempt={validationAttempt} start={start} target={end} today={today} cadence={cadence} sessions={sessions}
-          savedPlan={initial}
+          savedPlan={initial} editedNames={editedNames}
+          onNameEdit={id => {
+            if (!editedNames.has(id)) setEditedNames(previous => new Set(previous).add(id))
+          }}
           actionHint={initial?.updatedAt !== plan?.updatedAt ? "This plan changed. Reopen it to use workout actions."
             : save.isPending ? "Saving your plan…" : draft !== loadedDraft ? "Save your plan changes before using workout actions." : undefined}
           defaultSport={focus.includes("Strength") && !focus.includes("Endurance") ? "strength" : "run"}

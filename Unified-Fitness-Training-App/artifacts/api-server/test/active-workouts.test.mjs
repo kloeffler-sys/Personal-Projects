@@ -538,6 +538,42 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await get("runs/" + run.workoutId)).id, run.workoutId);
   });
 
+  await t.test("planned targets survive a schedule save while only the original session keeps its completion", async () => {
+    const day = "2096-05-09";
+    const run = {
+      id: randomUUID(), sport: "run", title: "Tempo run", date: day, time: "08:00",
+      durationMinutes: 45, distanceMiles: 5, runType: "Tempo", treadmill: true, inclinePercent: 2, competition: true,
+    };
+    const ride = { id: randomUUID(), sport: "cycling", title: "Bike", date: day, time: "16:00", distanceMiles: 20 };
+    const body = {
+      name: "Training targets", startDate: day, totalWeeks: 1,
+      phases: [{ phaseName: "Base", weekStart: 1, weekEnd: 1 }],
+      programming: { interval: "day", weeks: 1, sessions: [run, ride] },
+    };
+    const planned = session => ({ ...session, status: "planned", workout: null, skipReason: null });
+    const created = await post("plans", body);
+    assert.equal(created.status, 201);
+    const plan = await created.json();
+    assert.deepEqual(plan.programming.sessions, [planned(run), planned(ride)]);
+    const path = "plans/" + plan.id;
+    const actual = { date: day, durationSeconds: 2650, distanceMiles: 5.2 };
+    const logged = await (await post("runs", { ...actual, type: "Race" })).json();
+    const link = { kind: "run", workoutId: logged.id };
+    assert.equal((await edit(path + "/sessions/" + run.id + "/link", link, "PUT")).status, 204);
+    const current = await get(path);
+    const [completed] = current.programming.sessions;
+    assert.deepEqual(completed, { ...run, status: "completed", workout: { ...actual, ...link }, skipReason: null });
+
+    // Even a client sending stale outcome fields cannot copy the underlying workout link.
+    const copy = { ...completed, id: randomUUID() };
+    const response = await edit(path, { ...body, updatedAt: current.updatedAt,
+      programming: { ...body.programming, sessions: [completed, copy, ride] } }, "PUT");
+    assert.equal(response.status, 200);
+    assert.deepEqual((await get(path)).programming.sessions, [completed, planned({ ...run, id: copy.id }), planned(ride)]);
+    assert.equal((await a(path, { method: "DELETE" })).status, 204);
+    assert.equal((await a("runs/" + logged.id, { method: "DELETE" })).status, 204);
+  });
+
   await t.test("0006 backfills 0004 phases once and preserves edited targets, zeros and speed work", async () => {
     const migration = await readFile(join(root, "lib/db/migrations/0006_plan_volume_targets.sql"), "utf8");
     // Recreate the old table shape only inside a rollback in the disposable DB.
@@ -656,6 +692,7 @@ test("workout and profile API", { skip }, async (t) => {
       assert.equal(url.pathname, "/api/v3/athlete/activities");
       return Response.json(["Run", "TrailRun", "VirtualRun", "Workout", "Ride", "Swim"].map((type, index) => ({
         id: 100 + index, name: type, sport_type: type, type, distance: 1609.344, moving_time: 480,
+        workout_type: type === "Run" ? 1 : null,
         total_elevation_gain: 10, start_date_local: "2026-11-05T08:00:00Z",
       })));
     });
@@ -693,7 +730,8 @@ test("workout and profile API", { skip }, async (t) => {
     const count = (await get("runs")).length;
     assert.equal((await (await post("strava/import?days=30", {})).json()).imported, 3);
     const importedRuns = (await get("runs")).filter(row => row.stravaId);
-    assert.deepEqual(importedRuns.map(row => row.notes).sort(), ["Run", "TrailRun", "VirtualRun"]);
+    assert.deepEqual(Object.fromEntries(importedRuns.map(row => [row.notes, row.type])),
+      { Run: "Race", TrailRun: "Trail", VirtualRun: "Easy" });
     const imported = importedRuns[0];
     const changed = await edit("runs/" + imported.id, {
       updatedAt: imported.updatedAt, distanceMiles: 5.1, stravaId: null, notes: "Edited",

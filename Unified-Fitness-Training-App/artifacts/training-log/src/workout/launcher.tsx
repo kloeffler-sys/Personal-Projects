@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fetchPlannedStart } from "@/lib/plans"
+import { plannedDetails } from "@/lib/plan-days"
 import { cn } from "@/lib/utils"
 import { historySelection, historyUrl, shortDate } from "./history"
 import { HistoryList } from "./history-list"
@@ -55,7 +56,8 @@ function WorkoutPreview({ query, close, start }: { query: string; close: () => v
       <DialogTitle className="mr-5 break-words text-xl">{workout?.name || (selected.isError ? "Workout unavailable" : "Loading workout…")}</DialogTitle>
       <DialogDescription>
         {selected.isError ? selected.error.message
-          : plan && workout ? [sportNames[workout.sport], shortDate(plan.date), plan.durationMinutes && plan.durationMinutes + " min planned"].filter(Boolean).join(" · ")
+          : plan && workout ? [shortDate(plan.date), plan.competition && "Race / competition",
+            plannedDetails({ ...plan, sport: workout.sport }, false), workout.reference].filter(Boolean).join(" · ")
           : dated ? `Repeat the workout from ${shortDate(dated.date)} with a fresh timer.`
           : source && "template" in source ? "Start with these targets and adjust each set as you go."
           : "Your timer starts when you begin the session."}
@@ -75,7 +77,7 @@ function WorkoutPreview({ query, close, start }: { query: string; close: () => v
           <span className="shrink-0 text-muted-foreground">{ex.sets.length} {ex.sets.length === 1 ? "set" : "sets"}</span>
         </li>)}
       </ul> : null}
-      {workout?.reference && <div className="rounded-xl bg-muted/50 p-4">
+      {!plan && workout?.reference && <div className="rounded-xl bg-muted/50 p-4">
         <p className={caption}>Previous effort</p><p className="mt-1 font-mono">{workout.reference}</p>
       </div>}
       {source && <Button className="h-12 gap-2 text-base" onClick={() => start(source)}><Play className="size-4 fill-current" />Start workout</Button>}

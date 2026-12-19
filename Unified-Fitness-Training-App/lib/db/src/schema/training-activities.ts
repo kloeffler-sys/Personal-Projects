@@ -1,11 +1,12 @@
 import { usersTable } from "./users";
-import { pgTable, serial, text, integer, numeric, timestamp, date, uuid, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, boolean, serial, text, integer, numeric, timestamp, date, uuid, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const trainingActivitiesTable = pgTable("training_activities", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => usersTable.id),
   clientSessionId: uuid("client_session_id"),
   durationSeconds: integer("duration_seconds"),
+  competition: boolean("competition").notNull().default(false),
   date: date("date", { mode: "string" }).notNull(),
   activityType: text("activity_type").notNull(),
   durationMinutes: integer("duration_minutes").notNull(),

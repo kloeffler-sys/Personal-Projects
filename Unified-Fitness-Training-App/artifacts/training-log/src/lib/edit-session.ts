@@ -61,6 +61,7 @@ export function runPayload(values: {
 export function liftValues(session: LiftSessionDetail) {
   return {
     date: session.date, name: session.name ?? "", notes: importInfo(session).notes,
+    competition: session.competition ?? false,
     ...splitDuration(session.durationSeconds),
     exercises: session.exercises.map(exercise => ({
       exerciseName: exercise.exerciseName, notes: exercise.notes ?? "",
@@ -72,10 +73,12 @@ export function liftValues(session: LiftSessionDetail) {
 export type LiftPayload = Omit<LiftSessionReplacement, "updatedAt">
 export function liftPayload(values: {
   date: string; name: string; notes?: string; minutes: OptionalNumber; seconds: OptionalNumber
+  competition: boolean
   exercises: { exerciseName: string; notes?: string; sets: { weightLbs: number; reps: number; rpe?: OptionalNumber }[] }[]
 }): LiftPayload {
   return {
     date: values.date, name: values.name || null, notes: values.notes || null,
+    competition: values.competition,
     durationSeconds: (values.minutes || 0) * 60 + (values.seconds || 0) || null,
     exercises: values.exercises.map((exercise, orderIndex) => ({
       exerciseName: exercise.exerciseName, notes: exercise.notes || null, orderIndex,
@@ -89,15 +92,18 @@ export function liftPayload(values: {
 export function activityValues(activity: TrainingActivity) {
   return {
     date: activity.date, distance: activity.distanceMiles ?? "" as const, rpe: activity.rpe ?? "" as const,
+    competition: activity.competition ?? false,
     ...splitDuration(activity.durationSeconds, activity.durationMinutes), notes: importInfo(activity).notes,
   }
 }
 
 export function activityPayload(type: TrainingActivityInput["activityType"], values: {
   date: string; minutes: number | ""; seconds: number | ""; distance: OptionalNumber; rpe: OptionalNumber; notes: string
+  competition: boolean
 }): TrainingActivityInput {
   return {
     activityType: type, date: values.date, ...timedDuration(values.minutes || 0, values.seconds || 0),
+    competition: values.competition,
     distanceMiles: nullable(values.distance), rpe: nullable(values.rpe), notes: values.notes || null,
   }
 }

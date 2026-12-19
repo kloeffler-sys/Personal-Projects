@@ -10,6 +10,7 @@ export interface StravaActivity {
   name: string;
   type: string;
   sport_type: string;
+  workout_type?: number | null;
   start_date_local: string; // ISO 8601, local time
   distance: number;          // meters
   moving_time: number;       // seconds
@@ -131,16 +132,6 @@ const RUN_SPORT_TYPES = new Set([
 
 export function isRunActivity(activity: StravaActivity): boolean {
   return RUN_SPORT_TYPES.has(activity.sport_type) || RUN_SPORT_TYPES.has(activity.type);
-}
-
-export function mapStravaType(sportType: string): string {
-  const map: Record<string, string> = {
-    TrailRun: "Trail",
-    Race: "Race",
-    VirtualRun: "Easy",
-    Run: "Easy",
-  };
-  return map[sportType] ?? "Easy";
 }
 
 // Vite preserves the host and port. In local development even an explicitly

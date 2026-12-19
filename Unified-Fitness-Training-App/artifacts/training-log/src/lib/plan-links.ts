@@ -28,8 +28,16 @@ export function actualMetrics(workout: WorkoutSummary) {
   return metrics.join(" · ")
 }
 
-export function planComparison(durationMinutes: number | undefined, workout: WorkoutSummary) {
-  const actual = actualMetrics(workout)
-  return [durationMinutes != null && "Planned " + durationMinutes + " min", actual ? "Did " + actual : "Completed"]
+export function plannedTargets({ distanceMiles, durationMinutes }: Pick<PlanSession, "distanceMiles" | "durationMinutes">) {
+  return [distanceMiles != null && distanceMiles + " mi", durationMinutes != null && durationMinutes + " min"]
+    .filter(Boolean).join(" · ")
+}
+
+export function planComparison(durationMinutes: number | undefined, workout: WorkoutSummary, distanceMiles?: number) {
+  const targets = plannedTargets({ durationMinutes, distanceMiles })
+  const actual = distanceMiles != null && workout.distanceMiles != null && workout.durationSeconds != null
+    ? workout.distanceMiles + " mi in " + formatWorkoutDuration(workout.durationSeconds)
+    : actualMetrics(workout)
+  return [targets && "Planned " + targets, actual ? "Did " + actual : "Completed"]
     .filter(Boolean).join(" · ")
 }

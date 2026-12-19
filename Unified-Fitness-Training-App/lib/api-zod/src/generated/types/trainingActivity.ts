@@ -12,6 +12,7 @@ export interface TrainingActivity {
   clientSessionId: string | null;
   /** @nullable */
   durationSeconds: number | null;
+  competition: boolean;
   id: number;
   /** YYYY-MM-DD */
   date: string;

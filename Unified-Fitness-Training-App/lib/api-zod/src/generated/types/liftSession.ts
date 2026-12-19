@@ -11,6 +11,7 @@ export interface LiftSession {
   clientSessionId: string | null;
   /** @nullable */
   durationSeconds: number | null;
+  competition: boolean;
   /** @nullable */
   name: string | null;
   exerciseNames: string[];

@@ -159,6 +159,7 @@ export interface TrainingActivity {
   clientSessionId: string | null;
   /** @nullable */
   durationSeconds: number | null;
+  competition: boolean;
   id: number;
   /** YYYY-MM-DD */
   date: string;
@@ -194,6 +195,7 @@ export interface TrainingActivityInput {
      * @nullable
      */
   durationSeconds?: number | null;
+  competition?: boolean;
   date: string;
   activityType: TrainingActivityInputActivityType;
   /**
@@ -237,6 +239,7 @@ export interface TrainingActivityUpdate {
      * @nullable
      */
   durationSeconds?: number | null;
+  competition?: boolean;
   date?: string;
   activityType?: TrainingActivityUpdateActivityType;
   /**
@@ -258,6 +261,71 @@ export interface TrainingActivityUpdate {
   rpe?: number | null;
   /** @nullable */
   notes?: string | null;
+}
+
+export interface CalendarRun {
+  id: number;
+  type: string;
+  distanceMiles: number;
+  durationSeconds: number;
+  treadmill: boolean;
+  /** @nullable */
+  inclinePercent: number | null;
+  /** @nullable */
+  notes: string | null;
+  /** @nullable */
+  avgHr: number | null;
+  /** @nullable */
+  rpe: number | null;
+}
+
+export interface CalendarLift {
+  id: number;
+  /** @nullable */
+  name: string | null;
+  competition: boolean;
+  /** @nullable */
+  durationSeconds: number | null;
+  /** @nullable */
+  notes: string | null;
+  exerciseNames: string[];
+  tonnage: number;
+}
+
+export interface CalendarActivity {
+  id: number;
+  activityType: string;
+  competition: boolean;
+  durationMinutes: number;
+  /** @nullable */
+  durationSeconds: number | null;
+  /** @nullable */
+  distanceMiles: number | null;
+  /** @nullable */
+  rpe: number | null;
+  /** @nullable */
+  notes: string | null;
+}
+
+export interface CalendarDay {
+  runs: CalendarRun[];
+  lifts: CalendarLift[];
+  activities: CalendarActivity[];
+  totalMiles: number;
+  totalTonnage: number;
+  totalActivityMinutes: number;
+}
+
+/**
+ * Entries keyed by local date in YYYY-MM-DD format
+ */
+export type CalendarMonthDays = {[key: string]: CalendarDay};
+
+export interface CalendarMonth {
+  year: number;
+  month: number;
+  /** Entries keyed by local date in YYYY-MM-DD format */
+  days: CalendarMonthDays;
 }
 
 export type DashboardModality = typeof DashboardModality[keyof typeof DashboardModality];
@@ -422,6 +490,7 @@ export interface LiftSession {
   clientSessionId: string | null;
   /** @nullable */
   durationSeconds: number | null;
+  competition: boolean;
   /** @nullable */
   name: string | null;
   exerciseNames: string[];
@@ -466,6 +535,7 @@ export interface LiftSessionDetail {
   clientSessionId: string | null;
   /** @nullable */
   durationSeconds: number | null;
+  competition: boolean;
   /** @nullable */
   name: string | null;
   id: number;
@@ -524,6 +594,7 @@ export interface LiftSessionInput {
      * @nullable
      */
   durationSeconds?: number | null;
+  competition?: boolean;
   /**
      * @minLength 1
      * @maxLength 120
@@ -546,6 +617,7 @@ export interface LiftSessionReplacement {
      * @nullable
      */
   durationSeconds?: number | null;
+  competition?: boolean;
   /**
      * @minLength 1
      * @maxLength 120
@@ -566,6 +638,7 @@ export interface LiftSessionUpdate {
      * @nullable
      */
   durationSeconds?: number | null;
+  competition?: boolean;
   /**
      * @minLength 1
      * @maxLength 120
@@ -735,5 +808,14 @@ exerciseName?: string;
 export type ListTrainingActivitiesParams = {
 dateFrom?: string;
 dateTo?: string;
+};
+
+export type GetCalendarParams = {
+year?: number;
+/**
+ * @minimum 1
+ * @maximum 12
+ */
+month?: number;
 };
 

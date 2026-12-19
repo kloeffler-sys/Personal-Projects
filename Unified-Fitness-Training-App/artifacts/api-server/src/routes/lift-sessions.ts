@@ -110,6 +110,7 @@ async function getSessionDetail(userId: number, sessionId: number, reader: Pick<
   return {
     id: session.id,
     name: session.name,
+    competition: session.competition,
     durationSeconds: session.durationSeconds,
     clientSessionId: session.clientSessionId,
     date: session.date,
@@ -148,6 +149,7 @@ async function getSessionSummaries(sessions: (typeof liftSessionsTable.$inferSel
       id: session.id,
       date: session.date,
       name: session.name,
+      competition: session.competition,
       durationSeconds: session.durationSeconds,
       clientSessionId: session.clientSessionId,
       notes: session.notes,
@@ -332,14 +334,14 @@ router.put("/lift-sessions/:id/full", async (req, res): Promise<void> => {
     res.status(400).json({ error: body.error?.message ?? "Invalid lift session ID" });
     return;
   }
-  const { updatedAt, exercises, name, date, durationSeconds, notes } = body.data;
+  const { updatedAt, exercises, name, date, durationSeconds, notes, competition } = body.data;
   const detail = await db.transaction(async tx => {
     const where = ownedSession(req.userId, params.data.id);
     const [current] = await tx.select().from(liftSessionsTable).where(where).for("update");
     if (!current) return null;
     if (updatedAt !== current.updatedAt.toISOString()) return "stale";
     await tx.update(liftSessionsTable).set({
-      date, name: name?.trim() ?? null, durationSeconds: durationSeconds ?? null,
+      date, competition, name: name?.trim() ?? null, durationSeconds: durationSeconds ?? null,
       notes: preserveImport(current.notes, notes ?? null), updatedAt: nextRevision(current.updatedAt),
     }).where(where);
     // Deleting exercises cascades to the old sets. No partial tree is visible.

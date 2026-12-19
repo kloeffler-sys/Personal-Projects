@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCreateLiftSession, useGetExerciseNames, type LiftSessionDetail } from "@workspace/api-client-react"
+import { CompetitionField } from "@/components/competition-field"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -38,6 +39,7 @@ const exerciseSchema = z.object({
 const formSchema = z.object({
   date: z.string().min(1, "Date is required"),
   name: z.string().trim().max(120),
+  competition: z.boolean(),
   minutes: z.literal("").or(z.coerce.number().int().min(0).max(35791394)),
   seconds: z.literal("").or(z.coerce.number().int().min(0).max(59)),
   notes: z.string().optional(),
@@ -82,6 +84,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
     defaultValues: edit ? liftValues(edit.session) : {
       date: planned?.date ?? localDateInput(),
       name: planned?.title.slice(0, 120) ?? "",
+      competition: planned?.competition ?? false,
       minutes: "",
       seconds: "",
       notes: "",
@@ -277,6 +280,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
                   )} />
                 </div>
 
+                <CompetitionField {...form.register("competition")} />
                 <FormField
                   control={form.control}
                   name="notes"
