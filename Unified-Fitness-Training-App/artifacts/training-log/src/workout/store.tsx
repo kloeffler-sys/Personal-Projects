@@ -3,13 +3,14 @@ import { clock, draftSchema, elapsedMs, type Workout } from "./model"
 import { WorkoutContext, type State } from "./context"
 
 const legacyKey = "uft.active-workout.v1"
-const keyForUser = (userId: number) => "uft.active-workout.v2." + userId
+const draftPrefix = "uft.active-workout.v2."
+const keyForUser = (userId: number) => draftPrefix + userId
 
 export function clearDrafts(keepUserId?: number) {
   try {
     const keep = keepUserId == null ? null : keyForUser(keepUserId)
     for (const key of Object.keys(localStorage)) {
-      if (key === legacyKey || (key.startsWith("uft.active-workout.v2.") && key !== keep)) localStorage.removeItem(key)
+      if (key === legacyKey || (key.startsWith(draftPrefix) && key !== keep)) localStorage.removeItem(key)
     }
   } catch { /* Storage is disabled. The keyed provider still clears its memory. */ }
 }
@@ -24,6 +25,15 @@ function decodeDraft(raw: string): Workout | null {
   } catch {
     return null
   }
+}
+
+// The offline shell can confirm that storage worked without displaying
+// workout details or mounting an athlete workspace before authentication.
+export function hasSavedDraft() {
+  try {
+    return Object.keys(localStorage).some(key =>
+      key.startsWith(draftPrefix) && decodeDraft(localStorage.getItem(key) ?? "") !== null)
+  } catch { return false }
 }
 
 function restore(storageKey: string): State {

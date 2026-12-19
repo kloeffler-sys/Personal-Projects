@@ -1,14 +1,14 @@
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query"
 import { bindAthlete, sessionFetch } from "@workspace/api-client-react"
-import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut } from "lucide-react"
+import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut, WifiOff } from "lucide-react"
 import { Link, Redirect, useLocation, useSearch } from "wouter"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { authPath, returnPath } from "@/lib/account-path"
 import { randomUuid } from "@/lib/uuid"
-import { clearDrafts, WorkoutProvider } from "@/workout/store"
+import { clearDrafts, hasSavedDraft, WorkoutProvider } from "@/workout/store"
 import { useWorkout } from "@/workout/context"
 
 type Athlete = { id: number; email: string }
@@ -59,6 +59,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const signup = path === "/create-account"
   const entry = signup || path === "/sign-in"
   const target = returnPath(new URLSearchParams(search).get("returnTo"))
+  if (import.meta.env.PROD && session.data === undefined &&
+      (session.isPaused || !navigator.onLine || session.error instanceof TypeError)) {
+    return <main className="grid min-h-dvh place-items-center p-6 text-center">
+      <div className="max-w-sm space-y-4" role="status">
+        <WifiOff className="mx-auto size-8 text-primary" aria-hidden />
+        <h1 className="text-2xl font-semibold tracking-tight">You're offline.</h1>
+        {hasSavedDraft() && <p>Your in-progress workout is saved on this device.</p>}
+        <p className="text-sm text-muted-foreground">Reconnect to open your training log.</p>
+        <Button className="h-11 px-6" onClick={() => window.location.reload()}>Try again</Button>
+      </div>
+    </main>
+  }
   if (session.isPending || (session.isError && !session.data)) {
     return <main className="grid min-h-dvh place-items-center px-5 text-sm text-muted-foreground">
       {session.isError ? <div role="alert" className="space-y-3 text-center">

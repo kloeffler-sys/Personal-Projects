@@ -2,7 +2,7 @@
 
 A personal training log for athletes who lift and train for endurance events. Log a run, a ride and a strength session on the same day, then review them together without losing the numbers that matter for each sport.
 
-[Build history and test results](BUILD-LOG.md) · [Next milestones](#next-milestones) · [Local setup](#run-locally)
+[Build history and test results](BUILD-LOG.md) · [Next milestones](#next-milestones) · [Local setup](#run-locally) · [Open on your phone](#open-on-your-phone)
 
 **Status — multi-athlete prototype.** Sign in to access your training history, profile, plans and connections. Each account has a separate log. Before upgrading an existing database, follow the [first account steps](#upgrading-an-existing-log).
 
@@ -128,19 +128,33 @@ Open [Create account](http://127.0.0.1:5173/create-account). Use an email addres
 
 ### Open on your phone
 
-1. Connect your computer and phone to the same trusted Wi-Fi. Keep the database running and `DATABASE_URL` set. Stop a running `pnpm dev` with **Ctrl+C**, then run `pnpm dev:phone` from the app directory.
-2. If the firewall prompts you, allow Node on private networks only. On your phone, open the **Network** URL printed by Vite, such as `http://192.168.1.23:5173`. Use the address from your own terminal. If the page won't load, check that the Wi-Fi allows devices to reach each other.
-3. Sign in with a local test account. Try starting a workout, logging a session, editing it and checking Today. For a shortcut, use **Share → Add to Home Screen** in Safari. Keep the computer awake and the app running. Stop with **Ctrl+C** when finished.
+#### Use it anywhere with Tailscale (recommended)
 
-Phone mode serves the web app on the network over unencrypted HTTP. Use test credentials and sample workouts. The browser reaches the API through Vite. Express stays on `127.0.0.1:8080`. To change the web port use `PORT=5200 pnpm dev:phone`. Regular `pnpm dev` stays on the computer. Connect **Strava and COROS** from the computer at [localhost](http://localhost:5173/settings/connected-apps) so their authorization callbacks work.
+**One-time setup.** Install [Tailscale](https://tailscale.com/download) on your Mac and phone, sign in with the same account and switch it on in both places. In the [DNS settings](https://login.tailscale.com/admin/dns), enable **MagicDNS** and **HTTPS Certificates**. If you see the Serve setup screen, uncheck **Tailscale Funnel** before enabling HTTPS. [Certificate records](https://tailscale.com/docs/how-to/set-up-https-certificates) publicly list the Mac’s full `.ts.net` name. [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) restricts access to devices allowed by your private network’s rules. UFT still requires its own sign-in.
 
-For private HTTPS away from home, connect both devices to the same tailnet. Use [Tailscale Serve](https://tailscale.com/kb/1312/serve) and enable HTTPS when prompted. Run `tailscale serve 5173` on the computer. In another terminal with `DATABASE_URL` set, substitute the exact machine name from Serve's output and start the app.
+**Start on the Mac.** Stop any earlier app server with **Ctrl+C**. If you have **Start Fitness App.command** on your Desktop, double-click it. It checks PostgreSQL and loads your database settings. Otherwise, from the app folder with PostgreSQL running and `DATABASE_URL` set, run one command. If your settings are in a local `.env` file, load them first with `set -a; source .env; set +a`.
 
 ```sh
-UFT_ALLOWED_HOSTS=machine.tailnet.ts.net UFT_APP_ORIGIN=https://machine.tailnet.ts.net pnpm dev
+pnpm dev:tailscale
 ```
 
-Open the HTTPS URL on the phone. `UFT_ALLOWED_HOSTS` accepts comma-separated hostnames. `UFT_APP_ORIGIN` takes one exact origin without a trailing slash. Localhost remains available in development. Workout drafts stay in the browser at the address where you started them.
+1. Open the printed `https://…ts.net` address in Safari or scan the QR code if shown. The first connection can take about 30 seconds while Tailscale gets the certificate.
+2. Sign in and choose [Share → Add to Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Turn on **Open as Web App** if shown, then tap **Add**. Open **UFT** from your Home Screen. On Android or desktop Chrome, use **Install app**.
+3. Switch the phone to cellular with Tailscale still on. Try logging and editing a workout. Start future workouts from the installed app so you can resume drafts in the same place. A draft stays in the browser or app at the address where you started it.
+4. Keep the Mac online, awake and the Terminal window open. Leave the lid open. To prevent idle sleep while the app runs, you can start it with `caffeinate -i pnpm dev:tailscale`. Press **Ctrl+C** in Terminal to stop both servers and remove the Serve route created for this run. Existing routes are preserved.
+
+**Troubleshooting**
+
+- Run `pnpm dev:tailscale --check` to check the Mac’s connection and see the expected address without starting anything. If prompted, follow the setup link, leave Funnel unchecked and run the start command again.
+- If the address won’t open, check whether Tailscale is switched off on the phone, the Mac is asleep or the Terminal window has closed.
+- If the page loads but sign-in fails, an old address may conflict with the allowed origin. Stop with **Ctrl+C**, clear any old `UFT_APP_ORIGIN` setting, rerun `pnpm dev:tailscale` and use the exact printed URL.
+- If the page is blank after an update, pull to refresh or reopen UFT.
+
+#### Same Wi-Fi fallback
+
+Connect both devices to the same trusted Wi-Fi. With PostgreSQL running and `DATABASE_URL` set, stop any earlier server and run `pnpm dev:phone`. Open the **Network** address printed by Vite on your phone. If prompted, allow Node on private networks only. Check that the Wi-Fi lets devices reach each other. This mode uses unencrypted HTTP, so use test credentials and sample workouts. To change the web port, use `PORT=5200 pnpm dev:phone`. Stop with **Ctrl+C**.
+
+Regular `pnpm dev` stays on the computer. Both phone modes forward `/api` to Express on `127.0.0.1:8080`. Connect **Strava and COROS** from the computer at [localhost](http://localhost:5173/settings/connected-apps) so their authorization callbacks work.
 
 ### Upgrading an existing log
 
@@ -168,10 +182,33 @@ Open the HTTPS URL on the phone. `UFT_ALLOWED_HOSTS` accepts comma-separated hos
 
 ### Deployment and checks
 
+The web build is an [installable progressive web app](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable). Serve the contents of `artifacts/training-log/dist/public/` at the app root or the path set at build time, such as `BASE_PATH=/uft/`. Serve `sw.js` there as JavaScript with `Cache-Control: no-cache` and `manifest.webmanifest` with `Content-Type: application/manifest+json`. Return the files directly before applying any fallback to `index.html`.
+
+Only production builds register the [service worker](https://web.dev/articles/service-worker-lifecycle). It caches static HTML and versioned assets. It never intercepts or caches `/api` requests or saves rendered athlete pages. An offline reload can show a reconnect message and confirm a locally saved workout draft. Opening your log and saving to history require a connection. Development commands, including `pnpm dev:tailscale`, keep live updates enabled and skip the worker.
+
+#### Preview the production web app locally
+
+Stop the development servers. With `DATABASE_URL` set, start the local API in one Terminal window. Allow the preview’s exact address so sign-in and edits work.
+
+```sh
+UFT_APP_ORIGIN=http://127.0.0.1:5197 PORT=8080 pnpm --filter @workspace/api-server run dev
+```
+
+In a second window in the app folder, build the web app and run Vite preview on a separate port to keep its worker away from development.
+
+```sh
+pnpm --filter @workspace/training-log run build
+PORT=5197 pnpm --filter @workspace/training-log run serve
+```
+
+Open [the preview](http://127.0.0.1:5197/) in Chrome. In **DevTools → Application**, check the manifest, icons and active worker. In **Network**, confirm that `/api` responses come from the server. Switch to **Offline**, reload and check the reconnect screen. Go back online and reload. With the tab open, repeat the web build in another window, then return to the tab. Choose **Reload** when **Update available** appears and you’re ready. Stop both servers with **Ctrl+C** in their windows.
+
+#### Server settings and regression tests
+
 - Serve the UI and `/api` from one HTTPS origin. Set `NODE_ENV=production` and `UFT_APP_ORIGIN` to the exact origin. A reverse proxy must overwrite forwarded client addresses. Set `UFT_TRUSTED_PROXIES` only to the explicit IP addresses or networks of trusted proxies, separated by commas. By default the server uses the direct peer IP.
 - Passwords use Argon2id. A random HttpOnly, SameSite=Lax cookie expires in 30 days and uses Secure in production. Only the token digest is stored in PostgreSQL. Login and signup share in-memory limits of eight attempts per email and forty per IP per 15 minutes. Use shared rate limiting and shared OAuth state before scaling beyond one API process.
 - Local logging works without a Strava account. The optional flow reads `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` on the server. The default local callback is `http://127.0.0.1:5173/api/strava/callback`. Authorization returns to **Settings → Connected apps**. **Setup required** means the server cannot start authorization yet. Keep tokens, credentials, database backups and personal workout exports out of Git.
-- `pnpm test` checks calendar dates, timer continuity, draft recovery, copying workouts, completed sets, save payloads, settings, rolling totals, combined history, sport filters, records, plan dates and workout links, document parsing and activity imports. `pnpm run build` runs the workspace type checks and builds the API, web app and Replit mockup sandbox. These checks need no database.
+- `pnpm test` checks Tailscale hostname and environment handling, calendar dates, timer continuity, draft recovery, copying workouts, completed sets, save payloads, settings, rolling totals, combined history, sport filters, records, plan dates and workout links, document parsing and activity imports. `pnpm run build` runs the workspace type checks and builds the API, web app and Replit mockup sandbox. These checks need no database.
 - For [API regression tests](artifacts/api-server/test/active-workouts.test.mjs), set `UFT_TEST_POSTGRES_URL` to a local maintenance connection such as `postgresql://127.0.0.1:5432/template1` with permission to create databases. Run `node --test artifacts/api-server/test/*.test.mjs`. Provider tests use simulated responses. The test creates an isolated database, starts a separate API on a free port and drops the test database afterward. It skips when the variable is absent.
 
 ### Check the phone layout
