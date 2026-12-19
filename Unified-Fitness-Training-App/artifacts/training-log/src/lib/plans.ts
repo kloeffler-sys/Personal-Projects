@@ -44,7 +44,8 @@ export async function savePlan(body: object, id?: number) {
   }
 }
 
-export type PlannedStart = PlanTarget & Pick<ScheduledWorkout, "title" | "date" | "durationMinutes" | "notes">
+export type PlannedStart = PlanTarget & Pick<ScheduledWorkout,
+  "title" | "date" | "durationMinutes" | "notes" | "competition" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles">
 
 // Resolve IDs against the current plan. Bookmarks must not silently start an
 // unlinked workout when the athlete has since edited or removed the session.
@@ -59,8 +60,8 @@ export async function fetchPlannedStart(params: URLSearchParams, sport: Sport): 
   if (!session || session.status !== "planned" || session.sport !== sport || session.date > localDateInput()) {
     throw new Error("This session is no longer available to log. Check the plan for changes.")
   }
-  return { planId, sessionId, title: session.title, date: session.date,
-    durationMinutes: session.durationMinutes, notes: session.notes }
+  const { title, date, durationMinutes, notes, competition, runType, treadmill, inclinePercent, distanceMiles } = session
+  return { planId, sessionId, title, date, durationMinutes, notes, competition, runType, treadmill, inclinePercent, distanceMiles }
 }
 
 export type PlanAction =

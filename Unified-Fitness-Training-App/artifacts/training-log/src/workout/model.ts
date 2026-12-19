@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { PlannedStart } from "../lib/plans.ts"
+import { plannedTargets } from "../lib/plan-links.ts"
 import type { LiftSessionDetail, PreviousLiftExercise, Run, TrainingActivity } from "@workspace/api-client-react"
 import type { WorkoutTemplate } from "../pages/templates"
 import { localDateInput } from "../lib/training.ts"
@@ -24,6 +25,7 @@ export const draftSchema = z.object({
   planId: z.number().int().positive().optional(), sessionId: z.string().uuid().optional(),
   startedAt: z.number().nullable(), accumulatedMs: z.number().nonnegative(),
   notes: z.string(), exercises: z.array(exerciseSchema),
+  competition: z.boolean().default(false),
   distance: z.string(), runType: z.string(), treadmill: z.boolean(), incline: z.string(),
   rpe: z.string(), reference: z.string(),
 }).refine(draft => (draft.planId === undefined) === (draft.sessionId === undefined))
@@ -43,13 +45,25 @@ export function newExercise(name: string, sets = [newSet()]): WorkoutExercise {
   return { id: randomUuid(), name: name.trim(), sets }
 }
 
+// Manual and timed starts copy settings only. Mileage and time are targets.
+export function plannedRunSettings(plan?: PlannedStart) {
+  return {
+    type: plan?.competition ? "Race" : plan?.runType ?? "Easy",
+    treadmill: plan?.treadmill ?? false,
+    inclinePercent: (plan?.treadmill ? plan.inclinePercent : undefined) ?? "" as const,
+  }
+}
+
 export function startWorkout(source: Start, now = Date.now()): Workout {
   const sport = "sport" in source ? source.sport : "run" in source ? "run"
     : "activity" in source ? source.activity.activityType : "strength"
+  const run = source.plan && sport === "run" ? plannedRunSettings(source.plan) : "run" in source ? source.run : undefined
   const result: Workout = {
     id: randomUuid(), date: localDateInput(new Date(now)), sport,
     name: sportNames[sport], startedAt: now, accumulatedMs: 0, exercises: [],
-    distance: "", rpe: "", notes: "", runType: "Easy", treadmill: false, incline: "", reference: "",
+    competition: sport !== "run" && !!source.plan?.competition,
+    distance: "", rpe: "", notes: "", reference: "",
+    runType: run?.type ?? "Easy", treadmill: run?.treadmill ?? false, incline: String(run?.inclinePercent ?? ""),
   }
 
   if ("template" in source) {
@@ -65,16 +79,13 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
     const previous = "run" in source ? source.run : source.activity
     const seconds = previous.durationSeconds ?? ("durationMinutes" in previous ? previous.durationMinutes * 60 : 0)
     result.reference = [previous.distanceMiles ? `${previous.distanceMiles} mi` : "", clock(seconds)].filter(Boolean).join(" · ")
-    if ("run" in source) {
-      result.runType = source.run.type
-      result.treadmill = source.run.treadmill
-      result.incline = String(source.run.inclinePercent ?? "")
-    }
   }
   if (source.plan) {
     result.planId = source.plan.planId
     result.sessionId = source.plan.sessionId
     result.name = sport === "strength" ? source.plan.title.slice(0, 120) : source.plan.title
+    const target = plannedTargets(source.plan)
+    result.reference = target ? "Planned " + target : ""
   }
   return result
 }
@@ -157,7 +168,7 @@ export function finishPayload(w: Workout, now = Date.now()) {
         rpe: s.rpe ? Number(s.rpe) : undefined,
       })),
     })).filter(ex => ex.sets.length)
-    return { kind: "strength" as const, body: { ...fields, name: w.name.trim() || "Strength", exercises } }
+    return { kind: "strength" as const, body: { ...fields, name: w.name.trim() || "Strength", competition: w.competition, exercises } }
   }
   const rpe = w.rpe ? Number(w.rpe) : undefined
   if (w.sport === "run") {
@@ -166,6 +177,7 @@ export function finishPayload(w: Workout, now = Date.now()) {
       inclinePercent: w.treadmill && w.incline ? Number(w.incline) : null } }
   }
   return { kind: "activity" as const, body: { ...fields, rpe, activityType: w.sport,
+    competition: w.competition,
     durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
     distanceMiles: w.sport !== "sauna" && w.distance ? Number(w.distance) : null } }
 }

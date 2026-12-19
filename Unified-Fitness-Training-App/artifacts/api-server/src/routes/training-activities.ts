@@ -34,6 +34,7 @@ function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect
     durationSeconds: activity.durationSeconds,
     date: activity.date,
     activityType: activity.activityType,
+    competition: activity.competition,
     durationMinutes: activity.durationMinutes,
     distanceMiles: activity.distanceMiles != null ? parseFloat(String(activity.distanceMiles)) : null,
     rpe: activity.rpe,

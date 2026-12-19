@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "wouter"
-import { CalendarClock, CheckCircle2, ExternalLink, Link2, Play, SkipForward, Undo2 } from "lucide-react"
+import { CalendarClock, CheckCircle2, ExternalLink, Link2, Play, SkipForward, Trophy, Undo2 } from "lucide-react"
 import { listLiftSessions, listRuns, listTrainingActivities } from "@workspace/api-client-react"
 import type { ScheduledWorkout } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { canLink, matchingDates, planComparison, sessionStatus } from "@/lib/plan-links"
+import { plannedDetails } from "@/lib/plan-days"
+import { categoryDetails } from "@/lib/calendar-categories"
 import { changePlanLink, type PlanAction, type TrainingPlan } from "@/lib/plans"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -59,22 +61,26 @@ export function ScheduledWorkoutCard({ planId, session, planName, readOnly = fal
   const completed = status === "completed"
   const skipped = status === "skipped"
   const workout = session.workout
-  const Icon = completed ? CheckCircle2 : skipped ? SkipForward : CalendarClock
+  const competition = status === "planned" && session.competition
+  const Icon = completed ? CheckCircle2 : skipped ? SkipForward : competition ? Trophy : CalendarClock
   return <article className={cn("space-y-2 rounded-xl border p-3 text-sm", today && "p-4",
-    completed ? "border-emerald-500/40 bg-emerald-500/5" : skipped ? "bg-muted/30" : "border-dashed border-primary/50 bg-primary/5")}>
+    completed ? "border-emerald-500/40 bg-emerald-500/5" : skipped ? "bg-muted/30"
+      : competition ? "border-dashed bg-red-500/5" : "border-dashed border-primary/50 bg-primary/5")}
+    style={competition ? { borderColor: categoryDetails("competition").color } : undefined}>
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <span className={cn("inline-flex items-center gap-1 font-semibold", completed ? "text-emerald-700 dark:text-emerald-400" : !skipped && "text-primary")}>
-        <Icon className="size-3.5" />{completed ? "Completed" : skipped ? "Skipped" : "Planned"}
+      <span className={cn("inline-flex items-center gap-1 font-semibold", completed ? "text-emerald-700 dark:text-emerald-400"
+        : competition ? "text-red-700 dark:text-red-400" : !skipped && "text-primary")}>
+        <Icon className="size-3.5" aria-hidden />{completed ? "Completed" : skipped ? "Skipped" : "Planned"}
+        {competition && <span className="sr-only"> Race/Competition</span>}
       </span>
       {!today && !planName && <span>{shortDate(session.date)}</span>}
       {session.time && <time dateTime={session.date + "T" + session.time}>{session.time}</time>}
-      <span>{sportNames[session.sport]}</span>
-      {!completed && session.durationMinutes != null && <span>{session.durationMinutes} min</span>}
+      <span>{plannedDetails(session, !completed)}</span>
     </div>
     <p className={cn("break-words font-semibold", today && "text-lg tracking-tight", skipped && "text-muted-foreground line-through")}>{session.title}</p>
     {session.notes && <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{session.notes}</p>}
     {skipped && session.skipReason && <p className="break-words text-xs">{session.skipReason}</p>}
-    {workout && <p className="font-medium">{planComparison(session.durationMinutes, workout)}</p>}
+    {workout && <p className="font-medium">{planComparison(session.durationMinutes, workout, session.distanceMiles)}</p>}
     {readOnly && workout && workout.date !== session.date && <p className="text-xs text-muted-foreground">Logged {shortDate(workout.date)}</p>}
     {!readOnly && <div className={cn(workout && "flex flex-wrap items-center gap-x-4 gap-y-1")}>
       {workout && <Link className="inline-flex items-center gap-1 py-1 text-xs font-medium text-primary hover:underline"

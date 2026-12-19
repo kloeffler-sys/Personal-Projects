@@ -232,3 +232,27 @@ The web app now has a portrait manifest, an opaque Apple touch icon and a maskab
 - [Chrome installation check](docs/screenshots/uft-installability.png) returned zero installability errors. The manifest and three icon sizes passed. The two advisories concern optional screenshots for richer install prompts. A second preview at `/uft/` passed installation, icon, worker scope and offline checks. In standalone emulation at 390×844, controls cleared the simulated status bar in light and dark themes.
 - In production preview with a test account, 15 API responses bypassed the worker. Only public HTML and hashed CSS and JavaScript appeared in the cache. Tested offline with and without a saved draft, after sign-out and after cache removal. Rebuilding left the timer running. Choosing **Reload** replaced the old cache and restored the timer and notes.
 - Physical iPhone checks remain for cellular access, sign-in, logging, editing, live updates and the UFT Home Screen launch. Custom iOS launch images were skipped. No hosted deployment was made.
+
+## December 19, 2026 · Calendar competitions and session scheduling
+
+The calendar now uses one list for its legend and event colors. Regular runs are blue, including Long Run and Other. Event titles and day details keep the run type. Lifts are orange and StairMaster is yellow. A trophy and red color identify a competition in any sport. Planned competitions have a dashed outline until completed or skipped.
+
+[Migration 0008](lib/db/migrations/0008_competition_flag.sql) adds `competition` to lifts and timed activities. Existing entries default to false. A logged run uses its existing Race type. Strava runs with `workout_type` 1 import as Race. Other trail runs still import as Trail. The calendar endpoint is now in the generated API contract.
+
+The plan editor accepts optional run type, treadmill, incline, distance and competition settings. Treadmill is independent of run type so a Tempo run can also have an incline. Start a planned workout to carry over those choices and see the target. Actual distance stays empty until entered. Duplicate focuses the copy’s date and preserves the original result. Sessions outside the editing window can be copied to the selected day.
+
+### Verification
+
+- Frozen install, API client regeneration and the workspace build passed. The existing tooltip source map and bundle size warnings remain. All 107 app tests passed in America/Chicago, UTC and Pacific/Auckland. All 62 PostgreSQL API checks passed with no skips, including ownership, omitted PATCH fields, full lift replacement and calendar reads.
+- Applied 0008 to a populated test database. All earlier lifts and activities had false flags and matched their original rows in every other field. Verified that existing plan JSON round trips without any new fields.
+- WebKit and Chrome at 375 and 390 px showed two legend rows in both themes. Logged and edited a competition lift and bike ride through the calendar. Verified trophies, day chips and restored sport colors. Date, time and other fields fit in the plan details, schedule, run, lift and activity forms. The grid has one track on phones, two from 640 px and four from 768 px. Controls span pairs of tracks while the expanded tablet sidebar limits available space.
+- Verified a 5 mi, 45 min Tempo treadmill run at 2% in Today, Calendar and the running timer. The distance field started empty. Logging 5.2 mi in 44:10 showed both target and actual. A planned 20 mi bike competition changed to normal completed styling after linking. A planned run competition started as Race.
+- Copied planned, completed and skipped sessions, changed the copy’s date and copied from outside the programming window. Original results stayed linked. The existing mobile dashboard checks passed at both phone sizes.
+- These screenshots use synthetic workouts. Browser tests used desktop engines with phone viewports. The native date and time controls accepted input. Physical iPhone pickers and live Strava import remain unverified.
+
+| WebKit at 390 px | Before | After |
+| --- | --- | --- |
+| Calendar legend | ![Original calendar](docs/screenshots/calendar/legend-before-390.png) | ![Two-row calendar legend](docs/screenshots/calendar/legend-after-390.png) |
+| Session editor | ![Original session editor](docs/screenshots/calendar/editor-before-390.png) | ![Single-column session editor](docs/screenshots/calendar/editor-after-390.png) |
+
+Also checked at 375 px · [Calendar](docs/screenshots/calendar/legend-after-375.png) · [Session editor](docs/screenshots/calendar/editor-after-375.png)

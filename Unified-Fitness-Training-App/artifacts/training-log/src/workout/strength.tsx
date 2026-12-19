@@ -180,6 +180,7 @@ export function StrengthLog({ workout, update }: { workout: Workout; update: (w:
       <Input maxLength={120} value={workout.name} placeholder="Strength" onChange={e => update({ ...workout, name: e.target.value })}
         className="mt-1 h-12 rounded-xl bg-card text-lg font-semibold" />
     </label>
+    {workout.reference && <p className="text-sm text-muted-foreground">{workout.reference}</p>}
     {previous.isError && <p role="alert" className="text-sm text-amber-300">Previous sets are unavailable. <button className="underline" onClick={() => previous.refetch()}>Retry</button></p>}
     {!workout.exercises.length ? <div className={cn(panel, "flex flex-col items-center px-4 py-9 text-center")}>
       <Dumbbell className="mb-3 size-8 text-accent" />

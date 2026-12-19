@@ -2,8 +2,54 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   addDays, allowedMetrics, defaultMetric, legacyFromTargets, outlineError, programmingWindow,
-  quickFill, targetsFromLegacy, validDate, volumeTargetsSchema, weeksBetween,
+  programmingSchema, quickFill, sessionSchema, targetsFromLegacy, validDate, volumeTargetsSchema, weeksBetween,
 } from "../../../lib/planning/src/index.ts"
+
+const session = { id: crypto.randomUUID(), sport: "run", title: "Run", date: "2026-03-08" }
+
+test("competition is optional for every sport and older schedules round trip unchanged", () => {
+  const oldPlan = { interval: "weeks", weeks: 1, sessions: [session] }
+  assert.deepEqual(programmingSchema.parse(oldPlan), oldPlan)
+  for (const sport of ["run", "strength", "cycling", "swimming", "elliptical", "stairmaster", "sauna"]) {
+    const event = { ...session, sport, competition: true }
+    assert.deepEqual(sessionSchema.parse(event), event)
+  }
+  assert.equal(sessionSchema.safeParse({ ...session, competition: "false" }).success, false)
+})
+
+test("planned runs keep independent run and treadmill options with the logged incline limits", () => {
+  for (const runType of ["Easy", "Tempo", "Interval", "Long Run", "Trail", "Other"]) {
+    const run = { ...session, runType, treadmill: true, inclinePercent: 2.5 }
+    assert.deepEqual(sessionSchema.parse(run), run)
+    for (const sport of ["strength", "cycling", "swimming", "elliptical", "stairmaster", "sauna"]) {
+      assert.deepEqual(sessionSchema.parse({ ...run, sport }), { ...session, sport })
+    }
+  }
+  assert.equal(sessionSchema.safeParse({ ...session, runType: "Race" }).success, false)
+  for (const treadmill of [false, undefined]) {
+    assert.equal(sessionSchema.safeParse({ ...session, inclinePercent: 0, treadmill }).success, false)
+  }
+  for (const inclinePercent of [-1, 30.1, 1.23]) {
+    assert.equal(sessionSchema.safeParse({ ...session, treadmill: true, inclinePercent }).success, false)
+  }
+  for (const inclinePercent of [0, 30]) {
+    assert.ok(sessionSchema.safeParse({ ...session, treadmill: true, inclinePercent }).success)
+  }
+})
+
+test("planned distance is positive, below 1000 miles and limited to hundredths on supported sports", () => {
+  for (const sport of ["run", "cycling", "swimming", "elliptical", "stairmaster"]) {
+    for (const distanceMiles of [0.01, 0.29, 5, 20.1, 999.99]) {
+      assert.equal(sessionSchema.parse({ ...session, sport, distanceMiles }).distanceMiles, distanceMiles)
+    }
+    for (const distanceMiles of [0, -1, 0.001, 5.111, 1000, Infinity, NaN, "10"]) {
+      assert.equal(sessionSchema.safeParse({ ...session, sport, distanceMiles }).success, false)
+    }
+  }
+  for (const sport of ["strength", "sauna"]) {
+    assert.equal(sessionSchema.safeParse({ ...session, sport, distanceMiles: 5 }).success, false)
+  }
+})
 
 test("plan dates include both ends and count partial weeks without a DST shift", () => {
   for (const start of ["2026-03-07", "2026-10-31", "2028-02-28", "2026-12-31"]) {

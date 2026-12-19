@@ -55,6 +55,8 @@ export async function testOwnership(t, { a, b }) {
     };
   };
   const payloadA = bodies("First private", second.id, 26.2, 200);
+  payloadA["lift-sessions"].competition = true;
+  payloadA["training-activities"].competition = true;
   const payloadB = bodies("Second private", first.id, 2, 50);
   const addresses = Object.keys(payloadA);
   const own = {};
@@ -92,14 +94,14 @@ export async function testOwnership(t, { a, b }) {
     await denied(runPath, "PATCH", { distanceMiles: 0.5, updatedAt: own.runs.updatedAt });
     const ride = own["training-activities"];
     await denied("training-activities/" + ride.id, "GET");
-    await denied("training-activities/" + ride.id, "PATCH", { durationSeconds: 60, updatedAt: ride.updatedAt });
+    await denied("training-activities/" + ride.id, "PATCH", { competition: false, durationSeconds: 60, updatedAt: ride.updatedAt });
     await denied(liftPath + "/full", "PUT", {
-      date, name: "Changed", durationSeconds: 60, updatedAt: lift.updatedAt, exercises: [
+      date, name: "Changed", competition: false, durationSeconds: 60, updatedAt: lift.updatedAt, exercises: [
         { exerciseName: "Press", sets: [{ setNumber: 1, weightLbs: 15, reps: 4 }] },
       ],
     });
     await denied(liftPath, "GET");
-    await denied(liftPath, "PATCH", { name: "Changed" });
+    await denied(liftPath, "PATCH", { name: "Changed", competition: false });
     await denied(liftPath + "/exercises", "POST", { exerciseName: "New" });
     await denied(exercisePath, "PATCH", { exerciseName: "Changed" });
     await denied(exercisePath + "/sets", "POST", { weightLbs: 70, reps: 1 });
@@ -109,7 +111,7 @@ export async function testOwnership(t, { a, b }) {
     }
     assert.deepEqual(await request(a, runPath), own.runs);
     assert.deepEqual(await request(a, liftPath), lift);
-    assert.ok((await request(a, "training-activities")).some(row => row.id === own["training-activities"].id));
+    assert.deepEqual(await request(a, "training-activities/" + ride.id), ride);
   });
 
   const other = {};
@@ -158,6 +160,37 @@ export async function testOwnership(t, { a, b }) {
       assert.match(csv, /Second private/);
       assert.doesNotMatch(csv, /First private/);
       assert.doesNotMatch(await request(a, path), /Second private/);
+    }
+  });
+
+  await t.test("competition flags default off, persist through edits and appear only on the owner's calendar", async () => {
+    const dayA = (await request(a, month)).days[date];
+    const dayB = (await request(b, month)).days[date];
+    for (const [path, group] of [["lift-sessions", "lifts"], ["training-activities", "activities"]]) {
+      assert.equal(own[path].competition, true);
+      assert.equal(dayA[group].find(row => row.id === own[path].id).competition, true);
+      assert.equal(other[path].competition, false);
+      assert.equal(dayB[group][0].competition, false);
+      const route = path + "/" + other[path].id;
+      const patch = (row, changes, status = 200) => request(b, route, "PATCH", { updatedAt: row.updatedAt, ...changes }, status);
+      await patch(other[path], { competition: "false" }, 400);
+      const flagged = await patch(other[path], { competition: true });
+      assert.equal(flagged.competition, true);
+      const revised = await patch(flagged, { notes: "New notes" });
+      assert.equal(revised.competition, true);
+      assert.equal((await request(b, route)).competition, true);
+      assert.equal((await request(b, path))[0].competition, true);
+      assert.equal((await request(b, month)).days[date][group][0].competition, true);
+      if (path === "lift-sessions") {
+        const replace = (row, competition) => request(b, route + "/full", "PUT", {
+          date, competition, updatedAt: row.updatedAt, exercises: payloadB[path].exercises,
+        });
+        const normal = await replace(revised, false);
+        assert.equal(normal.competition, false);
+        assert.equal((await replace(normal, true)).competition, true);
+      } else {
+        assert.equal((await patch(revised, { competition: false })).competition, false);
+      }
     }
   });
 

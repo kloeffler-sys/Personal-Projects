@@ -1,14 +1,16 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
-import { CalendarDays, Plus, Trash2 } from "lucide-react"
-import { addDays, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
+import { CalendarDays, Copy, Plus, Trash2 } from "lucide-react"
+import { addDays, allowsDistance, plannedRunTypes, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
+import { CompetitionField } from "@/components/competition-field"
 import { ScheduledWorkoutActions, ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import type { TrainingPlan } from "@/lib/plans"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { sportNames, types, type Sport } from "@/workout/model"
 import {
-  addSessionToDay, changeSessionSport, firstInvalidSession, scheduleCells, selectedDay, sessionErrors, sessionsForDay,
+  addSessionToDay, changeRunType, changeSessionSport, duplicateSession, firstInvalidSession, scheduleCells,
+  selectedDay, sessionErrors, sessionsForDay,
 } from "@/lib/plan-days"
 import { trainingDate } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -21,19 +23,21 @@ const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const sessionCount = (count: number) => count + (count === 1 ? " session" : " sessions")
 
 export function PlanSchedule({
-  start, target, today, cadence, sessions, defaultSport, onCadence, onChange, validationAttempt = 0, savedPlan, actionHint,
+  start, target, today, cadence, sessions, defaultSport, onCadence, onChange, validationAttempt = 0,
+  savedPlan, actionHint, editedNames, onNameEdit,
 }: {
   savedPlan?: TrainingPlan; actionHint?: string
+  editedNames: ReadonlySet<string>; onNameEdit: (id: string) => void
   start: string; target: string; today: string; cadence: Cadence; sessions: PlanSession[]; defaultSport: Sport
   onCadence: (next: Cadence) => void; onChange: (sessions: PlanSession[]) => void; validationAttempt?: number
 }) {
   const range = programmingWindow(start, target, today, cadence)
   const { from, to, contains } = range
   const [selectedDate, setSelectedDate] = useState(from)
-  const [notice, setNotice] = useState("")
+  const [notice, setNotice] = useState<{ message: string; sessionId?: string } | null>(null)
   const day = selectedDay(range, selectedDate)
   const visible = sessions.filter(s => contains(s.date))
-  const hidden = sessions.length - visible.length
+  const outside = sessions.filter(s => !contains(s.date))
   const onDay = sessionsForDay(visible, day)
   const saved = new Map(savedPlan?.programming.sessions.map(session => [session.id, session]))
   const counts = new Map<string, number>()
@@ -44,7 +48,7 @@ export function PlanSchedule({
   useLayoutEffect(() => {
     if (day !== selectedDate) {
       setSelectedDate(day)
-      setNotice("")
+      setNotice(null)
     }
     if (lastAttempt.current !== validationAttempt) {
       lastAttempt.current = validationAttempt
@@ -52,7 +56,7 @@ export function PlanSchedule({
       if (problem) {
         const { session, field } = problem
         focusRequest.current = { id: "session-" + session.id + "-" + field, preventScroll: false }
-        setNotice("")
+        setNotice(null)
         if (session.date !== day) {
           setSelectedDate(session.date)
           return // Wait for the newly selected day's fields to mount.
@@ -68,7 +72,7 @@ export function PlanSchedule({
 
   function selectDay(date: string) {
     setSelectedDate(date)
-    setNotice("")
+    setNotice(null)
   }
 
   function navigateDay(event: KeyboardEvent<HTMLButtonElement>, date: string) {
@@ -84,13 +88,21 @@ export function PlanSchedule({
   function addSession() {
     const id = randomUuid()
     focusRequest.current = { id: "session-" + id + "-title", preventScroll: true }
-    setNotice("")
+    setNotice(null)
     onChange(addSessionToDay(sessions, day, defaultSport, id))
   }
 
   function update(session: PlanSession) {
-    if (session.date !== day) setNotice("Moved to " + shortDay(session.date) + ".")
+    if (session.date !== day) setNotice({ message: "Moved to " + shortDay(session.date) + "." })
     onChange(sessions.map(s => s.id === session.id ? session : s))
+  }
+
+  function copySession(session: PlanSession) {
+    const id = randomUuid()
+    if (editedNames.has(session.id)) onNameEdit(id)
+    focusRequest.current = { id: "session-" + id + "-date", preventScroll: false }
+    setNotice({ sessionId: id, message: "Copied. Change the date to move it to another day." })
+    onChange(duplicateSession(sessions, session.id, id, contains(session.date) ? session.date : day))
   }
 
   if (from > to) return <p className="text-sm">This plan has ended. Your outline and saved sessions will stay in your history.</p>
@@ -135,7 +147,19 @@ export function PlanSchedule({
         })}
       </div>
     </div>
-    {hidden > 0 && <p className="text-xs text-muted-foreground">{hidden} saved {hidden === 1 ? "session stays" : "sessions stay"} on the calendar outside this window.</p>}
+    {outside.length > 0 && <details className="rounded-xl border px-3 text-sm">
+      <summary className="cursor-pointer py-3 font-medium">Copy from outside this window ({outside.length})</summary>
+      <p className="text-xs text-muted-foreground">Copies go to {dayHeading(day)}. The original stays on the calendar.</p>
+      <ul className="mt-2 max-h-64 divide-y overflow-auto">
+        {outside.map((session, index) => <li key={session.id} className="flex items-center justify-between gap-2 py-1">
+          <div className="min-w-0">
+            <p className="break-words font-medium">{session.title}</p>
+            <p className="text-xs text-muted-foreground">{shortDay(session.date)} · {sportNames[session.sport]} · {saved.get(session.id)?.status}</p>
+          </div>
+          <DuplicateButton number={onDay.length + index + 1} onClick={() => copySession(session)} />
+        </li>)}
+      </ul>
+    </details>}
     <section id="selected-day-sessions" aria-labelledby="selected-day-heading" className="min-w-0 space-y-3 rounded-xl border bg-background/40 p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="selected-day-heading" aria-live="polite" className="font-semibold">{dayHeading(day)}</h3>
@@ -143,7 +167,7 @@ export function PlanSchedule({
           <Plus aria-hidden className="size-4" /> Add session on {shortDay(day)}
         </Button>
       </div>
-      {notice && <p role="status" className="text-sm text-primary">{notice}</p>}
+      {notice && !notice.sessionId && <p role="status" className="text-sm text-primary">{notice.message}</p>}
       {!onDay.length && <p className="text-sm text-muted-foreground">Rest day. Nothing planned.</p>}
       {actionHint && day <= today && onDay.some(s => saved.get(s.id)?.status === "planned") &&
         <p role="status" className="text-xs text-muted-foreground">{actionHint}</p>}
@@ -151,14 +175,19 @@ export function PlanSchedule({
         const record = saved.get(session.id)
         if (savedPlan && record && record.status !== "planned") {
           return <div key={session.id} className="space-y-2">
-            <h4 className="text-xs font-semibold text-primary">Session {index + 1}</h4>
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-semibold text-primary">Session {index + 1}</h4>
+              <DuplicateButton number={index + 1} onClick={() => copySession(session)} />
+            </div>
             <ScheduledWorkoutCard planId={savedPlan.id} session={record} readOnly />
           </div>
         }
         return <div key={session.id} className="space-y-3">
           <SessionEditor session={session} number={index + 1} from={from} to={to} onChange={update}
+            nameEdited={editedNames.has(session.id)} onNameEdit={() => onNameEdit(session.id)}
+            notice={notice?.sessionId === session.id ? notice.message : undefined} onDuplicate={() => copySession(session)}
             onRemove={() => {
-              setNotice("")
+              setNotice(null)
               onChange(sessions.filter(s => s.id !== session.id))
             }} />
           {savedPlan && record && !actionHint && record.date <= today &&
@@ -169,9 +198,17 @@ export function PlanSchedule({
   </div>
 }
 
-function SessionEditor({ session, number, from, to, onChange, onRemove }: {
+function DuplicateButton({ number, onClick }: { number: number; onClick: () => void }) {
+  return <Button type="button" size="icon" variant="ghost" className="shrink-0"
+    aria-label={"Duplicate session " + number} title="Duplicate session" onClick={onClick}>
+    <Copy aria-hidden className="size-4" />
+  </Button>
+}
+
+function SessionEditor({ session, number, from, to, onChange, onRemove, onDuplicate, nameEdited, onNameEdit, notice }: {
   session: PlanSession; number: number; from: string; to: string
   onChange: (next: PlanSession) => void; onRemove: () => void
+  onDuplicate: () => void; nameEdited: boolean; onNameEdit: () => void; notice?: string
 }) {
   const [dateError, setDateError] = useState("")
   const errors = sessionErrors(session)
@@ -182,17 +219,23 @@ function SessionEditor({ session, number, from, to, onChange, onRemove }: {
       <div className="flex gap-2">
         <Input id={prefix + "-title"} aria-label="Session name" placeholder="Session name" value={session.title} maxLength={150}
           className="min-w-0" aria-invalid={!!errors.title} aria-describedby={errors.title ? prefix + "-title-error" : undefined}
-          onChange={e => onChange({ ...session, title: e.target.value })} />
+          onChange={e => {
+            onNameEdit()
+            onChange({ ...session, title: e.target.value })
+          }} />
+        <DuplicateButton number={number} onClick={onDuplicate} />
         <Button type="button" size="icon" variant="ghost" className="shrink-0" aria-label={"Remove session " + number} onClick={onRemove}>
           <Trash2 className="size-4" />
         </Button>
       </div>
       {errors.title && <p id={prefix + "-title-error"} role="alert" className="mt-1 text-xs text-destructive">{errors.title}</p>}
     </div>
-    <div className="grid grid-cols-1 gap-3 min-[390px]:grid-cols-2 md:grid-cols-4">
+    {notice && <p id={prefix + "-notice"} role="status" className="text-sm text-primary">{notice}</p>}
+    {/* At md the expanded sidebar takes 16rem. Pair tracks until the full date fits. */}
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 md:max-lg:[&>label]:col-span-2">
       <label className="min-w-0 space-y-1 text-xs">Date
-        <Input type="date" min={from} max={to} className="min-w-0 px-2 text-sm" value={session.date}
-          aria-describedby={dateError ? prefix + "-date-error" : undefined}
+        <Input id={prefix + "-date"} type="date" min={from} max={to} className="min-w-0 px-2 text-sm" value={session.date}
+          aria-describedby={dateError ? prefix + "-date-error" : notice ? prefix + "-notice" : undefined}
           onChange={e => {
             const date = e.target.value
             // Keep the valid date until the athlete picks another day in this window.
@@ -205,11 +248,18 @@ function SessionEditor({ session, number, from, to, onChange, onRemove }: {
           }} />
       </label>
       <label className="min-w-0 space-y-1 text-xs">Activity
-        <select aria-label="Activity" className="block h-10 w-full rounded-md border border-input bg-background px-2 text-sm" value={session.sport}
-          onChange={e => onChange(changeSessionSport(session, e.target.value as Sport))}>
+        <select aria-label="Activity" className="block h-11 w-full rounded-md border border-input bg-background px-2 text-sm sm:h-10" value={session.sport}
+          onChange={e => onChange(changeSessionSport(session, e.target.value as Sport, nameEdited))}>
           {types.map(type => <option key={type} value={type}>{sportNames[type]}</option>)}
         </select>
       </label>
+      {session.sport === "run" && <label className="min-w-0 space-y-1 text-xs">Run type
+        <select aria-label="Run type" className="block h-11 w-full rounded-md border border-input bg-background px-2 text-sm sm:h-10"
+          value={session.runType ?? "Easy"} onChange={e => onChange(changeRunType(session,
+            e.target.value as NonNullable<PlanSession["runType"]>, nameEdited))}>
+          {plannedRunTypes.map(type => <option key={type}>{type}</option>)}
+        </select>
+      </label>}
       <label className="min-w-0 space-y-1 text-xs">Start time
         <Input type="time" className="min-w-0 px-2 text-sm" value={session.time ?? ""} onChange={e => onChange({ ...session, time: e.target.value || undefined })} />
       </label>
@@ -218,9 +268,32 @@ function SessionEditor({ session, number, from, to, onChange, onRemove }: {
           aria-invalid={!!errors.durationMinutes} aria-describedby={errors.durationMinutes ? prefix + "-minutes-error" : undefined}
           onChange={e => onChange({ ...session, durationMinutes: e.target.value ? Number(e.target.value) : undefined })} />
       </label>
+      {allowsDistance(session.sport) && <label className="min-w-0 space-y-1 text-xs">Distance (mi)
+        <Input id={prefix + "-distanceMiles"} type="number" inputMode="decimal" min="0.01" max="999.99" step="0.01"
+          placeholder="Optional" value={session.distanceMiles ?? ""} aria-invalid={!!errors.distanceMiles}
+          aria-describedby={errors.distanceMiles ? prefix + "-distance-error" : undefined}
+          onChange={e => onChange({ ...session, distanceMiles: e.target.value ? Number(e.target.value) : undefined })} />
+      </label>}
+      {session.sport === "run" && <>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 self-end text-sm font-medium">
+          <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={!!session.treadmill}
+            onChange={e => onChange({ ...session, treadmill: e.target.checked, inclinePercent: undefined })} />
+          Treadmill
+        </label>
+        {session.treadmill && <label className="min-w-0 space-y-1 text-xs">Incline %
+          <Input id={prefix + "-inclinePercent"} type="number" inputMode="decimal" min="0" max="30" step="0.1"
+            placeholder="Optional" value={session.inclinePercent ?? ""} aria-invalid={!!errors.inclinePercent}
+            aria-describedby={errors.inclinePercent ? prefix + "-incline-error" : undefined}
+            onChange={e => onChange({ ...session, inclinePercent: e.target.value ? Number(e.target.value) : undefined })} />
+        </label>}
+      </>}
     </div>
     {dateError && <p id={prefix + "-date-error"} role="alert" className="text-xs text-destructive">{dateError}</p>}
     {errors.durationMinutes && <p id={prefix + "-minutes-error"} role="alert" className="text-xs text-destructive">{errors.durationMinutes}</p>}
+    {errors.distanceMiles && <p id={prefix + "-distance-error"} role="alert" className="text-xs text-destructive">{errors.distanceMiles}</p>}
+    {errors.inclinePercent && <p id={prefix + "-incline-error"} role="alert" className="text-xs text-destructive">{errors.inclinePercent}</p>}
+    <CompetitionField checked={session.competition ?? false}
+      onChange={e => onChange({ ...session, competition: e.target.checked })} />
     <Textarea aria-label="Session details" rows={2} placeholder="Sets, reps, pace, intervals or instructions…" maxLength={2000}
       value={session.notes ?? ""} onChange={e => onChange({ ...session, notes: e.target.value || undefined })} />
   </fieldset>

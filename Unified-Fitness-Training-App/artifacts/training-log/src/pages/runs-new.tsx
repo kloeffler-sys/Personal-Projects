@@ -6,6 +6,7 @@ import { z } from "zod"
 import { useCreateRun, type Run, type RunInput } from "@workspace/api-client-react"
 import { useLoggedWorkout } from "@/hooks/use-logged-workout"
 import type { PlannedStart } from "@/lib/plans"
+import { plannedRunSettings } from "@/workout/model"
 import { type EditMode, runPayload, runValues } from "@/lib/edit-session"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -46,16 +47,14 @@ export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; 
     resolver: zodResolver(formSchema),
     defaultValues: edit ? runValues(edit.session) : {
       date: planned?.date ?? localDateInput(),
-      distanceMiles: 0,
+      distanceMiles: planned ? undefined : 0,
       durationMinutes: 0,
       durationSecondsPart: 0,
-      type: "Easy",
+      ...plannedRunSettings(planned),
       avgHr: "",
       maxHr: "",
       elevationGainFeet: "",
       rpe: "",
-      treadmill: false,
-      inclinePercent: "",
       notes: "",
     },
   })
@@ -167,7 +166,7 @@ export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; 
                       <FormItem>
                         <FormLabel>Distance (miles)</FormLabel>
                         <FormControl>
-                          <Input type="number" step="0.001" min="0" placeholder="0.00" {...field} className="font-mono text-lg" />
+                          <Input type="number" step="0.001" min="0" placeholder="0.00" {...field} value={field.value ?? ""} className="font-mono text-lg" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

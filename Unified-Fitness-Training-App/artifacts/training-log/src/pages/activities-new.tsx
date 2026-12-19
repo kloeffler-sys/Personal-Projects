@@ -4,11 +4,14 @@ import { ArrowLeft, ChevronRight, History, Timer } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 import { useCreateTrainingActivity, type TrainingActivity, type TrainingActivityInput } from "@workspace/api-client-react"
 import { ActivitySelect } from "@/components/activity-select"
+import { CompetitionField } from "@/components/competition-field"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useLoggedWorkout } from "@/hooks/use-logged-workout"
+import { plannedDetails } from "@/lib/plan-days"
+import { plannedTargets } from "@/lib/plan-links"
 import { fetchPlannedStart, type PlannedStart } from "@/lib/plans"
 import { shortDate } from "@/workout/history"
 import { activityPayload, activityValues, type EditMode } from "@/lib/edit-session"
@@ -61,6 +64,7 @@ export default function NewActivity() {
     enabled: fromPlan, retry: false, gcTime: 0, refetchOnWindowFocus: false,
   })
   const planned = plan.data
+  const targets = planned && plannedTargets(planned)
   const page = useRef<HTMLDivElement>(null)
   const edited = useRef(false)
   useLayoutEffect(() => {
@@ -95,8 +99,9 @@ export default function NewActivity() {
           <SportIcon sport={sport} />
           <div className="min-w-0">
             <h2 className="break-words font-semibold">{planned.title}</h2>
-            <p className="text-sm text-muted-foreground">{sportNames[sport]} · {shortDate(planned.date)}
-              {planned.durationMinutes && " · Planned " + planned.durationMinutes + " min"}</p>
+            <p className="text-sm text-muted-foreground">{shortDate(planned.date)} · {planned.competition && "Race / competition · "}
+              {plannedDetails({ ...planned, sport }, false)}</p>
+            {targets && <p className="text-sm text-muted-foreground">Planned {targets}</p>}
           </div>
         </div>}
         {sport === "strength" ? <LogLiftForm planned={planned} /> : sport === "run" ? <LogRunForm planned={planned} /> :
@@ -124,6 +129,7 @@ export function ActivityForm({ activityType: initialType, planned, edit }: {
       date: String(fields.get("date")), minutes: Number(fields.get("minutes")), seconds: Number(fields.get("seconds")),
       distance: fields.get("distance") ? Number(fields.get("distance")) : "",
       rpe: fields.get("rpe") ? Number(fields.get("rpe")) : "",
+      competition: fields.has("competition"),
       notes: String(fields.get("notes")),
     })
     if (!data.durationSeconds) {
@@ -172,6 +178,7 @@ export function ActivityForm({ activityType: initialType, planned, edit }: {
             <Input data-testid="input-activity-rpe" name="rpe" defaultValue={initial?.rpe} type="number" min="1" max="10" placeholder="Optional" />
           </label>
         </div>
+        <CompetitionField name="competition" defaultChecked={initial?.competition ?? planned?.competition ?? false} />
         <label className="block space-y-2 text-sm font-medium">Notes
           <Textarea data-testid="input-activity-notes" name="notes" defaultValue={initial?.notes} rows={3} placeholder="How did it feel?" className="resize-none" />
         </label>

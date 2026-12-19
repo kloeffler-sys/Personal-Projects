@@ -1,5 +1,5 @@
 import { usersTable } from "./users";
-import { pgTable, serial, text, timestamp, date, index, uuid, uniqueIndex, integer } from "drizzle-orm/pg-core";
+import { pgTable, boolean, serial, text, timestamp, date, index, uuid, uniqueIndex, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -9,6 +9,7 @@ export const liftSessionsTable = pgTable("lift_sessions", {
   clientSessionId: uuid("client_session_id"),
   name: text("name"),
   durationSeconds: integer("duration_seconds"),
+  competition: boolean("competition").notNull().default(false),
   date: date("date", { mode: "string" }).notNull(),
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

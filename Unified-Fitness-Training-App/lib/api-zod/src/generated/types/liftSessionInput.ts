@@ -16,6 +16,7 @@ export interface LiftSessionInput {
      * @nullable
      */
   durationSeconds?: number | null;
+  competition?: boolean;
   /**
      * @minLength 1
      * @maxLength 120

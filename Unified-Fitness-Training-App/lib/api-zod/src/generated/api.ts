@@ -233,6 +233,7 @@ export const ListLiftSessionsQueryParams = zod.object({
 export const ListLiftSessionsResponseItem = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
+  "competition": zod.boolean(),
   "name": zod.string().nullable(),
   "exerciseNames": zod.array(zod.string()),
   "id": zod.number(),
@@ -279,6 +280,7 @@ export const createLiftSessionBodyExercisesItemSetsItemSetNumberMultipleOf = 1;
 export const CreateLiftSessionBody = zod.object({
   "clientSessionId": zod.string().uuid().optional().describe('Reuse the same UUID when retrying a workout save.'),
   "durationSeconds": zod.number().min(1).max(createLiftSessionBodyDurationSecondsMax).multipleOf(createLiftSessionBodyDurationSecondsMultipleOf).nullish(),
+  "competition": zod.boolean().optional(),
   "name": zod.string().min(1).max(createLiftSessionBodyNameMax).regex(createLiftSessionBodyNameRegExp).nullish(),
   "date": zod.string(),
   "notes": zod.string().nullish(),
@@ -298,6 +300,7 @@ export const CreateLiftSessionBody = zod.object({
 export const CreateLiftSessionResponse = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
+  "competition": zod.boolean(),
   "name": zod.string().nullable(),
   "id": zod.number(),
   "date": zod.string(),
@@ -383,6 +386,7 @@ export const replaceLiftSessionBodyExercisesItemSetsItemSetNumberMultipleOf = 1;
 export const ReplaceLiftSessionBody = zod.object({
   "updatedAt": zod.string().describe('Revision loaded before editing. Reload on conflict.'),
   "durationSeconds": zod.number().min(1).max(replaceLiftSessionBodyDurationSecondsMax).multipleOf(replaceLiftSessionBodyDurationSecondsMultipleOf).nullish(),
+  "competition": zod.boolean().optional(),
   "name": zod.string().min(1).max(replaceLiftSessionBodyNameMax).regex(replaceLiftSessionBodyNameRegExp).nullish(),
   "date": zod.string(),
   "notes": zod.string().nullish(),
@@ -402,6 +406,7 @@ export const ReplaceLiftSessionBody = zod.object({
 export const ReplaceLiftSessionResponse = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
+  "competition": zod.boolean(),
   "name": zod.string().nullable(),
   "id": zod.number(),
   "date": zod.string(),
@@ -441,6 +446,7 @@ export const GetLiftSessionParams = zod.object({
 export const GetLiftSessionResponse = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
+  "competition": zod.boolean(),
   "name": zod.string().nullable(),
   "id": zod.number(),
   "date": zod.string(),
@@ -488,6 +494,7 @@ export const updateLiftSessionBodyNameRegExp = new RegExp('\\S');
 
 export const UpdateLiftSessionBody = zod.object({
   "durationSeconds": zod.number().min(1).max(updateLiftSessionBodyDurationSecondsMax).multipleOf(updateLiftSessionBodyDurationSecondsMultipleOf).nullish(),
+  "competition": zod.boolean().optional(),
   "name": zod.string().min(1).max(updateLiftSessionBodyNameMax).regex(updateLiftSessionBodyNameRegExp).nullish(),
   "date": zod.string().optional(),
   "notes": zod.string().nullish()
@@ -496,6 +503,7 @@ export const UpdateLiftSessionBody = zod.object({
 export const UpdateLiftSessionResponse = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
+  "competition": zod.boolean(),
   "name": zod.string().nullable(),
   "exerciseNames": zod.array(zod.string()),
   "id": zod.number(),
@@ -924,6 +932,7 @@ export const ListTrainingActivitiesQueryParams = zod.object({
 export const ListTrainingActivitiesResponseItem = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
+  "competition": zod.boolean(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
   "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna']),
@@ -957,6 +966,7 @@ export const createTrainingActivityBodyRpeMultipleOf = 1;
 export const CreateTrainingActivityBody = zod.object({
   "clientSessionId": zod.string().uuid().optional().describe('Reuse the same UUID when retrying a workout save.'),
   "durationSeconds": zod.number().min(1).max(createTrainingActivityBodyDurationSecondsMax).multipleOf(createTrainingActivityBodyDurationSecondsMultipleOf).nullish(),
+  "competition": zod.boolean().optional(),
   "date": zod.string(),
   "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna']),
   "durationMinutes": zod.number().min(1).max(createTrainingActivityBodyDurationMinutesMax).multipleOf(createTrainingActivityBodyDurationMinutesMultipleOf),
@@ -968,6 +978,7 @@ export const CreateTrainingActivityBody = zod.object({
 export const CreateTrainingActivityResponse = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
+  "competition": zod.boolean(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
   "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna']),
@@ -990,6 +1001,7 @@ export const GetTrainingActivityParams = zod.object({
 export const GetTrainingActivityResponse = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
+  "competition": zod.boolean(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
   "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna']),
@@ -1026,6 +1038,7 @@ export const updateTrainingActivityBodyRpeMultipleOf = 1;
 export const UpdateTrainingActivityBody = zod.object({
   "updatedAt": zod.string().describe('Revision loaded before editing. Reload on conflict.'),
   "durationSeconds": zod.number().min(1).max(updateTrainingActivityBodyDurationSecondsMax).multipleOf(updateTrainingActivityBodyDurationSecondsMultipleOf).nullish(),
+  "competition": zod.boolean().optional(),
   "date": zod.string().optional(),
   "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna']).optional(),
   "durationMinutes": zod.number().min(1).max(updateTrainingActivityBodyDurationMinutesMax).multipleOf(updateTrainingActivityBodyDurationMinutesMultipleOf).optional(),
@@ -1037,6 +1050,7 @@ export const UpdateTrainingActivityBody = zod.object({
 export const UpdateTrainingActivityResponse = zod.object({
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
+  "competition": zod.boolean(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
   "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sauna']),
@@ -1057,6 +1071,59 @@ export const DeleteTrainingActivityParams = zod.object({
 })
 
 export const DeleteTrainingActivityResponse = zod.void()
+
+
+/**
+ * @summary Get the signed-in athlete’s logged workouts by day
+ */
+export const getCalendarQueryMonthMax = 12;
+
+
+
+export const GetCalendarQueryParams = zod.object({
+  "year": zod.coerce.number().optional(),
+  "month": zod.coerce.number().min(1).max(getCalendarQueryMonthMax).optional()
+})
+
+export const GetCalendarResponse = zod.object({
+  "year": zod.number(),
+  "month": zod.number(),
+  "days": zod.record(zod.string(), zod.object({
+  "runs": zod.array(zod.object({
+  "id": zod.number(),
+  "type": zod.string(),
+  "distanceMiles": zod.number(),
+  "durationSeconds": zod.number(),
+  "treadmill": zod.boolean(),
+  "inclinePercent": zod.number().nullable(),
+  "notes": zod.string().nullable(),
+  "avgHr": zod.number().nullable(),
+  "rpe": zod.number().nullable()
+})),
+  "lifts": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string().nullable(),
+  "competition": zod.boolean(),
+  "durationSeconds": zod.number().nullable(),
+  "notes": zod.string().nullable(),
+  "exerciseNames": zod.array(zod.string()),
+  "tonnage": zod.number()
+})),
+  "activities": zod.array(zod.object({
+  "id": zod.number(),
+  "activityType": zod.string(),
+  "competition": zod.boolean(),
+  "durationMinutes": zod.number(),
+  "durationSeconds": zod.number().nullable(),
+  "distanceMiles": zod.number().nullable(),
+  "rpe": zod.number().nullable(),
+  "notes": zod.string().nullable()
+})),
+  "totalMiles": zod.number(),
+  "totalTonnage": zod.number(),
+  "totalActivityMinutes": zod.number()
+})).describe('Entries keyed by local date in YYYY-MM-DD format')
+})
 
 
 /**

@@ -184,6 +184,19 @@
   }
 }
 
+/* Let WebKit's date and time controls shrink inside narrow grid tracks.
+   Keep the native input types and picker controls. */
+input:is([type="date"], [type="time"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  width: 100%;
+  display: block;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 /* Use stronger foreground colors on light surfaces without darkening the activity chip fills. */
 @layer utilities {
   :where(:root:not(.dark)) {

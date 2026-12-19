@@ -50,6 +50,19 @@ export async function testUpgrade(t, pool) {
       db.release();
     }
   });
+
+  await t.test("0008 defaults existing lifts and timed activities to ordinary workouts and is safe to repeat", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0008_competition_flag.sql", import.meta.url), "utf8");
+    const tables = ["lift_sessions", "training_activities"];
+    for (const table of tables) await pool.query("ALTER TABLE " + table + " DROP COLUMN competition");
+    await pool.query(sql);
+    for (const table of tables) {
+      assert.deepEqual((await pool.query("SELECT competition FROM " + table)).rows, [{ competition: false }]);
+    }
+    await pool.query("UPDATE lift_sessions SET competition = TRUE");
+    await pool.query(sql);
+    assert.equal((await pool.query("SELECT competition FROM lift_sessions")).rows[0].competition, true);
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {

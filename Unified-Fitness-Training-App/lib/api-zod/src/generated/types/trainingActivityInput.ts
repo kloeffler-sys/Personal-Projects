@@ -16,6 +16,7 @@ export interface TrainingActivityInput {
      * @nullable
      */
   durationSeconds?: number | null;
+  competition?: boolean;
   date: string;
   activityType: TrainingActivityInputActivityType;
   /**

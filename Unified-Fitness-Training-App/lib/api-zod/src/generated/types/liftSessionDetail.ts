@@ -12,6 +12,7 @@ export interface LiftSessionDetail {
   clientSessionId: string | null;
   /** @nullable */
   durationSeconds: number | null;
+  competition: boolean;
   /** @nullable */
   name: string | null;
   id: number;

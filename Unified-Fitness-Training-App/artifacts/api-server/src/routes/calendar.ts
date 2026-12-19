@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { db, runsTable, liftSessionsTable, trainingActivitiesTable } from "@workspace/db";
+import type { CalendarDay } from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
@@ -49,15 +50,7 @@ router.get("/calendar", async (req, res): Promise<void> => {
   }
 
   // Build day map
-  type DayEntry = {
-    runs: object[];
-    lifts: object[];
-    activities: object[];
-    totalMiles: number;
-    totalTonnage: number;
-    totalActivityMinutes: number;
-  };
-  const dayMap: Record<string, DayEntry> = {};
+  const dayMap: Record<string, CalendarDay> = {};
 
   const ensureDay = (d: string) => {
     if (!dayMap[d]) dayMap[d] = { runs: [], lifts: [], activities: [], totalMiles: 0, totalTonnage: 0, totalActivityMinutes: 0 };
@@ -91,6 +84,7 @@ router.get("/calendar", async (req, res): Promise<void> => {
     dayMap[d]!.lifts.push({
       id: session.id,
       name: session.name,
+      competition: session.competition,
       durationSeconds: session.durationSeconds,
       notes: session.notes,
       exerciseNames: names,
@@ -100,12 +94,13 @@ router.get("/calendar", async (req, res): Promise<void> => {
 
   for (const activity of trainingActivities) {
     const d = activity.date;
-    if (!dayMap[d]) dayMap[d] = { runs: [], lifts: [], activities: [], totalMiles: 0, totalTonnage: 0, totalActivityMinutes: 0 };
+    ensureDay(d);
     dayMap[d]!.totalActivityMinutes += activity.durationMinutes;
     dayMap[d]!.activities.push({
       id: activity.id,
       durationSeconds: activity.durationSeconds,
       activityType: activity.activityType,
+      competition: activity.competition,
       durationMinutes: activity.durationMinutes,
       distanceMiles: activity.distanceMiles != null ? parseFloat(String(activity.distanceMiles)) : null,
       rpe: activity.rpe,

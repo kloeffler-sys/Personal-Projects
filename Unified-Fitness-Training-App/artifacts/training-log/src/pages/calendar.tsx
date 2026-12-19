@@ -1,14 +1,15 @@
 import { EditSessionLink } from "@/components/edit-session-link"
-import { sessionFetch } from "@workspace/api-client-react"
+import { getCalendar, type CalendarDay, type CalendarRun, type CalendarActivity, type CalendarLift } from "@workspace/api-client-react"
+import { CATEGORIES, activityCategory, categoryDetails, categoryFor } from "@/lib/calendar-categories"
 import { useState, useCallback, useMemo } from "react"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
 import interactionPlugin from "@fullcalendar/interaction"
-import type { EventClickArg, DatesSetArg, EventContentArg } from "@fullcalendar/core"
+import type { EventClickArg, DatesSetArg, EventContentArg, EventInput } from "@fullcalendar/core"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useSearch } from "wouter"
 import { trainingDate } from "@/lib/training"
-import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, CheckCircle2 } from "lucide-react"
+import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, CheckCircle2, Trophy } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -16,61 +17,16 @@ import { compareSessions, validDate, type ScheduledWorkout } from "@workspace/pl
 import { fetchPlans } from "@/lib/plans"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import { planComparison } from "@/lib/plan-links"
+import { plannedDetails } from "@/lib/plan-days"
 import { cn } from "@/lib/utils"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import "./calendar.css"
 
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-interface RunActivity {
-  id: number
-  type: string
-  distanceMiles: number
-  durationSeconds: number
-  notes: string | null
-  avgHr: number | null
-  rpe: number | null
-  treadmill?: boolean
-  inclinePercent?: number | null
-}
-
-interface LiftActivity {
-  id: number
-  name?: string | null
-  durationSeconds?: number | null
-  notes: string | null
-  exerciseNames: string[]
-  tonnage: number
-}
-
-interface OtherActivity {
-  id: number
-  activityType: string
-  durationMinutes: number
-  durationSeconds?: number | null
-  distanceMiles: number | null
-  rpe: number | null
-  notes: string | null
-}
-
-interface DayData {
-  runs: RunActivity[]
-  lifts: LiftActivity[]
-  activities: OtherActivity[]
-  totalMiles: number
-  totalTonnage: number
-}
-
 type ScheduledSession = ScheduledWorkout & { planId: number; planName: string }
+type CalendarWorkout = CalendarRun | CalendarLift | CalendarActivity
 
-const emptyDay: DayData = { runs: [], lifts: [], activities: [], totalMiles: 0, totalTonnage: 0 }
-
-interface CalendarData {
-  year: number
-  month: number
-  days: Record<string, DayData>
-}
+const competitionCategory = categoryDetails("competition")
+const emptyDay: CalendarDay = { runs: [], lifts: [], activities: [], totalMiles: 0, totalTonnage: 0, totalActivityMinutes: 0 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -82,33 +38,27 @@ function formatPace(seconds: number, miles: number): string {
   return `${pm}:${String(psRem).padStart(2, "0")}/mi`
 }
 
-function getRunTypeColor(type: string) {
-  const map: Record<string, string> = {
-    Easy: "#22c55e",
-    Tempo: "#f59e0b",
-    Long: "#3b82f6",
-    Race: "#ef4444",
-    Trail: "#8b5cf6",
-    Interval: "#ec4899",
-    Recovery: "#14b8a6",
+function loggedEvent(date: string, entry: CalendarWorkout) {
+  const key = categoryFor(entry)
+  const kind = "type" in entry ? "run" : "activityType" in entry ? "activity" : "lift"
+  return {
+    id: kind + "-" + entry.id,
+    date,
+    title: workoutTitle(entry),
+    backgroundColor: categoryDetails(key).color,
+    borderColor: "transparent",
+    extendedProps: { kind, date, category: key },
   }
-  return map[type] ?? "#64748b"
 }
 
-const activityLabels: Record<string, string> = {
-  swimming: "Swim",
-  cycling: "Bike",
-  elliptical: "Elliptical",
-  stairmaster: "StairMaster",
-  sauna: "Sauna",
-}
-
-const activityColors: Record<string, string> = {
-  swimming: "#06b6d4",
-  cycling: "#84cc16",
-  elliptical: "#a78bfa",
-  stairmaster: "#f97316",
-  sauna: "#fb7185",
+function workoutTitle(entry: CalendarWorkout) {
+  if ("type" in entry) return entry.distanceMiles.toFixed(1) + " mi • " + entry.type
+  if ("activityType" in entry) {
+    const duration = entry.durationSeconds != null ? formatWorkoutDuration(entry.durationSeconds) : entry.durationMinutes + "m"
+    return activityCategory(entry.activityType).label + " · " + duration
+  }
+  const [first, ...others] = entry.exerciseNames
+  return entry.name?.trim() || (first ? first + (others.length ? " +" + others.length : "") : categoryDetails("lift").label)
 }
 
 // A same-day result is already represented by its scheduled card. On a
@@ -135,60 +85,21 @@ export default function CalendarPage() {
       .map((session) => ({ ...session, planId: plan.id, planName: plan.name })),
   ).sort(compareSessions), [monthKey, plans])
 
-  const { data, isLoading, isError } = useQuery<CalendarData>({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["calendar", year, month],
-    queryFn: async () => {
-      const r = await sessionFetch(`/api/calendar?year=${year}&month=${month}`)
-      if (!r.ok) throw new Error("Failed to load calendar")
-      return r.json()
-    },
+    queryFn: () => getCalendar({ year, month }),
     staleTime: 60_000,
   })
 
   // Build FullCalendar events from day data
   const linked = sameDayResults(planned)
-  const events = data
-    ? Object.entries(data.days).flatMap(([date, day]) => {
-        const evts: object[] = []
-        day.runs.forEach((run) => {
-          if (linked.has("run-" + run.id)) return
-          evts.push({
-            id: `run-${run.id}`,
-            title: `${run.distanceMiles.toFixed(1)} mi • ${run.type}`,
-            date,
-            backgroundColor: getRunTypeColor(run.type),
-            borderColor: "transparent",
-            extendedProps: { kind: "run", date, runId: run.id },
-          })
-        })
-        day.lifts.forEach((lift) => {
-          if (linked.has("lift-" + lift.id)) return
-          evts.push({
-            id: `lift-${lift.id}`,
-            title: lift.name?.trim() || (lift.exerciseNames.length
-              ? lift.exerciseNames[0]! + (lift.exerciseNames.length > 1 ? ` +${lift.exerciseNames.length - 1}` : "")
-              : "Lift"),
-            date,
-            backgroundColor: "#f97316",
-            borderColor: "transparent",
-            extendedProps: { kind: "lift", date, liftId: lift.id },
-          })
-        })
-        day.activities.forEach((activity) => {
-          if (linked.has("activity-" + activity.id)) return
-          const label = activityLabels[activity.activityType] ?? activity.activityType
-          evts.push({
-            id: `activity-${activity.id}`,
-            title: `${label} · ${activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes}m`}`,
-            date,
-            backgroundColor: activityColors[activity.activityType] ?? "#64748b",
-            borderColor: "transparent",
-            extendedProps: { kind: "activity", date, activityId: activity.id },
-          })
-        })
-        return evts
-      })
-    : []
+  const events: EventInput[] = []
+  for (const [date, day] of Object.entries(data?.days ?? {})) {
+    for (const entry of [...day.runs, ...day.lifts, ...day.activities]) {
+      const event = loggedEvent(date, entry)
+      if (!linked.has(event.id)) events.push(event)
+    }
+  }
 
   for (const session of planned) {
     events.push({
@@ -200,7 +111,9 @@ export default function CalendarPage() {
       interactive: true,
       extendedProps: {
         kind: "planned", date: session.date, time: session.time, status: session.status,
-        comparison: session.workout ? planComparison(session.durationMinutes, session.workout) : null,
+        category: categoryFor(session),
+        details: plannedDetails(session, !session.workout),
+        comparison: session.workout ? planComparison(session.durationMinutes, session.workout, session.distanceMiles) : null,
       },
     })
   }
@@ -239,29 +152,21 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <span className="rounded border border-dashed border-primary/70 bg-primary/5 p-0.5 text-primary"><CalendarClock className="size-3" /></span>
+      <ul aria-label="Calendar legend"
+        className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-[11px] font-medium text-muted-foreground max-sm:justify-between sm:gap-x-4 sm:text-xs [&>li]:flex [&>li]:items-center [&>li]:gap-1 [&>li]:whitespace-nowrap">
+        <li>
+          <span className="rounded border border-dashed border-primary/70 bg-primary/5 p-px text-primary"><CalendarClock className="size-3" aria-hidden /></span>
           Planned
-        </span>
-        <span className="flex items-center gap-1.5"><CheckCircle2 className="size-3.5 text-emerald-500" />Completed</span>
-        <span className="line-through">Skipped</span>
-        {[
-          { label: "Easy", color: "#22c55e" }, { label: "Tempo", color: "#f59e0b" },
-          { label: "Long", color: "#3b82f6" }, { label: "Race", color: "#ef4444" },
-          { label: "Trail", color: "#8b5cf6" }, { label: "Interval", color: "#ec4899" },
-          { label: "Lift", color: "#f97316" },
-          { label: "Swim", color: "#06b6d4" }, { label: "Bike", color: "#84cc16" },
-          { label: "Elliptical", color: "#a78bfa" }, { label: "StairMaster", color: "#f97316" },
-          { label: "Sauna", color: "#fb7185" },
-        ].map(({ label, color }) => (
-          <span key={label} className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm shrink-0" style={{ backgroundColor: color }} />
+        </li>
+        <li><CheckCircle2 className="size-3.5 text-emerald-500" aria-hidden />Completed</li>
+        <li className="line-through">Skipped</li>
+        {CATEGORIES.map(({ key, label, color }) => (
+          <li key={key}>
+            <span className="size-2 rounded-sm shrink-0 sm:size-2.5" style={{ backgroundColor: color }} />
             {label}
-          </span>
+          </li>
         ))}
-      </div>
+      </ul>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Calendar */}
@@ -317,43 +222,82 @@ export default function CalendarPage() {
 
 function renderEventContent(arg: EventContentArg) {
   if (arg.event.extendedProps.kind === "planned") {
-    const time = arg.event.extendedProps.time as string | undefined
-    const label = (time ? time + " · " : "") + arg.event.title
-    const { status, comparison } = arg.event.extendedProps
+    const { status, comparison, details, time } = arg.event.extendedProps
     const completed = status === "completed"
     const skipped = status === "skipped"
-    const Icon = completed ? CheckCircle2 : CalendarClock
-    const state = completed ? "Completed" : skipped ? "Skipped" : "Planned"
+    const competition = !completed && !skipped && arg.event.extendedProps.category === "competition"
+    const Icon = completed ? CheckCircle2 : competition ? Trophy : CalendarClock
+    const state = completed ? "Completed" : skipped ? "Skipped" : competition ? "Planned competition" : "Planned"
     return (
-      <div className={cn("rounded border px-1 py-0.5 text-[11px] font-medium",
+      <div className={cn("space-y-0.5 rounded border px-px py-1 text-[10px] font-medium leading-tight max-sm:text-center max-sm:tracking-tight sm:px-1 sm:text-[11px]",
           completed ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
             : skipped ? "border-transparent text-muted-foreground line-through"
+            : competition ? "border-dashed text-red-800 dark:text-red-300"
             : "border-dashed border-primary/70 bg-primary/5 text-primary")}
-        title={[state, label, comparison].filter(Boolean).join(" · ")}>
-        <span className="flex items-center gap-1">
+        style={competition ? { borderColor: competitionCategory.color, backgroundColor: competitionCategory.color + "14" } : undefined}
+        title={[state, time, arg.event.title, details, comparison].filter(Boolean).join(" · ")}>
+        <span className="flex items-center gap-1 max-sm:flex-col max-sm:gap-0.5">
           <Icon className="size-3 shrink-0" aria-hidden />
           <span className="sr-only">{state} </span>
-          <span className="truncate">{label}</span>
+          <span className="line-clamp-2 min-w-0 max-w-full whitespace-normal break-words font-bold">{arg.event.title}</span>
         </span>
-        {comparison && <span className="block truncate">{comparison}</span>}
+        {time && <span className="block">{time}</span>}
+        <EventMetrics text={details} />
+        {comparison && <EventMetrics text={comparison} />}
       </div>
     )
   }
-  const color = arg.event.backgroundColor
+  const { category, kind } = arg.event.extendedProps
+  const competition = category === "competition"
+  const label = competition ? competitionCategory.label + " · " + arg.event.title : arg.event.title
   return (
-    <div
-      className="px-1.5 py-0.5 rounded text-[11px] font-medium truncate cursor-pointer"
-      style={{ backgroundColor: `light-dark(color-mix(in srgb, ${color} 58%, black), ${color})`, color: "#fff" }}
-    >
-      {arg.event.title}
+    <div className={cn("flex items-center justify-center gap-0.5 px-0.5 py-0.5 text-[11px] font-semibold leading-tight max-sm:min-h-11 max-sm:flex-col sm:justify-start sm:gap-1 sm:px-1",
+      category === "unknown" ? "text-white" : "text-slate-950")} title={label}>
+      {competition && <><Trophy className="size-3 shrink-0" aria-hidden /><span className="sr-only">{competitionCategory.label} </span></>}
+      <span className="min-w-0 max-w-full max-sm:text-center max-sm:text-[10px] max-sm:tracking-tight">
+        {kind === "lift"
+          ? <span className="line-clamp-2 whitespace-normal break-words">{arg.event.title}</span>
+          : <EventMetrics text={arg.event.title} separator={kind === "run" ? " • " : " · "} compact />}
+      </span>
     </div>
+  )
+}
+
+// Keep distances and units together. In narrow month cells, stack each
+// detail instead of leaving separators stranded at the ends of lines.
+function EventMetrics({ text, separator = " · ", compact = false }: { text: string; separator?: string; compact?: boolean }) {
+  return (
+    <span className="block whitespace-normal">
+      {text.split(separator).map((part, i) => (
+        <span key={i} className="max-sm:block">
+          {i > 0 && <span className="max-sm:sr-only">{separator}</span>}
+          <span className={cn("inline-block max-w-full align-top", compact ? "truncate" : "break-words text-balance")}>{part}</span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function CategoryChip({ entry }: { entry: CalendarWorkout }) {
+  const { key, label, color } = categoryDetails(categoryFor(entry))
+  const competition = key === "competition"
+  const sport = "activityType" in entry ? activityCategory(entry.activityType).label : null
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+      <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5"
+        style={{ backgroundColor: color + "26", color: "color-mix(in srgb, " + color + " 38%, hsl(var(--foreground)))" }}>
+        {competition && <Trophy className="size-3" aria-hidden />}
+        {"type" in entry ? entry.type : competition ? label : sport ?? label}
+      </span>
+      {competition && sport}
+    </span>
   )
 }
 
 // ─── Day detail panel ─────────────────────────────────────────────────────────
 
 function DayDetailPanel({ date, day, planned, onClose }: {
-  date: string; day: DayData; planned: ScheduledSession[]; onClose: () => void
+  date: string; day: CalendarDay; planned: ScheduledSession[]; onClose: () => void
 }) {
   const d = new Date(date + "T12:00:00")
   const linked = sameDayResults(planned)
@@ -435,12 +379,7 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             {other.runs.map((run) => (
               <div key={run.id} className="bg-muted/30 rounded-lg p-3 space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className="text-xs font-bold px-2 py-0.5 rounded-full"
-                    style={{ backgroundColor: getRunTypeColor(run.type) + "33", color: `light-dark(hsl(var(--foreground)), ${getRunTypeColor(run.type)})` }}
-                  >
-                    {run.type}
-                  </span>
+                  <CategoryChip entry={run} />
                   <EditSessionLink kind="run" id={run.id} from="calendar" />
                   <Link href={`/workout?tab=history&run=${run.id}`}>
                     <span className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-0.5">
@@ -476,9 +415,10 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             </p>
             {other.lifts.map((lift) => (
               <div key={lift.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
+                {lift.competition && <CategoryChip entry={lift} />}
                 {lift.name?.trim() && <p className="text-sm font-semibold break-words">{lift.name}</p>}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-mono text-orange-400 font-bold">
+                  <span className="text-xs font-mono font-bold">
                     {lift.durationSeconds != null && <>{formatWorkoutDuration(lift.durationSeconds)} · </>}
                     {lift.tonnage >= 1000 ? `${(lift.tonnage / 1000).toFixed(1)}k` : lift.tonnage} lbs volume
                   </span>
@@ -491,7 +431,7 @@ function DayDetailPanel({ date, day, planned, onClose }: {
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {lift.exerciseNames.map((name) => (
-                    <span key={name} className="text-xs bg-orange-500/10 text-orange-300 px-1.5 py-0.5 rounded">
+                    <span key={name} className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
                       {name}
                     </span>
                   ))}
@@ -511,35 +451,29 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Activity className="size-3" /> Cross-training & recovery
             </p>
-            {other.activities.map((activity) => {
-              const label = activityLabels[activity.activityType] ?? activity.activityType
-              const color = activityColors[activity.activityType] ?? "#64748b"
-              return (
-                <div key={activity.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ color: `light-dark(hsl(var(--foreground)), ${color})`, backgroundColor: `${color}22` }}>
-                      {label}
-                    </span>
-                    <span className="text-xs font-mono font-semibold">
-                      {activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes} min`}
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3">
-                    {activity.distanceMiles != null && <span>{activity.distanceMiles.toFixed(2)} mi</span>}
-                    {activity.rpe != null && <span>RPE {activity.rpe}</span>}
-                    <EditSessionLink kind="activity" id={activity.id} from="calendar" />
-                    <Link href={`/workout?tab=history&activity=${activity.id}`} className="ml-auto flex items-center gap-0.5 hover:text-primary">
-                      View <ArrowRight className="size-3" />
-                    </Link>
-                  </div>
-                  {activity.notes && (
-                    <p className="text-xs text-muted-foreground italic border-t border-border/40 pt-1 leading-relaxed">
-                      {activity.notes}
-                    </p>
-                  )}
+            {other.activities.map((activity) => (
+              <div key={activity.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CategoryChip entry={activity} />
+                  <span className="text-xs font-mono font-semibold">
+                    {activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes} min`}
+                  </span>
                 </div>
-              )
-            })}
+                <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3">
+                  {activity.distanceMiles != null && <span>{activity.distanceMiles.toFixed(2)} mi</span>}
+                  {activity.rpe != null && <span>RPE {activity.rpe}</span>}
+                  <EditSessionLink kind="activity" id={activity.id} from="calendar" />
+                  <Link href={`/workout?tab=history&activity=${activity.id}`} className="ml-auto flex items-center gap-0.5 hover:text-primary">
+                    View <ArrowRight className="size-3" />
+                  </Link>
+                </div>
+                {activity.notes && (
+                  <p className="text-xs text-muted-foreground italic border-t border-border/40 pt-1 leading-relaxed">
+                    {activity.notes}
+                  </p>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </CardContent>
