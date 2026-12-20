@@ -99,6 +99,7 @@
   --sidebar-ring: 221.2 83.2% 53.3%;
   
   --plot-lift: #b3420b;
+  --plot-scheduled: #00734d;
   --plot-run-plan: #036e90;
   --plot-lift-plan: #7140cd;
   --radius: 0.5rem;
@@ -135,6 +136,7 @@
   --destructive-foreground: 210 40% 98%;
   
   --plot-lift: hsl(var(--accent));
+  --plot-scheduled: #5ee9ac;
   --plot-run-plan: #38bdf8;
   --plot-lift-plan: #a78bfa;
   --chart-1: 220 70% 50%;

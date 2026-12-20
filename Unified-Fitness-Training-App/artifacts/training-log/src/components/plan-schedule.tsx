@@ -3,6 +3,8 @@ import { CalendarDays, Copy, Plus, Trash2 } from "lucide-react"
 import { addDays, allowsDistance, plannedRunTypes, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { CompetitionField } from "@/components/competition-field"
+import { CopyWeekDialog } from "@/components/copy-week-dialog"
+import { mondayOf } from "@/lib/dashboard-activities"
 import { ScheduledWorkoutActions, ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import type { TrainingPlan } from "@/lib/plans"
 import { Input } from "@/components/ui/input"
@@ -40,6 +42,8 @@ export function PlanSchedule({
   const outside = sessions.filter(s => !contains(s.date))
   const onDay = sessionsForDay(visible, day)
   const saved = new Map(savedPlan?.programming.sessions.map(session => [session.id, session]))
+  const lastMonday = mondayOf(from, 1)
+  const hasPreviousWeek = outside.some(s => s.date >= lastMonday && s.date < mondayOf(from))
   const counts = new Map<string, number>()
   for (const session of visible) counts.set(session.date, (counts.get(session.date) ?? 0) + 1)
 
@@ -105,6 +109,20 @@ export function PlanSchedule({
     onChange(duplicateSession(sessions, session.id, id, contains(session.date) ? session.date : day))
   }
 
+  function copyWeekButton(sourceMonday: string) {
+    return <CopyWeekDialog sourceMonday={sourceMonday} sessions={sessions} saved={saved} window={range} planEnd={target}
+      newId={source => {
+        const id = randomUuid()
+        if (editedNames.has(source.id)) onNameEdit(id)
+        return id
+      }}
+      onCopy={(next, destination, message) => {
+        setSelectedDate(destination)
+        setNotice({ message })
+        onChange(next)
+      }} />
+  }
+
   if (from > to) return <p className="text-sm">This plan has ended. Your outline and saved sessions will stay in your history.</p>
   return <div className="space-y-4">
     <div>
@@ -149,6 +167,7 @@ export function PlanSchedule({
     </div>
     {outside.length > 0 && <details className="rounded-xl border px-3 text-sm">
       <summary className="cursor-pointer py-3 font-medium">Copy from outside this window ({outside.length})</summary>
+      {hasPreviousWeek && <div className="mb-3">{copyWeekButton(lastMonday)}</div>}
       <p className="text-xs text-muted-foreground">Copies go to {dayHeading(day)}. The original stays on the calendar.</p>
       <ul className="mt-2 max-h-64 divide-y overflow-auto">
         {outside.map((session, index) => <li key={session.id} className="flex items-center justify-between gap-2 py-1">
@@ -162,10 +181,14 @@ export function PlanSchedule({
     </details>}
     <section id="selected-day-sessions" aria-labelledby="selected-day-heading" className="min-w-0 space-y-3 rounded-xl border bg-background/40 p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="selected-day-heading" aria-live="polite" className="font-semibold">{dayHeading(day)}</h3>
-        <Button type="button" size="sm" data-testid="add-plan-session" className="gap-1.5" onClick={addSession}>
-          <Plus aria-hidden className="size-4" /> Add session on {shortDay(day)}
-        </Button>
+        <h3 id="selected-day-heading" tabIndex={-1} aria-live="polite" className="scroll-mt-20 font-semibold outline-none">{dayHeading(day)}</h3>
+        <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow max-sm:[&>button]:px-2">
+          <Button type="button" size="sm" data-testid="add-plan-session" aria-label={"Add session on " + shortDay(day)}
+            className="gap-1.5 max-sm:h-11" onClick={addSession}>
+            <Plus aria-hidden className="size-4" /> Add session
+          </Button>
+          {copyWeekButton(mondayOf(day))}
+        </div>
       </div>
       {notice && !notice.sessionId && <p role="status" className="text-sm text-primary">{notice.message}</p>}
       {!onDay.length && <p className="text-sm text-muted-foreground">Rest day. Nothing planned.</p>}

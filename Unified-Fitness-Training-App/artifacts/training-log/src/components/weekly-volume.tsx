@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "wouter"
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
@@ -11,13 +11,15 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { mondayOf } from "@/lib/dashboard-activities"
 import { fetchPlans } from "@/lib/plans"
-import { activePlanForSport, chartMetrics, loggedWeeks, volumeSeries, type WeeklyActual } from "@/lib/plan-volume"
+import { activePlanForSport, chartMetrics, hasWeeklyTarget, loggedWeeks, volumeSeries, type WeeklyActual } from "@/lib/plan-volume"
 import { localDateInput, trainingDate } from "@/lib/training"
 import { sportNames, type Sport } from "@/workout/model"
 import { SportIcon } from "@/workout/shared"
 
 type Metric = VolumeMetric | "tonnage"
-type Point = { week: string; actual: number | null; target: number | null }
+type VolumePoint = ReturnType<typeof volumeSeries>[number]
+// Tonnage supplies only the actual series.
+type Point = Pick<VolumePoint, "week" | "actual" | "target"> & Partial<VolumePoint>
 
 function label(metric: Metric, sport: Sport) {
   if (metric === "miles") return sport === "run" ? "Weekly Mileage" : "Weekly distance"
@@ -36,61 +38,122 @@ function tick(value: number, metric: Metric) {
   return number + { miles: " mi", minutes: " min", sessions: "", tonnage: " lb" }[metric]
 }
 
-function WeekTooltip({ point, metric, planned }: { point: Point; metric: Metric; planned: boolean }) {
-  const { week, actual, target } = point
-  return <div className="space-y-1 rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg">
-    <p className="font-semibold">Week of {trainingDate(week).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</p>
-    <p className="flex justify-between gap-4">Actual <span className="tabular-nums">{actual == null ? "—" : quantity(actual, metric)}</span></p>
-    {planned && <p className="flex justify-between gap-4">Target <span className="tabular-nums">{target == null ? "—" : quantity(target, metric)}</span></p>}
-    {actual != null && target != null && target > 0 &&
-      <p className="font-medium text-primary">{Math.round(actual / target * 100)}% of target</p>}
+type Breakdown = { point: Point; metric: Metric; showTarget: boolean }
+
+function WeekBreakdown({ point, metric, showTarget, inline = false }: Breakdown & { inline?: boolean }) {
+  const { actual, scheduled, projected, target, missing } = point
+  const rows: [string, number | null][] = []
+  if (scheduled == null) rows.push(["Actual", actual])
+  else if (actual == null) rows.push(["Scheduled", scheduled])
+  else rows.push([inline ? "Done" : "Done so far", actual],
+    [inline ? "Scheduled" : "Still scheduled", scheduled], ["Projected", projected ?? null])
+  if (showTarget) rows.push(["Target", target])
+  const amount = projected ?? actual
+  const percent = amount != null && target != null && target > 0
+    ? <span className="font-medium text-primary">{Math.round(amount / target * 100)}% of target</span> : null
+  return <>
+    {inline && <div className="flex justify-between gap-2 text-sm font-semibold">This week {percent}</div>}
+    <dl className={inline ? "flex flex-wrap gap-x-3 gap-y-2" : "space-y-1"}>
+      {rows.map(([name, value]) => <div key={name} className={inline ? "min-w-fit flex-1" : "flex justify-between gap-3"}>
+        <dt className={inline ? "text-xs text-muted-foreground" : undefined}>{name}</dt>
+        <dd className={inline ? "font-semibold tabular-nums" : "text-right tabular-nums"}>
+          {value == null ? "—" : inline && metric === "sessions" ? value : quantity(value, metric)}
+        </dd>
+      </div>)}
+    </dl>
+    {!inline && percent}
+    {!!missing && <p className="text-xs text-muted-foreground">
+      {missing} {missing === 1 ? "session has" : "sessions have"} no {metric === "miles" ? "distance" : "duration"} set
+    </p>}
+  </>
+}
+
+function WeekTooltip(props: Breakdown) {
+  const date = trainingDate(props.point.week).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  return <div className="max-w-52 space-y-1 whitespace-normal rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg">
+    <p className="font-semibold">Week of {date}</p>
+    <WeekBreakdown {...props} />
   </div>
 }
 
-function WeeklyPlot({ sport, metric, points, today }: {
-  sport: Sport; metric: Metric; points: Point[]; today?: string
+function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
+  sport: Sport; metric: Metric; points: Point[]; today?: string; showTarget?: boolean
 }) {
   const actual = sport === "strength" ? "var(--plot-lift)" : "hsl(var(--primary))"
   const target = sport === "strength" ? "var(--plot-lift-plan)" : "var(--plot-run-plan)"
+  const scheduled = "var(--plot-scheduled)"
+  const hatch = useId()
+  const showScheduled = points.some(p => p.scheduled != null)
+  // On touch screens Recharts' hover handler can focus the first week on tap.
+  const tap = showScheduled && window.matchMedia("(hover: none)").matches
+  const [tappedWeek, setTappedWeek] = useState<string | null>(null)
+  const current = showScheduled && today && points.find(p => p.week === mondayOf(today))
   const title = label(metric, sport)
   return <section className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="flex items-center gap-2 text-lg font-bold">
         <SportIcon sport={sport} className="size-8" />{title}
       </h3>
-      {today && <div className="flex items-center gap-4 text-xs text-muted-foreground">
+      {today && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <span className={sport === "run" ? "h-0.5 w-6" : "h-3 w-4 rounded-sm"} style={{ background: actual }} />Actual
         </span>
-        <span className="flex items-center gap-1.5">
+        {showScheduled && <span className="flex items-center gap-1.5">
+          {sport === "run"
+            ? <span className="relative w-6 border-t-2 border-dotted border-[var(--plot-scheduled)]">
+                <span className="absolute -top-[5px] left-2 size-2 rounded-full border-2 border-[var(--plot-scheduled)] bg-card" />
+              </span>
+            : <span className="h-3 w-4 rounded-sm" style={{ background: "repeating-linear-gradient(135deg, var(--plot-scheduled) 0 2px, transparent 2px 4px)" }} />}
+          Scheduled
+        </span>}
+        {showTarget && <span className="flex items-center gap-1.5">
           <span className="w-6 border-t-2 border-dashed" style={{ borderColor: target }} />Plan target
-        </span>
+        </span>}
       </div>}
     </div>
-    <div className="h-64 w-full min-w-0 sm:h-[280px]" aria-label={sportNames[sport] + " " + title.toLowerCase()}>
+    <div className="h-64 w-full min-w-0 sm:h-[280px]" aria-label={sportNames[sport] + " " + title.toLowerCase()}
+      onBlur={() => setTappedWeek(null)}
+      onKeyDown={event => { if (event.key === "Escape") setTappedWeek(null) }}>
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-        <ComposedChart data={points} margin={{ top: today ? 24 : 6, right: 20, bottom: 6, left: 0 }} accessibilityLayer>
+        <ComposedChart data={points} margin={{ top: today ? 24 : 6, right: 20, bottom: 6, left: 0 }} accessibilityLayer
+          onClick={tap ? ({ activeLabel }) => setTappedWeek(last => last === activeLabel ? null : activeLabel ?? null) : undefined}>
+          {showScheduled && sport !== "run" && <defs>
+            <pattern id={hatch} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="5" height="5" fill={scheduled} fillOpacity={0.2} />
+              <rect width="2" height="5" fill={scheduled} />
+            </pattern>
+          </defs>}
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
           <XAxis dataKey="week" stroke="hsl(var(--muted-foreground))" fontSize={11} minTickGap={18} tickMargin={8}
             tickFormatter={date => trainingDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric" })} />
           <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} width={metric === "sessions" ? 28 : 60}
             allowDecimals={metric !== "sessions" || points.some(p => p.target != null && !Number.isInteger(p.target))}
             tickFormatter={value => tick(value, metric)} />
-          <Tooltip filterNull={false} cursor={sport === "run" ? { stroke: "hsl(var(--border))" } : { fill: "hsl(var(--muted) / 0.3)" }}
+          <Tooltip trigger={tap ? "click" : "hover"} active={tap ? !!tappedWeek : undefined} filterNull={false}
+            cursor={sport === "run" ? { stroke: "hsl(var(--border))" } : { fill: "hsl(var(--muted) / 0.3)" }}
             content={({ active, payload }) => {
               const point: Point | undefined = payload?.[0]?.payload
-              return active && point ? <WeekTooltip point={point} metric={metric} planned={!!today} /> : null
+              return active && point ? <WeekTooltip point={point} metric={metric} showTarget={showTarget} /> : null
             }} />
           {today && <ReferenceLine x={mondayOf(today)} stroke="hsl(var(--muted-foreground))" strokeDasharray="3 3"
             label={{ value: "Today", position: "top", fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />}
           {sport === "run" ? <Line type="monotone" dataKey="actual" name="Actual" stroke={actual} strokeWidth={2.5}
             dot={{ r: 3, fill: actual, strokeWidth: 0 }} isAnimationActive={false} /> :
-            <Bar dataKey="actual" name="Actual" fill={actual} maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false} />}
-          {today && <Line type="stepAfter" dataKey="target" name="Plan target" stroke={target} strokeWidth={2.5}
+            <Bar dataKey="actual" name="Actual" fill={actual} stackId={showScheduled ? "volume" : undefined}
+              maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false} />}
+          {showScheduled && sport !== "run" && <Bar dataKey="scheduled" name="Scheduled" stackId="volume"
+            fill={"url(#" + hatch + ")"} maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false} />}
+          {showTarget && <Line type="stepAfter" dataKey="target" name="Plan target" stroke={target} strokeWidth={2.5}
             strokeDasharray="6 4" dot={{ r: 2.5, fill: target, strokeWidth: 0 }} isAnimationActive={false} />}
+          {showScheduled && sport === "run" && <Line type="linear" dataKey="projected" name="Scheduled"
+            stroke={scheduled} strokeDasharray="1 5" strokeLinecap="round" strokeWidth={2.5}
+            dot={{ r: 3.5, fill: "hsl(var(--card))", strokeDasharray: "none", strokeWidth: 2 }} isAnimationActive={false} />}
         </ComposedChart>
       </ResponsiveContainer>
     </div>
+    {current && <div className="space-y-2 border-t border-border pt-3">
+      <WeekBreakdown point={current} metric={metric} showTarget={showTarget} inline />
+    </div>}
   </section>
 }
 
@@ -106,6 +169,7 @@ export function WeeklyVolume({ sport, actuals }: { sport: Sport; actuals: Weekly
   const today = localDateInput()
   const plans = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 60_000 })
   const plan = activePlanForSport(plans.data ?? [], sport, today)
+  const showTarget = !!plan && hasWeeklyTarget(plan, sport)
   const current = plan ?? activePlanForSport(plans.data ?? [], null, today)
   const metrics = chartMetrics(plan, sport, today)
   // The stats endpoints already supply mileage and strength session counts.
@@ -134,11 +198,11 @@ export function WeeklyVolume({ sport, actuals }: { sport: Sport; actuals: Weekly
           Show plan ahead <Switch checked={ahead} onCheckedChange={setAhead} />
         </label>
       </div>}
-      {metrics.map(metric => <WeeklyPlot key={metric} sport={sport} metric={metric} today={plan ? today : undefined}
+      {metrics.map(metric => <WeeklyPlot key={metric} sport={sport} metric={metric} today={plan ? today : undefined} showTarget={showTarget}
         points={volumeSeries(weeks, plan, sport, metric, today, ahead)} />)}
       {plans.isError ? <p role="alert" className="text-sm text-muted-foreground">
         Couldn’t load plan targets. <button className="underline" onClick={() => plans.refetch()}>Try again</button>
-      </p> : !plan && <p className="text-sm text-muted-foreground">
+      </p> : !showTarget && <p className="text-sm text-muted-foreground">
         <Link className="font-medium text-primary underline underline-offset-4"
           href={current ? "/progress?tab=plans&edit=" + current.id + "&step=volume" : "/progress?tab=plans&new=1"}>
           {current ? "Add weekly targets" : "Create a plan"}

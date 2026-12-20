@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { programmingWindow, sessionSchema } from "../../../lib/planning/src/index.ts"
 import {
-  addSessionToDay, changeRunType, changeSessionSport, duplicateSession, firstInvalidSession, plannedDetails,
+  addSessionToDay, changeRunType, changeSessionSport, copyWeek, duplicateSession, firstInvalidSession, plannedDetails,
   scheduleCells, selectedDay, sessionErrors, sessionsForDay,
 } from "../src/lib/plan-days.ts"
 
@@ -108,6 +108,112 @@ test("duplicate inserts a fresh schedule entry and leaves completed, skipped and
     assert.deepEqual(duplicateSession(before, source.id, id, selected)[2], { ...tempo, id, date: selected })
     assert.equal(duplicateSession(before, "missing", id), before)
   }
+})
+
+const weekOptions = {
+  sourceMonday: "2026-03-02", weeks: 1, mode: "add", window: windowFor("2026-03-09", "weeks", 4),
+  planEnd: "2026-05-31", newId: () => crypto.randomUUID(),
+}
+const mixedWeek = [
+  { ...tempo, date: "2026-03-02", competition: false },
+  { id: crypto.randomUUID(), date: "2026-03-04", sport: "strength", title: "Legs", time: "18:00" },
+  { id: crypto.randomUUID(), date: "2026-03-06", sport: "cycling", title: "Hills", distanceMiles: 20 },
+  { ...newRun, id: crypto.randomUUID(), date: "2026-03-08", title: "Spring 10K", competition: true },
+].map(Object.freeze)
+
+test("copy week repeats all fields and weekdays across Chicago DST, including sessions before the window", () => {
+  const previousSunday = { ...newRun, id: crypto.randomUUID(), date: "2026-03-01" }
+  const nextMonday = { ...newRun, id: crypto.randomUUID(), date: "2026-03-09" }
+  const before = Object.freeze([previousSunday, ...mixedWeek, nextMonday])
+  const { sessions, copied, skipped } = copyWeek(before, weekOptions)
+  assert.equal(copied, 4)
+  assert.equal(skipped, 0)
+  assert.equal(sessions.length, before.length + 4)
+  before.forEach((s, i) => assert.equal(sessions[i], s))
+  assert.equal(new Set(sessions.map(s => s.id)).size, sessions.length)
+  const dates = ["2026-03-09", "2026-03-11", "2026-03-13", "2026-03-15"]
+  sessions.slice(before.length).forEach((s, i) => {
+    assert.deepEqual(s, { ...mixedWeek[i], id: s.id, date: dates[i] })
+    assert.deepEqual(sessionSchema.parse(s), s)
+  })
+})
+
+test("three weeks of fresh planned sessions carry no outcomes, links or skip reasons across Auckland DST", () => {
+  const before = [
+    { ...tempo, date: "2026-03-30", status: "completed", workout: { workoutId: 7 }, planId: 3 },
+    { ...newRun, id: crypto.randomUUID(), date: "2026-04-05", status: "skipped", skipReason: "Rest" },
+  ]
+  const { sessions, copied, skipped } = copyWeek(before, {
+    ...weekOptions, sourceMonday: "2026-03-30", weeks: 3, window: windowFor("2026-04-06", "weeks", 3),
+  })
+  assert.equal(copied, 6)
+  assert.equal(skipped, 0)
+  assert.equal(new Set(sessions.map(s => s.id)).size, 8)
+  const dates = ["2026-04-06", "2026-04-12", "2026-04-13", "2026-04-19", "2026-04-20", "2026-04-26"]
+  sessions.slice(2).forEach((s, i) => {
+    assert.deepEqual(s, { ...(i % 2 ? newRun : tempo), id: s.id, date: dates[i] })
+  })
+})
+
+test("copy week counts dates before and after the window and after the plan end, issuing IDs only for copies", () => {
+  for (const limits of [{ window: windowFor("2026-03-11", "weeks", 1), planEnd: "2026-03-13" },
+    { window: { from: "2026-03-11", to: "2026-03-13" } }]) {
+    const issuedFor = []
+    const result = copyWeek(mixedWeek, {
+      ...weekOptions, ...limits, newId: source => { issuedFor.push(source.id); return crypto.randomUUID() },
+    })
+    assert.equal(result.copied, 2)
+    assert.equal(result.skipped, 2)
+    assert.deepEqual(issuedFor, [mixedWeek[1].id, mixedWeek[2].id])
+    assert.deepEqual(result.sessions.slice(-2).map(s => s.date), ["2026-03-11", "2026-03-13"])
+  }
+})
+
+test("replace edits only planned sessions in writable destination weeks and preserves saved outcomes by identity", () => {
+  const entry = (date, fields = {}) => Object.freeze({ ...newRun, date, id: crypto.randomUUID(), ...fields })
+  const savedLift = Object.freeze(changeSessionSport(entry("2026-03-11"), "strength"))
+  const savedSkip = entry("2026-03-12")
+  const kept = [
+    ...mixedWeek, entry("2026-03-09"), entry("2026-03-10", { status: "completed" }),
+    savedLift, savedSkip, entry("2026-03-13", { status: "skipped" }),
+    entry("2026-03-14", { workout: { workoutId: 4 } }), entry("2026-03-15"), entry("2026-03-16"),
+  ]
+  const before = Object.freeze([...kept, entry("2026-03-10", { status: "planned" }), entry("2026-03-14")])
+  const saved = new Map([
+    [savedLift.id, { ...savedLift, status: "completed", workout: { workoutId: 2 } }],
+    [savedSkip.id, { ...savedSkip, status: "skipped" }],
+  ])
+  const result = copyWeek(before, { ...weekOptions, mode: "replace", saved,
+    window: { from: "2026-03-10", to: "2026-03-16" }, planEnd: "2026-03-14" })
+  assert.equal(result.copied, 2)
+  assert.equal(result.skipped, 2)
+  assert.equal(result.sessions.length, kept.length + 2)
+  kept.forEach((s, i) => assert.equal(result.sessions[i], s))
+})
+
+test("replace leaves an existing week intact if no source sessions fit that week", () => {
+  const monday = { ...newRun, id: crypto.randomUUID(), date: "2026-03-16" }
+  const sunday = mixedWeek[3]
+  const options = { ...weekOptions, mode: "replace", weeks: 2, window: windowFor("2026-03-10", "weeks", 1) }
+  const result = copyWeek([sunday, monday], options)
+  assert.equal(result.copied, 1)
+  assert.equal(result.skipped, 1)
+  assert.equal(result.sessions[1], monday)
+  assert.equal(result.sessions[2].date, "2026-03-15")
+  assert.deepEqual(copyWeek([monday], options), { sessions: [monday], copied: 0, skipped: 0 })
+})
+
+test("replace across four weeks preserves planned sessions after the last destination", () => {
+  const source = mixedWeek[0]
+  const destinations = ["2026-03-09", "2026-03-16", "2026-03-23", "2026-03-30"]
+  const planned = [...destinations, "2026-04-06"].map(date => ({ ...newRun, id: crypto.randomUUID(), date }))
+  const result = copyWeek([source, ...planned], {
+    ...weekOptions, weeks: 4, mode: "replace", window: windowFor("2026-03-09", "month"),
+  })
+  assert.equal(result.copied, 4)
+  assert.equal(result.skipped, 0)
+  assert.deepEqual(result.sessions.slice(0, 2), [source, planned.at(-1)])
+  assert.deepEqual(result.sessions.slice(2).map(s => s.date), destinations)
 })
 
 test("save recovery finds the first bad session and field, including a session on a different day", () => {

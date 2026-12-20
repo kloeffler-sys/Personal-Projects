@@ -515,6 +515,18 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(before.activities.length, 1);
     assert.equal(before.totalActivityMinutes, 38);
 
+    // Another client resolved these sessions after the builder loaded the original plan.
+    for (const index of [1, 3]) {
+      const response = await put(path, {
+        ...body, updatedAt: plan.updatedAt, protectOutcomes: true,
+        programming: { ...body.programming, sessions: sessions.filter((_, i) => i !== index) },
+      });
+      assert.equal(response.status, 409);
+      assert.match((await response.json()).error, /completed or skipped/);
+    }
+    assert.equal((await session(1)).status, "skipped");
+    assert.equal((await session(3)).workout.workoutId, run.workoutId);
+
     // A link cannot be kept after a sport change or a stale write.
     const original = await get(path);
     const edit = changes => put(path, { ...body, updatedAt: original.updatedAt, programming: { ...body.programming, sessions: changes } });
