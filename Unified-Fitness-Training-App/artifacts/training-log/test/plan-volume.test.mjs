@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  activePlanForSport, chartMetrics, loggedWeeks, planWeekForChartWeek, volumeSeries, weeklyTarget,
+  activePlanForSport, chartMetrics, loggedWeeks, planWeekForChartWeek, scheduledWeeks, volumeSeries, weeklyTarget,
 } from "../src/lib/plan-volume.ts"
 
 const goal = (sport, metric, value) => ({ sport, metric, value })
@@ -81,4 +81,95 @@ test("run and strength logs count each session, sum exact durations and omit fut
   assert.deepEqual([...totals], [
     ["2026-03-02", { seconds: 66, sessions: 2 }], ["2026-03-09", { seconds: 0, sessions: 1 }],
   ])
+})
+
+const scheduled = (date, fields = {}) => ({ date, sport: "run", status: "planned", ...fields })
+const withSessions = (...sessions) => ({ ...plan, programming: { sessions } })
+
+test("scheduled volume includes only uncompleted plans starting today, separated by sport and metric", () => {
+  const today = "2026-03-10"
+  const week = "2026-03-09"
+  const mixed = withSessions(
+    scheduled(week, { distanceMiles: 10 }),
+    scheduled(today, { status: "completed", distanceMiles: 4 }),
+    scheduled(today, { status: "skipped", distanceMiles: 3 }),
+    scheduled(today, { distanceMiles: 3.1, durationMinutes: 20 }),
+    scheduled("2026-03-11", { distanceMiles: 6.2 }),
+    scheduled("2026-03-12", { durationMinutes: 50 }),
+    scheduled("2026-03-14"),
+    scheduled("2026-03-15", { sport: "cycling", distanceMiles: 20, durationMinutes: 90 }),
+    scheduled("2026-03-15", { sport: "swimming", distanceMiles: 1, durationMinutes: 40 }),
+    scheduled("2026-03-15", { sport: "strength" }),
+  )
+  function total(sport, metric) {
+    return scheduledWeeks(mixed, sport, metric, today).get(week)
+  }
+  assert.deepEqual(total("run", "miles"), { value: 9.3, missing: 2 })
+  assert.deepEqual(total("run", "minutes"), { value: 70, missing: 2 })
+  assert.deepEqual(total("run", "sessions"), { value: 4, missing: 0 })
+  assert.deepEqual(total("cycling", "miles"), { value: 20, missing: 0 })
+  assert.deepEqual(total("swimming", "minutes"), { value: 40, missing: 0 })
+  assert.deepEqual(total("strength", "sessions"), { value: 1, missing: 0 })
+  assert.deepEqual(total("strength", "minutes"), { value: 0, missing: 1 })
+  assert.equal(total("sauna", "sessions"), undefined)
+})
+
+test("scheduled Sunday and Monday stay in separate local weeks across Chicago and Auckland clock changes", () => {
+  for (const [week, sunday, next] of [
+    ["2026-03-02", "2026-03-08", "2026-03-09"],
+    ["2026-03-30", "2026-04-05", "2026-04-06"],
+    ["2026-09-21", "2026-09-27", "2026-09-28"],
+    ["2026-10-26", "2026-11-01", "2026-11-02"],
+  ]) {
+    const schedule = withSessions(scheduled(sunday, { distanceMiles: 10 }), scheduled(next, { distanceMiles: 2 }))
+    assert.deepEqual([...scheduledWeeks(schedule, "run", "miles", sunday)], [
+      [week, { value: 10, missing: 0 }], [next, { value: 2, missing: 0 }],
+    ])
+  }
+})
+
+test("projection combines actual and remaining this week, then shows only the schedule in future weeks", () => {
+  const today = "2026-03-10"
+  const racePlan = {
+    ...withSessions(
+      scheduled(today, { status: "completed", distanceMiles: 12 }),
+      scheduled(today, { distanceMiles: 5 }), scheduled("2026-03-15", { distanceMiles: 10 }),
+      scheduled("2026-03-15"), scheduled("2026-03-16", { distanceMiles: 28 }),
+    ),
+    phases: [phase(1, 4, goal("run", "miles", 30))],
+  }
+  const actuals = [{ week: "2026-03-02", miles: 22 }, { week: "2026-03-09", miles: 12 }]
+  const points = volumeSeries(actuals, racePlan, "run", "miles", today, true)
+  assert.deepEqual(points, [
+    { week: "2026-03-02", actual: 22, target: 30, scheduled: null, projected: null, missing: null },
+    { week: "2026-03-09", actual: 12, target: 30, scheduled: 15, projected: 27, missing: 1 },
+    { week: "2026-03-16", actual: null, target: 30, scheduled: 28, projected: 28, missing: 0 },
+    { week: "2026-03-23", actual: null, target: 30, scheduled: 0, projected: 0, missing: 0 },
+    { week: "2026-03-30", actual: null, target: null, scheduled: 0, projected: 0, missing: 0 },
+  ])
+  assert.deepEqual(volumeSeries(actuals, racePlan, "run", "miles", today, false), points.slice(0, 2))
+})
+
+test("a schedule without a rough target uses the default metric and keeps this week visible with lookahead off", () => {
+  const today = "2026-03-10"
+  const upcoming = withSessions(scheduled("2026-03-16", { sport: "swimming", durationMinutes: 45 }))
+  assert.equal(activePlanForSport([upcoming], "swimming", today), upcoming)
+  assert.equal(activePlanForSport([upcoming], "swimming", "2026-03-17"), null)
+  assert.deepEqual(chartMetrics(upcoming, "swimming", today), ["minutes"])
+  const actual = [{ week: "2026-03-09", minutes: 34 }]
+  assert.deepEqual(volumeSeries(actual, upcoming, "swimming", "minutes", today, false),
+    [{ week: "2026-03-09", actual: 34, target: null, scheduled: 0, projected: 34, missing: 0 }])
+})
+
+test("no remaining sessions for the sport leaves current and future projections empty", () => {
+  const today = "2026-03-10"
+  const actual = [{ week: "2026-03-09", miles: 6 }]
+  const inactive = withSessions(scheduled("2026-03-09"), scheduled(today, { status: "completed" }),
+    scheduled(today, { status: "skipped" }), scheduled("2026-03-11", { sport: "cycling" }))
+  for (const source of [plan, withSessions(), inactive, null]) {
+    const rows = volumeSeries(actual, source, "run", "miles", today, true)
+    assert.deepEqual(rows.map(p => [p.actual, p.target]), source
+      ? [[6, 15], [null, null], [null, null], [null, null]] : [[6, null]])
+    assert.ok(rows.every(p => p.scheduled === null && p.projected === null && p.missing === null))
+  }
 })

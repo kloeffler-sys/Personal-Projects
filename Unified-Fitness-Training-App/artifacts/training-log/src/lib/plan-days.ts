@@ -1,4 +1,4 @@
-import { addDays, allowsDistance, sessionFields, type PlanSession } from "@workspace/planning"
+import { addDays, allowsDistance, sessionFields, type PlanSession, type ScheduledWorkout } from "@workspace/planning"
 import { plannedTargets } from "./plan-links.ts"
 import { sportNames, type Sport } from "../workout/model.ts"
 
@@ -36,15 +36,58 @@ export function addSessionToDay(sessions: PlanSession[], date: string, sport: Sp
   return [...sessions, next]
 }
 
-export function duplicateSession(sessions: PlanSession[], id: string, newId: string, destination?: string) {
-  const index = sessions.findIndex(session => session.id === id)
-  if (index === -1) return sessions
-  const source = sessions[index]!
+function copySession(source: PlanSession, id: string, date = source.date) {
   // Copy only editable fields, even if the caller passed a linked workout.
   // Unfinished fields can be corrected on either copy before the plan is saved.
   const fields = Object.entries(source).filter(([key]) => Object.hasOwn(sessionFields.shape, key))
-  const copy = { ...Object.fromEntries(fields), id: newId, date: destination ?? source.date } as PlanSession
+  return { ...Object.fromEntries(fields), id, date } as PlanSession
+}
+
+export function duplicateSession(sessions: PlanSession[], id: string, newId: string, destination?: string) {
+  const index = sessions.findIndex(session => session.id === id)
+  if (index === -1) return sessions
+  const copy = copySession(sessions[index]!, newId, destination)
   return [...sessions.slice(0, index + 1), copy, ...sessions.slice(index + 1)]
+}
+
+type DraftSession = PlanSession & Partial<Pick<ScheduledWorkout, "status" | "workout">>
+
+export type CopyWeekOptions = {
+  sourceMonday: string; weeks: number; mode: "add" | "replace"
+  window: WindowDates; planEnd: string; newId: (source: PlanSession) => string
+  saved?: ReadonlyMap<string, ScheduledWorkout>
+}
+
+function hasOutcome(session?: DraftSession) {
+  return session?.workout != null || (session?.status != null && session.status !== "planned")
+}
+
+export function copyWeek(sessions: DraftSession[], {
+  sourceMonday, weeks, mode, window, planEnd, newId, saved,
+}: CopyWeekOptions) {
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 4) return { sessions, copied: 0, skipped: 0 }
+  const sourceSunday = addDays(sourceMonday, 6)
+  const source = sessions.filter(s => s.date >= sourceMonday && s.date <= sourceSunday)
+  const inRange = (date: string) => date >= window.from && date <= window.to && date <= planEnd
+  let kept = sessions
+  const copies: PlanSession[] = []
+  for (let week = 1; week <= weeks; week++) {
+    const offset = week * 7
+    const before = copies.length
+    for (const session of source) {
+      const date = addDays(session.date, offset)
+      if (inRange(date)) copies.push(copySession(session, newId(session), date))
+    }
+    // Never clear a partial week if none of the copies fit.
+    if (mode === "replace" && copies.length > before) {
+      const monday = addDays(sourceMonday, offset)
+      const sunday = addDays(sourceSunday, offset)
+      // Builder drafts omit the outcomes that the API returns separately.
+      kept = kept.filter(s => s.date < monday || s.date > sunday || !inRange(s.date) ||
+        hasOutcome(s) || hasOutcome(saved?.get(s.id)))
+    }
+  }
+  return { sessions: [...kept, ...copies], copied: copies.length, skipped: source.length * weeks - copies.length }
 }
 
 function runTitle(type: NonNullable<PlanSession["runType"]>) {

@@ -86,6 +86,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
     mutationFn: () => savePlan({
       name: name.trim(), eventName: event.trim() || null, startDate: start, targetDate: target || null,
       totalWeeks: weeks, focusAreas: focus, notes: notes.trim() || null, updatedAt: plan?.updatedAt,
+      protectOutcomes: true,
       templateType: plan?.templateType ?? (custom ? "custom" : "prebuilt"), prebuiltKey: plan?.prebuiltKey ?? (custom ? null : key),
       phases: custom ? outline.map(phaseValues) : undefined,
       programming: custom ? { ...cadence, sessions } : undefined,
@@ -95,7 +96,11 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
       toast({ title: plan ? "Plan updated" : "Plan created" })
       onClose()
     },
-    onError: (reason: Error) => setError(reason.message),
+    onError: (reason: Error) => {
+      setError(reason.message)
+      // A workout may have been linked in another tab during a week replacement.
+      if (plan) void client.invalidateQueries({ queryKey: ["plans"] })
+    },
   })
 
   function selectTemplate(value: string) {

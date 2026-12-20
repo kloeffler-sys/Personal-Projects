@@ -46,6 +46,7 @@ const upsertPlanSchema = z.object({
   phases: z.array(z.preprocess(preferVolumeTargets, phaseSchema)).optional(),
   programming: programmingSchema.optional(),
   updatedAt: z.string().optional(),
+  protectOutcomes: z.boolean().optional(),
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -270,7 +271,7 @@ router.get("/plans", async (req, res): Promise<void> => {
 async function savePlan(userId: number, body: unknown, id?: number) {
   const parsed = upsertPlanSchema.safeParse(body);
   if (!parsed.success) return { error: parsed.error.issues[0]!.message, status: 400 };
-  const { phases, programming, updatedAt, ...values } = parsed.data;
+  const { phases, programming, updatedAt, protectOutcomes, ...values } = parsed.data;
   const { startDate, targetDate, templateType, prebuiltKey } = values;
   if (startDate && targetDate) {
     values.totalWeeks = weeksBetween(startDate, targetDate);
@@ -324,7 +325,15 @@ async function savePlan(userId: number, body: unknown, id?: number) {
         if (linked) return { error: "Unlink the workout before changing its sport.", status: 409 };
       }
       if (existing && before.size) {
-        await tx.delete(links).where(and(eq(links.planId, existing.id), inArray(links.sessionId, [...before.keys()])));
+        const removed = and(eq(links.planId, existing.id), inArray(links.sessionId, [...before.keys()]));
+        // Linking and skipping lock this same plan row but do not change its revision.
+        // Check again here in case a session was resolved while the builder was open.
+        if (protectOutcomes) {
+          const [resolved] = await tx.select({ id: links.id }).from(links).where(removed).limit(1);
+          if (resolved) return { error: "A session was completed or skipped. Keep its saved details before saving.", status: 409 };
+        } else {
+          await tx.delete(links).where(removed);
+        }
       }
       schedule.sessions.sort(compareSessions);
     }

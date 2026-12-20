@@ -1,5 +1,5 @@
 import {
-  addDays, defaultMetric, targetsFromLegacy, weeksBetween, type VolumeMetric,
+  addDays, defaultMetric, sportMatches, targetsFromLegacy, weeksBetween, type ScheduledWorkout, type VolumeMetric,
 } from "@workspace/planning"
 import type { PlanPhase, TrainingPlan } from "./plans.ts"
 import type { Sport } from "../workout/model.ts"
@@ -34,11 +34,20 @@ export function weeklyTarget(plan: TrainingPlan, sport: Sport, monday: string) {
   return target ? { value: target.value, metric: target.metric } : null
 }
 
+function stillScheduled(session: ScheduledWorkout, sport: Sport, today: string) {
+  const kind = sport === "run" ? "run" : sport === "strength" ? "lift" : "activity"
+  return session.status === "planned" && session.date >= today && sportMatches(session.sport, kind, sport)
+}
+
+export function hasWeeklyTarget(plan: TrainingPlan, sport: Sport) {
+  return plan.phases.some(p => phaseTarget(p, sport))
+}
+
 export function activePlanForSport(plans: TrainingPlan[], sport: Sport | null, today: string) {
   let best: TrainingPlan | null = null
   for (const plan of plans) {
     if (startOfPlan(plan) > today || endOfPlan(plan) < today) continue
-    if (sport && !plan.phases.some(p => phaseTarget(p, sport))) continue
+    if (sport && !hasWeeklyTarget(plan, sport) && !plan.programming?.sessions.some(s => stillScheduled(s, sport, today))) continue
     if (!best || Date.parse(plan.updatedAt) > Date.parse(best.updatedAt)) best = plan
   }
   return best
@@ -54,7 +63,8 @@ export function chartMetrics(plan: TrainingPlan | null, sport: Sport, today: str
     const target = phaseTarget(phase, sport)
     if (target) metrics.add(target.metric)
   }
-  return [...metrics]
+  // Athletes can schedule a sport without setting rough phase targets.
+  return metrics.size ? [...metrics] : [defaultMetric(sport)]
 }
 
 export function loggedWeeks(logs: { date: string; durationSeconds?: number | null }[], today: string) {
@@ -70,17 +80,41 @@ export function loggedWeeks(logs: { date: string; durationSeconds?: number | nul
   return totals
 }
 
+export function scheduledWeeks(plan: TrainingPlan | null, sport: Sport, metric: VolumeMetric, today: string) {
+  const totals = new Map<string, { value: number; missing: number }>()
+  for (const session of plan?.programming?.sessions ?? []) {
+    if (!stillScheduled(session, sport, today)) continue
+    const monday = mondayOf(session.date)
+    const week = totals.get(monday) ?? { value: 0, missing: 0 }
+    const value = metric === "miles" ? session.distanceMiles : metric === "minutes" ? session.durationMinutes : 1
+    if (value == null) week.missing++
+    else week.value = Math.round((week.value + value) * 100) / 100
+    totals.set(monday, week)
+  }
+  return totals
+}
+
 export type WeeklyActual = { week: string } & Partial<Record<VolumeMetric, number>>
 
 export function volumeSeries(actuals: WeeklyActual[], plan: TrainingPlan | null, sport: Sport,
   metric: VolumeMetric, today: string, showAhead: boolean) {
+  const remaining = scheduledWeeks(plan, sport, metric, today)
+  const current = mondayOf(today)
+  const first = plan && mondayOf(startOfPlan(plan))
+  const end = plan && endOfPlan(plan)
   function point(week: string, actual: number | null) {
     const goal = plan && weeklyTarget(plan, sport, week)
-    return { week, actual, target: goal?.metric === metric ? goal.value : null }
+    // Empty weeks within a live schedule are zero. Without a schedule the
+    // extra series stays entirely absent, including on target-only plans.
+    const covered = remaining.size > 0 && first && end && week >= current && week >= first && week <= end
+    const total = remaining.get(week)
+    const scheduled = covered ? total?.value ?? 0 : null
+    const projected = scheduled == null ? null : scheduled + (week === current ? actual ?? 0 : 0)
+    return { week, actual, target: goal?.metric === metric ? goal.value : null,
+      scheduled, projected, missing: covered ? total?.missing ?? 0 : null }
   }
   const rows = actuals.map(w => point(w.week, w[metric] ?? 0))
-  if (plan && showAhead) {
-    const end = endOfPlan(plan)
+  if (end && showAhead) {
     for (let ahead = 1; ahead <= 12; ahead++) {
       const week = mondayOf(today, -ahead)
       if (week > end) break

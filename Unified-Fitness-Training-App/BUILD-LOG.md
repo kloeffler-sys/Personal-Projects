@@ -256,3 +256,25 @@ The plan editor accepts optional run type, treadmill, incline, distance and comp
 | Session editor | ![Original session editor](docs/screenshots/calendar/editor-before-390.png) | ![Single-column session editor](docs/screenshots/calendar/editor-after-390.png) |
 
 Also checked at 375 px · [Calendar](docs/screenshots/calendar/legend-after-375.png) · [Session editor](docs/screenshots/calendar/editor-after-375.png)
+
+## December 20, 2026 · Copy a training week and compare scheduled volume
+
+**Copy week** repeats the selected Monday–Sunday week on the same weekdays for up to four weeks. The preview adds up the sessions and miles that fit and explains any omissions. Athletes can also repeat the previous week from **Copy from outside this window**. Copies get new IDs and keep their training details. The plan stays a draft until saved.
+
+**Replace planned sessions** preserves linked, completed, skipped and out-of-window sessions. A builder save also checks for a new link or skip under the plan lock. If another client recorded a result during the edit, the athlete can restore the saved session and keep the rest of the draft.
+
+**Progress → Trends** adds the remaining schedule to this week's logged volume. Only planned sessions for that sport dated today or later count. The running chart uses a dotted projection with hollow points. Other sports stack striped scheduled bars over completed work. A week with missing distances or durations shows how many sessions lack that measure. Future weeks use the schedule alone. Strength tonnage and dashboard totals are unchanged.
+
+### Verification
+
+- The frozen install and workspace build passed on Node 24. Existing tooltip source map and bundle size warnings remain. All 118 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 62 isolated PostgreSQL API checks passed with no skips.
+- Built a week with a 5 mi Tempo treadmill run at 2%, a 10 mi Long Run, a lift and an 18 mi bike competition. Copied it three weeks ahead, saved and reopened 16 distinct sessions with their original settings. Checked the one-week limit, a four-week copy, a previous week with read-only days, and a partial copy ending at the plan target.
+- Copied a completed session into a fresh planned one. Replacing a week kept its logged workout and skipped session. Simulated a second client skipping a session before the first saved, then restored its result and saved the rest.
+- Logged and linked 12 mi from Today. The chart showed 15 mi remaining, 27 mi projected and 90% of a 30 mi goal. Next week showed 28 mi and 93%. Verified a missing distance after editing the plan and the current point with lookahead off. Checked cycling at 30 min done plus 60 min scheduled, strength sessions separately from tonnage and swimming without a target.
+- Used synthetic accounts in a separate database. Checked 390 px touch layouts in WebKit and Chrome across dark and light themes, plus desktop mouse interaction. Tapping a point showed the selected week and tapping it again dismissed the details. No physical phone was used.
+
+| Copy week | Scheduled mileage |
+| --- | --- |
+| ![Preview of three new weeks](docs/screenshots/weeks/copy-week.png) | ![Projected mileage compared with a 30-mile goal](docs/screenshots/weeks/scheduled-mileage.png) |
+
+[Weekly breakdown](docs/screenshots/weeks/week-details.png) · [Light theme](docs/screenshots/weeks/scheduled-mileage-light.png)
