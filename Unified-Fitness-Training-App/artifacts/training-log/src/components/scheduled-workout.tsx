@@ -3,12 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "wouter"
 import { CalendarClock, CheckCircle2, ExternalLink, Link2, Play, SkipForward, Trophy, Undo2 } from "lucide-react"
 import { listLiftSessions, listRuns, listTrainingActivities } from "@workspace/api-client-react"
-import type { ScheduledWorkout } from "@workspace/planning"
+import { sportsLabel, type ScheduledWorkout } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
-import { canLink, matchingDates, planComparison, sessionStatus } from "@/lib/plan-links"
+import { canLink, matchingDates, planComparison, plannedTargets, sessionStatus } from "@/lib/plan-links"
 import { plannedDetails } from "@/lib/plan-days"
 import { categoryColor, categoryStyle } from "@/lib/calendar-categories"
 import { changePlanLink, type PlanAction, type TrainingPlan } from "@/lib/plans"
@@ -61,6 +61,8 @@ export function ScheduledWorkoutCard({ planId, session, planName, readOnly = fal
   const completed = status === "completed"
   const skipped = status === "skipped"
   const workout = session.workout
+  const details = session.sport === "sports" && session.title === sportsLabel(session)
+    ? !completed && plannedTargets(session) : plannedDetails(session, !completed)
   const competition = status === "planned" && session.competition
   const race = categoryStyle("competition")
   const Icon = completed ? CheckCircle2 : skipped ? SkipForward : competition ? Trophy : CalendarClock
@@ -76,7 +78,7 @@ export function ScheduledWorkoutCard({ planId, session, planName, readOnly = fal
       </span>
       {!today && !planName && <span className="font-mono tabular-nums">{shortDate(session.date)}</span>}
       {session.time && <time className="font-mono tabular-nums" dateTime={session.date + "T" + session.time}>{session.time}</time>}
-      <span className="font-mono tabular-nums">{plannedDetails(session, !completed)}</span>
+      {details && <span className="min-w-0 break-words font-mono tabular-nums">{details}</span>}
     </div>
     <p className={cn("break-words font-semibold", today && "text-lg tracking-tight", skipped && "text-muted-foreground line-through")}>{session.title}</p>
     {session.notes && <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{session.notes}</p>}

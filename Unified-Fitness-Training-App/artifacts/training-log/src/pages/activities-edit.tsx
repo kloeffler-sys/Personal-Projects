@@ -137,7 +137,7 @@ export default function EditActivity() {
     </header>
     {save.error && <div ref={alert} role="alert" className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/15 text-destructive p-4 text-sm">
       {status(save.error) === 404 || status(query.error) === 404 ? "This workout was deleted. Your changes were not saved."
-        : linkedSport ? "Unlink this workout from its planned session before changing the sport."
+        : linkedSport ? "Unlink this workout from its planned session before changing the activity type."
         : conflict ? "This workout changed since you opened it. Your edits have not been saved. Reload the latest session to edit it."
         : status(save.error) === 400 ? "Check the date, duration and other values before saving again."
         : "Unable to save your changes. Check your connection and try again."}

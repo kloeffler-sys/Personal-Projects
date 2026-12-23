@@ -1,9 +1,12 @@
+import { sportTypes, type SportType, type SportSession } from "@workspace/planning"
 import type { Sport } from "../workout/model.ts"
 
 export type ScannedSession = {
   date: string
   time?: string
   sport: Sport
+  sportType?: SportType
+  sportSession?: SportSession
   title: string
   durationMinutes?: number
   notes?: string
@@ -19,7 +22,7 @@ export type PlanScanSuggestion = {
 }
 
 export const maxPlanText = 50_000
-const sports: Record<Sport, RegExp> = {
+const sports: Record<Exclude<Sport, "sports">, RegExp> = {
   run: /\b(?:runs?|running|jog(?:ging)?|marathon)\b/i,
   cycling: /\b(?:bike|biking|bicycle|cycling|cycle|ride|spin)\b/i,
   swimming: /\b(?:swim(?:ming)?|freestyle|backstroke)\b/i,
@@ -28,6 +31,11 @@ const sports: Record<Sport, RegExp> = {
   stairmaster: /\bstair(?:master| climber| climbing|s)\b/i,
   sauna: /\bsauna\b/i,
 }
+
+// Don't interpret "other" on its own as a sport, or override a run, ride or swim.
+const teamSports = sportTypes.filter(s => s.value !== "other").map(({ value }) => ({
+  value, pattern: new RegExp("\\b" + value.replaceAll("-", "[-\\s]+") + "\\b", "i"),
+}))
 
 const datePattern = /\b(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})\/(\d{1,2})\/(\d{4})|(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2}),?\s+(\d{4}))\b/i
 const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ")
@@ -131,15 +139,20 @@ export function parsePlanText(text: string, anchor?: string) {
         if (offset >= 0) date = addDays(dayOne, (week - 1) * 7 + offset)
       }
     }
-    const found = (Object.keys(sports) as Sport[]).filter((sport) => sports[sport].test(title))
+    const found: Sport[] = (Object.keys(sports) as (keyof typeof sports)[]).filter(sport => sports[sport].test(title))
     if (!found.length && /\b(?:5k|10k)\b/i.test(title)) found.push("run")
+    const matches = found.length ? [] : teamSports.filter(({ pattern }) => pattern.test(title))
+    const sportType = matches.length === 1 ? matches[0]?.value : undefined
+    if (sportType) found.push("sports")
     const key = date + "|" + (timed?.time ?? "") + "|" + title.toLowerCase()
     if (!date || found.length !== 1 || datePattern.test(title) || keys.has(key) || title.length > 120) {
       skipped++
       continue
     }
     keys.add(key)
-    sessions.push({ date, time: timed?.time, sport: found[0], title, durationMinutes: duration(title) })
+    const sportSession = /\bpractice\b/i.test(title) ? "practice" : /\bgame\b/i.test(title) ? "game" : undefined
+    sessions.push({ date, time: timed?.time, sport: found[0], title, durationMinutes: duration(title),
+      ...(sportType && { sportType, sportSession }) })
   }
   sessions.sort((a, b) => (a.date + (a.time ?? "")).localeCompare(b.date + (b.time ?? "")))
   const startDate = dayOne || sessions[0]?.date

@@ -5,6 +5,8 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { SportSession } from './sportSession';
+import type { SportType } from './sportType';
 import type { TrainingActivityActivityType } from './trainingActivityActivityType';
 
 export interface TrainingActivity {
@@ -17,6 +19,14 @@ export interface TrainingActivity {
   /** YYYY-MM-DD */
   date: string;
   activityType: TrainingActivityActivityType;
+  sportType?: SportType | null;
+  /**
+     * Optional trimmed name for Other.
+     * @maxLength 40
+     * @nullable
+     */
+  sportName?: string | null;
+  sportSession?: SportSession | null;
   durationMinutes: number;
   /** @nullable */
   distanceMiles?: number | null;

@@ -1,4 +1,5 @@
 import { usersTable } from "./users";
+import type { SportType, SportSession } from "@workspace/planning";
 import { pgTable, boolean, serial, text, integer, numeric, timestamp, date, uuid, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const trainingActivitiesTable = pgTable("training_activities", {
@@ -9,6 +10,9 @@ export const trainingActivitiesTable = pgTable("training_activities", {
   competition: boolean("competition").notNull().default(false),
   date: date("date", { mode: "string" }).notNull(),
   activityType: text("activity_type").notNull(),
+  sportType: text("sport_type").$type<SportType>(),
+  sportName: text("sport_name"),
+  sportSession: text("sport_session").$type<SportSession>(),
   durationMinutes: integer("duration_minutes").notNull(),
   distanceMiles: numeric("distance_miles", { precision: 8, scale: 2 }),
   rpe: integer("rpe"),

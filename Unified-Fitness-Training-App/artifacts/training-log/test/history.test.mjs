@@ -33,6 +33,22 @@ test("history filters search exercises, dates, notes and activity names within t
   assert.equal(items.some(item => matchesHistory(item, "cycling", "drills")), false)
 })
 
+test("Sports history can be filtered by category or searched by sport, session and custom name", () => {
+  const game = { ...session, activityType: "sports", durationMinutes: 90, sportSession: "game" }
+  const sports = historyItems([], [], [
+    { ...game, sportType: "soccer" },
+    { ...game, id: 2, sportType: "rugby", sportSession: "practice" },
+    { ...game, id: 3, sportType: "other", sportName: "Spikeball" },
+  ])
+  assert.deepEqual(sports.map(item => item.name), ["Soccer game", "Rugby practice", "Spikeball game"])
+  const list = [...sports, ...items]
+  assert.deepEqual(list.filter(item => matchesHistory(item, "all", "sports")), sports)
+  assert.deepEqual(list.filter(item => matchesHistory(item, "sports", "")), sports)
+  assert.deepEqual(list.filter(item => matchesHistory(item, "sports", "RUGBY")), [sports[1]])
+  assert.deepEqual(list.filter(item => matchesHistory(item, "all", "spikeball")), [sports[2]])
+  assert.equal(historySelection(new URLSearchParams("sport=sports")).sport, "sports")
+})
+
 test("deep links distinguish identical workout IDs and fall back to all sports", () => {
   for (const key of ["run=1", "lift=1", "activity=1"]) {
     const url = new URL(historyUrl("all", key), "https://example.org")

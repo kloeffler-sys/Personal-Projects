@@ -1,5 +1,5 @@
 import type { CalendarActivity, CalendarLift, CalendarRun } from "@workspace/api-client-react"
-import type { PlanSession } from "@workspace/planning"
+import { sportsLabel, type PlanSession } from "@workspace/planning"
 
 export const CATEGORIES = [
   { key: "run", label: "Run", color: "#4FA3A5" },
@@ -9,6 +9,7 @@ export const CATEGORIES = [
   { key: "cycling", label: "Bike", color: "#A8B060" },
   { key: "elliptical", label: "Elliptical", color: "#D08BC4" },
   { key: "stairmaster", label: "StairMaster", color: "#B98A6A" },
+  { key: "sports", label: "Sports", color: "#C257A8" },
   { key: "sauna", label: "Sauna", color: "#E07B8A" },
 ] as const
 
@@ -59,6 +60,10 @@ export function activityCategory(activityType: string) {
   const sport = CATEGORIES.find(category => category.key === activityType)
   return sport && sport.key !== "run" && sport.key !== "lift" && sport.key !== "competition"
     ? sport : { ...unknown, label: activityType }
+}
+
+export function calendarActivityLabel(entry: CalendarActivity) {
+  return entry.activityType === "sports" ? sportsLabel(entry) : activityCategory(entry.activityType).label
 }
 
 export function categoryFor(entry: CalendarRun | CalendarLift | CalendarActivity | PlanSession): CategoryKey {

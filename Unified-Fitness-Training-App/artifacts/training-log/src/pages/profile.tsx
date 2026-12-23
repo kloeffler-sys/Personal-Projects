@@ -17,7 +17,7 @@ const modalities: { value: TrainingProfileInput["favoriteModalities"][number]; l
   { value: "running", label: "Running" }, { value: "strength", label: "Strength" },
   { value: "swimming", label: "Swimming" }, { value: "cycling", label: "Cycling" },
   { value: "elliptical", label: "Elliptical" }, { value: "stairmaster", label: "StairMaster" },
-  { value: "sauna", label: "Sauna / heat" },
+  { value: "sports", label: "Sports" }, { value: "sauna", label: "Sauna / heat" },
 ]
 
 export default function Profile() {

@@ -1,11 +1,17 @@
 import type { TrainingActivity } from "@workspace/api-client-react"
+import { sportsLabel, type SportsDetails } from "@workspace/planning"
 import { mondayOf, type ActivityType } from "./dashboard-activities.ts"
 import { localDateInput } from "./training.ts"
-import { types } from "../workout/model.ts"
+import { types, type Sport } from "../workout/model.ts"
 
-export const recordSports = types.filter(sport => sport !== "sauna")
+export function tracksRecords(sport: Sport) {
+  return sport !== "sauna" && sport !== "sports"
+}
 
-type Session = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles">
+export const recordSports = types.filter(tracksRecords)
+export type RecordActivity = Extract<ActivityType, typeof recordSports[number]>
+
+type Session = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles"> & SportsDetails
 
 function seconds(session: Session) {
   return session.durationSeconds ?? session.durationMinutes * 60
@@ -16,6 +22,7 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
     week: mondayOf(today, count - 1 - index), seconds: 0, sessions: 0, distanceMiles: 0,
   }))
   const byWeek = new Map(weeks.map(week => [week.week, week]))
+  const sports = new Map<string, { label: string; sessions: number; seconds: number }>()
   let totalSeconds = 0
   let sessionCount = 0
   let distanceMiles = 0
@@ -29,13 +36,23 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
     week.sessions++
     sessionCount++
     totalSeconds += duration
+    if (sport === "sports") {
+      // Group practices and games together. Keep the first spelling of a custom name.
+      const label = sportsLabel({ sportType: session.sportType, sportName: session.sportName })
+      const key = label.toLowerCase()
+      const group = sports.get(key) ?? { label, sessions: 0, seconds: 0 }
+      group.sessions++
+      group.seconds += duration
+      sports.set(key, group)
+    }
     if (sport !== "sauna" && session.distanceMiles && session.distanceMiles > 0) {
       week.distanceMiles += session.distanceMiles
       distanceMiles += session.distanceMiles
       distanceCount++
     }
   }
-  return { weeks, totalSeconds, sessionCount, distanceMiles, distanceCount }
+  const bySport = [...sports.values()].sort((a, b) => b.sessions - a.sessions || a.label.localeCompare(b.label))
+  return { weeks, totalSeconds, sessionCount, distanceMiles, distanceCount, bySport }
 }
 
 type RecordValue = { date: string; value: number }
@@ -51,8 +68,9 @@ export function activityRecords(sessions: Session[], sport: ActivityType, today 
   let duration: RecordValue | null = null
   let distance: RecordValue | null = null
   let speed: RecordValue | null = null
+  if (!tracksRecords(sport)) return { sessionCount, duration, distance, speed }
   for (const session of sessions) {
-    if (session.activityType === "sauna" || session.activityType !== sport || session.date > today) continue
+    if (session.activityType !== sport || session.date > today) continue
     sessionCount++
     const time = seconds(session)
     if (time > 0) duration = best(duration, time, session.date)

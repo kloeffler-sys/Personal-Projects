@@ -119,6 +119,25 @@ test("uses inline FIT for compact summaries without inventing a time or requesti
   assert.equal(record.avgHr, 142);
 });
 
+test("COROS previews preserve parent sports for FIT modifiers while keeping endurance labels", async t => {
+  const encoder = new Encoder();
+  const start = Utils.convertDateToDateTime(new Date("2026-10-04T00:30:00Z"));
+  const pairs = [["hockey", "ice"], ["hockey", "field"], ["racket", "pickleball"], ["teamSport", "ultimate"],
+    ["soccer", "match"], ["running", "trail"], ["cycling", "road"], ["swimming", "openWater"]];
+  for (const [i, [sport, subSport]] of pairs.entries()) {
+    encoder.writeMesg({ mesgNum: Profile.MesgNum.SESSION, startTime: start + i * 600, sport, subSport, totalTimerTime: 600 });
+  }
+  const blob = Buffer.from(encoder.close()).toString("base64");
+  mockProvider(t, name => {
+    if (name === "querySportRecords") return text("1. Multisport — 2026-10-04");
+    assert.equal(name, "downloadActivityFitFiles");
+    return [{ type: "resource", resource: { uri: "https://example.org/sports.fit", blob } }];
+  });
+  const activities = (await previewCoros(connection())).reverse();
+  assert.deepEqual(activities.slice(0, 5).map(row => [row.parentSport, row.sportLabel]), pairs.slice(0, 5));
+  assert.deepEqual(activities.slice(5).map(row => row.sportLabel), ["trailRunning", "cycling", "swimming"]);
+});
+
 test("simultaneous previews share one refresh and preserve the rotating refresh token", async t => {
   let refreshCount = 0;
   mockProvider(t, () => text("Sport Records (0 records)"), params => {

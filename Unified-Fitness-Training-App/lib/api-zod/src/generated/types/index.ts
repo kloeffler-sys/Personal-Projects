@@ -50,6 +50,8 @@ export * from './runTypeCount';
 export * from './runUpdate';
 export * from './setInput';
 export * from './setUpdate';
+export * from './sportSession';
+export * from './sportType';
 export * from './trainingActivity';
 export * from './trainingActivityActivityType';
 export * from './trainingActivityInput';

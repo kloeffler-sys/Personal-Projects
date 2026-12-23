@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { desc, eq, gte, lte, and } from "drizzle-orm";
 import { db, runsTable, liftSessionsTable, exercisesTable, liftSetsTable, trainingActivitiesTable } from "@workspace/db";
 import { GetRunStatsQueryParams, GetLiftStatsQueryParams } from "@workspace/api-zod";
+import { sportsLabel } from "@workspace/planning";
 
 const router: IRouter = Router();
 
@@ -144,9 +145,10 @@ router.get("/dashboard", async (req, res): Promise<void> => {
     type: "activity" as const,
     date: activity.date,
     createdAt: activity.createdAt,
-    durationSeconds: activity.durationSeconds,
-    summary: activity.activityType.charAt(0).toUpperCase() + activity.activityType.slice(1)
-      + (activity.durationSeconds == null ? ` — ${activity.durationMinutes} min` : ""),
+    durationSeconds: activity.durationSeconds ?? (activity.activityType === "sports" ? activity.durationMinutes * 60 : null),
+    summary: activity.activityType === "sports" ? sportsLabel(activity)
+      : activity.activityType.charAt(0).toUpperCase() + activity.activityType.slice(1)
+        + (activity.durationSeconds == null ? ` — ${activity.durationMinutes} min` : ""),
     detail: activity.notes ?? null,
   }));
 

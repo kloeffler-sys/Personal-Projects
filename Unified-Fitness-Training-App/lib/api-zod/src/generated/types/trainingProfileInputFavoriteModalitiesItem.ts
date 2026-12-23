@@ -16,5 +16,6 @@ export const TrainingProfileInputFavoriteModalitiesItem = {
   cycling: 'cycling',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  sports: 'sports',
   sauna: 'sauna',
 } as const;

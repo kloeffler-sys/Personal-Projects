@@ -1,13 +1,68 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  clock, draftSchema, elapsedMs, finishIssue, finishPayload, keyFor, newExercise,
+  changeWorkoutSportDetails, clock, draftSchema, elapsedMs, finishIssue, finishPayload, keyFor, newExercise,
   newSet, previousRows, setIssue, startWorkout, toggleTimer, totals,
 } from "../src/workout/model.ts"
 
 const start = new Date(2026, 11, 15, 23, 59, 45).getTime()
 const restore = workout => draftSchema.parse(JSON.parse(JSON.stringify(workout)))
 const checked = (weight, reps, rpe = "") => ({ ...newSet(weight, reps), done: true, rpe })
+
+test("pre-Sports drafts restore with empty sport details and keep the running timer", () => {
+  const workout = startWorkout({ sport: "cycling" }, start)
+  delete workout.sportType
+  delete workout.sportName
+  delete workout.sportSession
+  const saved = restore(workout)
+  assert.deepEqual(saved, { ...workout, sportType: null, sportName: null, sportSession: null })
+  assert.equal(elapsedMs(saved, start + 25_000), 25_000)
+  assert.ok(!("sportType" in finishPayload(saved).body))
+})
+
+test("Sports starts immediately, requires a sport to finish and keeps game separate from competition", () => {
+  const fresh = startWorkout({ sport: "sports" }, start)
+  assert.equal(fresh.startedAt, start)
+  assert.equal(finishIssue(fresh), "Choose which sport you played.")
+  assert.throws(() => finishPayload(fresh), /Choose which sport you played/)
+  const game = restore(changeWorkoutSportDetails(fresh, { sportType: "soccer", sportSession: "game" }))
+  assert.equal(game.name, "Soccer game")
+  const result = finishPayload({ ...game, distance: "5.23", rpe: "8" }, start + 5_400_000)
+  assert.equal(result.kind, "activity")
+  assert.deepEqual(result.body, {
+    clientSessionId: fresh.id, date: fresh.date, activityType: "sports", sportType: "soccer",
+    sportSession: "game", sportName: null, competition: false, notes: undefined, distanceMiles: 5.23,
+    durationSeconds: 5400, durationMinutes: 90, rpe: 8,
+  })
+  const other = changeWorkoutSportDetails(game, { sportType: "other", sportName: "  Spikeball  " })
+  assert.equal(other.name, "Spikeball")
+  assert.equal(finishPayload(other).body.sportName, "Spikeball")
+  assert.equal(finishPayload(other).body.sportSession, null)
+  assert.equal(finishPayload({ ...other, sportName: "  " }).body.sportName, null)
+  assert.equal(changeWorkoutSportDetails(other, { sportType: "rugby" }).sportName, null)
+})
+
+test("a Sports plan and a repeat copy the choice without distance, effort, elapsed time or notes", () => {
+  const details = { sportType: "other", sportName: "Spikeball", sportSession: "practice" }
+  const source = { ...details, competition: true, durationMinutes: 60, notes: "With a friend" }
+  const plan = { ...source, planId: 2, sessionId: crypto.randomUUID(), title: "Tournament warmup" }
+  const planned = restore(startWorkout({ sport: "sports", plan }, start))
+  const activity = { ...source, activityType: "sports", distanceMiles: 1.4, rpe: 7 }
+  const repeat = restore(startWorkout({ activity }, start))
+  for (const workout of [planned, repeat]) {
+    for (const [key, value] of Object.entries(details)) assert.equal(workout[key], value)
+    assert.equal(workout.distance, "")
+    assert.equal(workout.rpe, "")
+    assert.equal(workout.notes, "")
+    assert.equal(elapsedMs(workout, start), 0)
+  }
+  assert.equal(planned.name, plan.title)
+  assert.equal(planned.competition, true)
+  assert.equal(planned.sessionId, plan.sessionId)
+  assert.equal(repeat.name, "Spikeball practice")
+  assert.equal(repeat.competition, false)
+  assert.equal(repeat.reference, "1.4 mi · 01:00:00")
+})
 
 test("competitions survive a draft reload and can be changed before finishing", () => {
   const plan = { planId: 12, sessionId: crypto.randomUUID(), title: "Meet", competition: true }

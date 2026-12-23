@@ -281,4 +281,88 @@ export async function testOwnership(t, { a, b }) {
     await request(a, path(pa) + "/link", "DELETE", undefined, 204);
     assert.equal((await request(a, ridePath, "PATCH", { updatedAt: revised.updatedAt, activityType: "swimming" })).activityType, "swimming");
   });
+
+  const sports = { activityType: "sports", date, durationMinutes: 90 };
+  const details = ({ sportType, sportName, sportSession }) => [sportType, sportName, sportSession];
+  const patch = (activity, changes, status) => request(b, "training-activities/" + activity.id, "PATCH",
+    { updatedAt: activity.updatedAt, ...changes }, status);
+
+  await t.test("a game is a private Sports workout, separate from competition, run mileage and lifting volume", async () => {
+    const game = await post(b, "training-activities", { ...sports,
+      sportType: "soccer", sportSession: "game", sportName: "Ignored", distanceMiles: 7.75,
+    });
+    assert.deepEqual(details(game), ["soccer", null, "game"]);
+    assert.equal(game.competition, false);
+    const path = "training-activities/" + game.id;
+    const day = (await request(b, month)).days[date];
+    assert.deepEqual(details(day.activities[0]), details(game));
+    assert.equal(day.activities[0].competition, false);
+    assert.equal(day.totalActivityMinutes, 90);
+    assert.equal(day.totalMiles, 0);
+    assert.equal(day.totalTonnage, 0);
+    const dashboard = await request(b, "dashboard");
+    assert.equal(dashboard.recentActivity[0].summary, "Soccer game");
+    assert.equal(dashboard.recentActivity[0].durationSeconds, 5400);
+    assert.equal(dashboard.workoutsThisWeek, 1);
+    assert.equal(dashboard.runMileageThisWeek, 0);
+    assert.equal(dashboard.tonnageThisWeek, 0);
+    assert.deepEqual((await request(b, "training-activities"))[0], game);
+    await request(a, path, "GET", undefined, 404);
+    await request(a, path, "PATCH", { updatedAt: game.updatedAt, sportType: "rugby" }, 404);
+    assert.ok(!(await request(a, "training-activities")).some(row => row.id === game.id));
+    assert.ok(!(await request(a, month)).days[date].activities.some(row => row.id === game.id));
+    assert.deepEqual(await request(b, path), game);
+
+    const flagged = await patch(game, { competition: true });
+    assert.deepEqual(details(flagged), details(game));
+    assert.equal((await request(b, month)).days[date].activities[0].competition, true);
+    const session = { id: randomUUID(), title: "Tennis", sport: "sports", sportType: "tennis", date };
+    const plan = await post(b, "plans", {
+      name: "Sports", startDate: date, totalWeeks: 1,
+      phases: [{ phaseName: "Base", weekStart: 1, weekEnd: 1, volumeTargets: [{ sport: "sports", metric: "sessions", value: 2 }] }],
+      programming: { interval: "day", weeks: 1, sessions: [session] },
+    });
+    const link = "plans/" + plan.id + "/sessions/" + session.id + "/link";
+    await request(b, link, "PUT", { kind: "activity", workoutId: game.id }, 204);
+    const rugby = await patch(flagged, { sportType: "rugby" });
+    assert.deepEqual(details(rugby), ["rugby", null, "game"]);
+    assert.equal((await patch(rugby, { activityType: "cycling" }, 409)).code, "linked_sport");
+    assert.equal((await request(b, "plans/" + plan.id)).programming.sessions[0].status, "completed");
+    await request(b, link, "DELETE", undefined, 204);
+    assert.deepEqual(details(await patch(rugby, { activityType: "cycling" })), [null, null, null]);
+  });
+
+  await t.test("sport choice, optional Other name and Practice or Game follow the merged activity", async () => {
+    const reject = changes => request(b, "training-activities", "POST", { ...sports, ...changes }, 400);
+    for (const sportType of [undefined, "", null]) {
+      assert.equal((await reject({ sportType })).error, "Choose which sport you played.");
+    }
+    await reject({ sportType: "rowing" });
+    await reject({ sportType: "rugby", sportSession: "tournament" });
+    await reject({ sportType: "other", sportName: "x".repeat(41) });
+    const other = { sportType: "other", sportName: "  Spikeball  ", sportSession: "practice" };
+    const game = await post(b, "training-activities", { ...sports, ...other });
+    assert.deepEqual(details(game), ["other", "Spikeball", "practice"]);
+    assert.equal((await request(b, "dashboard")).recentActivity[0].summary, "Spikeball practice");
+    assert.deepEqual(details((await request(b, month)).days[date].activities.find(row => row.id === game.id)), details(game));
+    await patch(game, { sportName: "x".repeat(41) }, 400);
+    await patch(game, { sportType: null }, 400);
+    await patch(game, { sportSession: "playoff" }, 400);
+    const changed = await patch(game, { rpe: 8 });
+    assert.deepEqual(details(changed), details(game));
+    const renamed = await patch(changed, { sportName: "  " + "a".repeat(40) + "  ", sportSession: null });
+    assert.deepEqual(details(renamed), ["other", "a".repeat(40), null]);
+    const cleared = await patch(renamed, { sportName: "  ", sportSession: "" });
+    assert.deepEqual(details(cleared), ["other", null, null]);
+    const known = await patch(cleared, { ...other, sportType: "tennis" });
+    assert.deepEqual(details(known), ["tennis", null, "practice"]);
+    const bike = await post(b, "training-activities", { ...sports, ...other, activityType: "cycling" });
+    assert.deepEqual(details(bike), [null, null, null]);
+    const stillBike = await patch(bike, other);
+    assert.deepEqual(details(stillBike), [null, null, null]);
+    assert.equal((await patch(stillBike, { activityType: "sports" }, 400)).error, "Choose which sport you played.");
+    const converted = await patch(stillBike, { activityType: "sports", ...other });
+    assert.deepEqual(details(converted), details(game));
+    assert.deepEqual(details(await patch(converted, { ...other, activityType: "cycling" })), [null, null, null]);
+  });
 }

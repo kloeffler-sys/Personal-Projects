@@ -2,9 +2,14 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useLocation, useSearch } from "wouter"
 import { ArrowLeft, ChevronRight, History, Timer } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
-import { useCreateTrainingActivity, type TrainingActivity, type TrainingActivityInput } from "@workspace/api-client-react"
+import {
+  getListTrainingActivitiesQueryKey, useCreateTrainingActivity, useListTrainingActivities,
+  type TrainingActivity, type TrainingActivityInput,
+} from "@workspace/api-client-react"
+import { sportsLabel, type SportsDetails } from "@workspace/planning"
 import { ActivitySelect } from "@/components/activity-select"
 import { CompetitionField } from "@/components/competition-field"
+import { SportsFields } from "@/components/sports-fields"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -18,8 +23,8 @@ import { activityPayload, activityValues, type EditMode } from "@/lib/edit-sessi
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
 import { useWorkout } from "@/workout/context"
-import { sportNames, types, type Sport } from "@/workout/model"
-import { panel, SportIcon } from "@/workout/shared"
+import { missingSport, sportNames, types, type Sport } from "@/workout/model"
+import { panel, SportIcon, sportsHint } from "@/workout/shared"
 import LogLiftForm from "./lifts-new"
 import LogRunForm from "./runs-new"
 
@@ -27,7 +32,7 @@ const hints: Record<Sport, string> = {
   strength: "Exercises, sets and reps", run: "Distance, pace and heart rate",
   cycling: "Road, trail or indoor ride", swimming: "Pool or open water",
   elliptical: "Time, distance and effort", stairmaster: "Time and climbing effort",
-  sauna: "Recovery time and notes",
+  sports: sportsHint, sauna: "Recovery time and notes",
 }
 
 function ActivityPicker() {
@@ -36,7 +41,7 @@ function ActivityPicker() {
     <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
       {types.map(sport => <Link key={sport} href={`/activities/new?type=${sport}`}
         data-testid={`activity-type-${sport}`} aria-label={sportNames[sport]}
-        className={cn(panel, "group flex items-center gap-3 p-3 transition hover:border-primary/60 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary sm:p-5", sport === "sauna" && "sm:col-span-2")}>
+        className={cn(panel, "group flex items-center gap-3 p-3 transition hover:border-primary/60 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary sm:p-5")}>
         <SportIcon sport={sport} className="sm:size-12" />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{sportNames[sport]}</span>
@@ -79,7 +84,7 @@ export default function NewActivity() {
   return <div ref={page} className="mx-auto max-w-3xl space-y-5 pb-5 animate-in fade-in duration-300">
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3">
-        {sport && <Button asChild variant="outline" size="icon" className="rounded-xl">
+        {sport && <Button asChild variant="outline" size="icon" className="size-11 rounded-xl">
           <Link href={fromPlan ? "/progress?tab=plans" : "/activities/new"} aria-label={fromPlan ? "Back to plans" : "Back to activity choices"}
             onClick={event => { if (!canChangeActivity()) event.preventDefault() }}><ArrowLeft className="size-5" /></Link>
         </Button>}
@@ -105,27 +110,44 @@ export default function NewActivity() {
           </div>
         </div>}
         {sport === "strength" ? <LogLiftForm planned={planned} /> : sport === "run" ? <LogRunForm planned={planned} /> :
-          <ActivityForm activityType={sport} planned={planned} />}
+          <ActivityForm activityType={sport} planned={planned} onEdit={() => { edited.current = true }} />}
       </div>}
   </div>
 }
 
-export function ActivityForm({ activityType: initialType, planned, edit }: {
+export function ActivityForm({ activityType: initialType, planned, edit, onEdit }: {
   activityType: TrainingActivityInput["activityType"]
   planned?: PlannedStart
   edit?: EditMode<TrainingActivity, TrainingActivityInput>
+  onEdit?: () => void
 }) {
   const [activityType, setActivityType] = useState(initialType)
   const initial = edit ? activityValues(edit.session) : undefined
+  const [choice, setChoice] = useState<SportsDetails | undefined>(initial ?? planned)
+  // Only suggest a sport in a fresh manual log. Never overwrite a choice made
+  // while history loads, or carry over the previous game and competition flags.
+  const { data: recent } = useListTrainingActivities(undefined, { query: {
+    queryKey: getListTrainingActivitiesQueryKey(),
+    enabled: activityType === "sports" && !choice,
+    refetchOnWindowFocus: false,
+    select: activities => activities.find(a => a.activityType === "sports"),
+  } })
+  const details = choice ?? { sportType: recent?.sportType, sportName: recent?.sportName }
   const [, navigate] = useLocation()
-  const { clientSessionId, mutation } = useLoggedWorkout(planned, "activity", sportNames[activityType] + " saved")
+  const name = activityType === "sports" ? sportsLabel(details) : sportNames[activityType]
+  const { clientSessionId, mutation } = useLoggedWorkout(planned, "activity", name + " saved")
   const create = useCreateTrainingActivity({ mutation })
   const [error, setError] = useState("")
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (activityType === "sports" && !details.sportType) {
+      setError(missingSport)
+      return
+    }
     const fields = new FormData(event.currentTarget)
     const data = activityPayload(activityType, {
+      ...details,
       date: String(fields.get("date")), minutes: Number(fields.get("minutes")), seconds: Number(fields.get("seconds")),
       distance: fields.get("distance") ? Number(fields.get("distance")) : "",
       rpe: fields.get("rpe") ? Number(fields.get("rpe")) : "",
@@ -148,17 +170,24 @@ export function ActivityForm({ activityType: initialType, planned, edit }: {
 
   return <Card className="rounded-2xl">
     <CardContent className="p-4 sm:p-6">
-      <form onSubmit={submit} onChange={() => setError("")} className="space-y-5">
+      <form onSubmit={submit} onChange={() => setError("")} className="space-y-5 [&_input:not([type=checkbox])]:min-h-11 [&_button]:min-h-11">
         {edit && <div className="space-y-2">
           <p className="text-sm font-medium">Activity</p>
           <ActivitySelect value={activityType} options={types.filter(type => type !== "strength" && type !== "run")}
             onValueChange={value => {
               if (value !== "strength" && value !== "run") {
                 setActivityType(value)
+                setError("")
                 edit.changed()
               }
             }} />
         </div>}
+        {activityType === "sports" && <SportsFields value={details} onChange={next => {
+          setChoice(next)
+          setError("")
+          edit?.changed()
+          onEdit?.()
+        }} />}
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="block min-w-0 space-y-2 text-sm font-medium">Date
             <Input data-testid="input-activity-date" name="date" type="date" required defaultValue={initial?.date ?? planned?.date ?? localDateInput()} />

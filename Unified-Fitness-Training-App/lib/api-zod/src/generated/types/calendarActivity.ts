@@ -5,10 +5,20 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { SportSession } from './sportSession';
+import type { SportType } from './sportType';
 
 export interface CalendarActivity {
   id: number;
   activityType: string;
+  sportType?: SportType | null;
+  /**
+     * Optional trimmed name for Other.
+     * @maxLength 40
+     * @nullable
+     */
+  sportName?: string | null;
+  sportSession?: SportSession | null;
   competition: boolean;
   durationMinutes: number;
   /** @nullable */

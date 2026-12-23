@@ -32,7 +32,7 @@ export function dashboardProgress({ runs, lifts, activities }: Logs, today = loc
   const empty = () => ({ days: dates.map(date => ({ date, value: 0, sessions: 0 })), total: 0, sessions: 0 })
   const byType = {
     running: empty(), strength: empty(), cycling: empty(), swimming: empty(),
-    elliptical: empty(), stairmaster: empty(), sauna: empty(),
+    elliptical: empty(), stairmaster: empty(), sports: empty(), sauna: empty(),
   } satisfies Record<DashboardModality, ReturnType<typeof empty>>
   let workouts = 0
   let longestRun: number | null = null

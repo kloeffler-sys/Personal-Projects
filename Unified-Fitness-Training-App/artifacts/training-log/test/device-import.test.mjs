@@ -123,14 +123,71 @@ test("exact historical matches such as Strava are unchecked while separate worko
 })
 
 test("unknown activities require classification and strength imports add no made-up sets", async () => {
-  assert.equal(deviceSport("strength_training"), "strength")
-  assert.equal(deviceSport("lap_swimming"), "swimming")
-  assert.equal(deviceSport("stairClimbing"), "stairmaster")
-  assert.equal(deviceSport("cycling"), "cycling")
-  assert.equal(deviceSport("walking"), null)
-  assert.equal(deviceSport("sauna"), null)
+  assert.equal(deviceSport("strength_training").sport, "strength")
+  assert.equal(deviceSport("lap_swimming").sport, "swimming")
+  assert.equal(deviceSport("stairClimbing").sport, "stairmaster")
+  assert.equal(deviceSport("cycling").sport, "cycling")
+  assert.equal(deviceSport("walking").sport, null)
+  assert.equal(deviceSport("sauna").sport, null)
   const [row] = await reviewSessions("garmin", [{ ...run, sport: null, distanceMeters: 0 }], [])
   assert.equal(row.selected, false)
   assert.equal(canImport({ ...row, sport: "run" }), false)
   assert.deepEqual(logEntry("garmin", { ...row, sport: "strength" }).body.exercises, [])
+})
+
+test("provider sports labels map to one activity without assuming competition or a game", () => {
+  for (const [label, type] of [
+    ["soccer", "soccer"], ["American football", "football"], ["american_football", "football"],
+    ["rugby", "rugby"], ["basketball", "basketball"], ["baseball", "baseball"], ["softball", "softball"],
+    ["volleyball", "volleyball"], ["lacrosse", "lacrosse"], ["tennis", "tennis"], ["pickleball", "pickleball"],
+    ["golf", "golf"], ["ultimate", "ultimate"], ["boxing", "martial-arts"], ["mixedMartialArts", "martial-arts"],
+    ["ice_hockey", "ice-hockey"], ["field_hockey", "field-hockey"],
+  ]) assert.deepEqual(deviceSport(label), { sport: "sports", sportType: type }, label)
+  for (const label of ["ice", "field", "match", "Other", "rowing", "hiking", "yoga", "CrossFit"]) {
+    assert.equal(deviceSport(label).sport, null, label)
+  }
+  assert.deepEqual(deviceSport("running", "street"), { sport: "run" })
+  assert.deepEqual(deviceSport("training", "strengthTraining"), { sport: "strength" })
+  assert.deepEqual(deviceSport("cycling", "road"), { sport: "cycling" })
+  assert.deepEqual(deviceSport("swimming", "openWater"), { sport: "swimming" })
+})
+
+test("FIT hockey, racket and team sports keep the parent and block unclassified imports", async () => {
+  const encoder = new Encoder()
+  const start = Utils.convertDateToDateTime(new Date(run.startTime))
+  const cases = [
+    ["hockey", "ice", "ice-hockey"], ["hockey", "field", "field-hockey"], ["racket", "pickleball", "pickleball"],
+    ["teamSport", "ultimate", "ultimate"], ["soccer", "match", "soccer"],
+    ["hockey", "generic"], ["racket", "padel"], ["teamSport", "match"],
+  ]
+  for (const [i, [sport, subSport]] of cases.entries()) {
+    encoder.writeMesg({ mesgNum: Profile.MesgNum.SESSION, sport, subSport, startTime: start + i * 600, totalTimerTime: 600 })
+  }
+  const sessions = await readDeviceFile(file(encoder.close(), "sports.fit"))
+  const rows = await reviewSessions("coros", sessions, [])
+  assert.equal(rows.length, cases.length)
+  for (const [i, row] of rows.entries()) {
+    const expected = cases[i][2]
+    assert.equal(row.sport, "sports")
+    assert.equal(row.sportType, expected)
+    assert.equal(row.selected, !!expected)
+    assert.equal(canImport(row), !!expected)
+    if (expected) {
+      const { body } = logEntry("coros", row)
+      assert.equal(body.activityType, "sports")
+      assert.equal(body.sportType, expected)
+      assert.equal(body.sportSession, null)
+      assert.ok(!body.competition)
+    } else {
+      assert.throws(() => logEntry("coros", row), /valid activity/)
+      const chosen = { ...row, sportType: "other", sportName: "  Spikeball  ", sportSession: "game" }
+      assert.equal(canImport(chosen), true)
+      const { body } = logEntry("coros", chosen)
+      assert.equal(body.sportName, "Spikeball")
+      assert.equal(body.sportSession, "game")
+      assert.ok(!body.competition)
+    }
+  }
+  const [repeated] = await reviewSessions("coros", [rows[0]], [logEntry("coros", rows[0]).body])
+  assert.equal(canImport({ ...repeated, sportType: "rugby" }), false)
 })

@@ -5,7 +5,7 @@ export type DashboardModality = TrainingProfile["favoriteModalities"][number]
 export const defaultCharts: DashboardModality[] = ["running", "strength"]
 export const chartLabels: Record<DashboardModality, string> = {
   running: "Running", strength: "Lifting", cycling: "Cycling", swimming: "Swimming",
-  elliptical: "Elliptical", stairmaster: "StairMaster", sauna: "Sauna",
+  elliptical: "Elliptical", stairmaster: "StairMaster", sports: "Sports", sauna: "Sauna",
 }
 
 export function dashboardCharts(selected?: DashboardModality[]): DashboardModality[] {
