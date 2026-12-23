@@ -13,6 +13,7 @@ import { PlanSchedule } from "@/components/plan-schedule"
 import { useToast } from "@/hooks/use-toast"
 import { useDiscardGuard } from "@/hooks/use-discard-guard"
 import { draftKey, hasEditsOutsideWindow, planRevision } from "@/lib/plan-draft"
+import { clearOccupiedRestDays } from "@/lib/plan-days"
 import { savePlan, type PrebuiltTemplate, type TrainingPlan } from "@/lib/plans"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -75,7 +76,17 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
   const [revision, setRevision] = useState(() => planRevision(initial, fields))
   const { plan, original, loadedDraft } = revision
   const [sessions, setSessions] = useState(original)
-  const unsaved = draftKey(fields, sessions) !== loadedDraft
+  const [marks, setMarks] = useState(revision.restDays)
+  const inPlan = (day: string) => day >= start && day <= end
+  const restDays = marks.filter(inPlan)
+  const unsaved = draftKey(fields, sessions, restDays) !== loadedDraft
+  const programming = { ...cadence, sessions, ...(restDays.length || plan?.programming.restDays ? { restDays } : {}) }
+
+  function changeSchedule(next: PlanSession[], nextMarks = restDays) {
+    setSessions(next)
+    setMarks(clearOccupiedRestDays(nextMarks, next))
+    setError("")
+  }
   const { dirty, confirmLeave } = useDiscardGuard(plan
     ? "Leave without saving your latest changes? Days you already saved will stay in your plan."
     : "Leave without saving this plan?")
@@ -93,8 +104,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
   function restoreResolvedSessions() {
     const byId = new Map(conflicts.map(s => [s.id, s]))
     const restored = sessions.map(s => byId.get(s.id) ?? s)
-    setSessions([...restored, ...conflicts.filter(s => !restored.includes(s))])
-    setError("")
+    changeSchedule([...restored, ...conflicts.filter(s => !restored.includes(s))])
   }
   const save = useMutation({
     // Surface a failed offline save immediately so the athlete can retry.
@@ -105,7 +115,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
       protectOutcomes: true,
       templateType: plan?.templateType ?? (custom ? "custom" : "prebuilt"), prebuiltKey: plan?.prebuiltKey ?? (custom ? null : key),
       phases: custom ? volumePlan.phases : undefined,
-      programming: custom ? { ...cadence, sessions } : undefined,
+      programming: custom ? programming : undefined,
     }, plan?.id),
     onSuccess: async saved => {
       await client.cancelQueries({ queryKey: ["plans"] })
@@ -135,6 +145,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
         const next = planRevision(saved, fields)
         setRevision(next)
         setSessions(next.original)
+        setMarks(next.restDays)
         if (!plan) onCreated(saved.id)
         afterSave()
       },
@@ -165,7 +176,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
     const { contains } = programmingWindow(start, end, today, next)
     if (sessions.some(s => !s.date || s.date < start || s.date > end)) return "Keep every scheduled session within your plan dates."
     // Outside the current window, only immutable sessions loaded from the server may remain.
-    if (hasEditsOutsideWindow(original, sessions, contains)) {
+    if (hasEditsOutsideWindow(original, sessions, contains, revision.restDays.filter(inPlan), restDays)) {
       return "You have unsaved edits outside this window. Save them first or choose a wider window."
     }
     return ""
@@ -186,6 +197,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
     if (!validWeeks) return setError("Choose a duration of 1–104 weeks, with the target on or after the start.")
     if (!focus.length) return setError("Choose at least one focus.")
     if (!custom) return persist()
+    if (step === 0) setMarks(restDays)
     const issue = windowError(cadence)
     if (issue) {
       if (step === 2) setValidationAttempt(i => i + 1)
@@ -209,13 +221,13 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
         const { contains } = programmingWindow(start, end, today, cadence)
         const accepted = scanned.filter(s => contains(s.date))
         setSkipped(scanned.length - accepted.length)
-        setSessions([...sessions, ...accepted])
+        changeSchedule([...sessions, ...accepted])
         setScanned([])
       }
       return move(2)
     }
     if (conflicts.length) return
-    const checked = programmingSchema.safeParse({ ...cadence, sessions })
+    const checked = programmingSchema.safeParse(programming)
     if (!checked.success) {
       setValidationAttempt(i => i + 1)
       return setError("Check the highlighted session before saving.")
@@ -309,7 +321,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
             setError(problem)
             if (!problem) setCadence(next)
           }}
-          onChange={next => { setSessions(next); setError("") }} />
+          restDays={restDays} onChange={changeSchedule} />
       </>}
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       <div className="flex items-center justify-between gap-3 border-t pt-4">

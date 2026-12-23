@@ -1,9 +1,9 @@
 import { EditSessionLink } from "@/components/edit-session-link"
 import { getCalendar, type CalendarDay, type CalendarRun, type CalendarActivity, type CalendarLift } from "@workspace/api-client-react"
 import {
-  CATEGORIES, calendarActivityLabel, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
+  calendarLegend, calendarActivityLabel, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
 } from "@/lib/calendar-categories"
-import { useState, useCallback, useMemo } from "react"
+import { useState, useCallback, useLayoutEffect, useMemo } from "react"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
 import interactionPlugin from "@fullcalendar/interaction"
@@ -15,7 +15,7 @@ import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, 
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { compareSessions, stairStats, validDate, type ScheduledWorkout } from "@workspace/planning"
+import { compareSessions, detailOptions, formatActivityDistance, stairStats, validDate, type ScheduledWorkout } from "@workspace/planning"
 import { fetchPlans } from "@/lib/plans"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import { planComparison } from "@/lib/plan-links"
@@ -40,6 +40,10 @@ function formatPace(seconds: number, miles: number): string {
   return `${pm}:${String(psRem).padStart(2, "0")}/mi`
 }
 
+function hasTypes(entry: CalendarActivity) {
+  return entry.activityType === "sports" || detailOptions(entry.activityType).length > 0
+}
+
 function loggedEvent(date: string, entry: CalendarWorkout) {
   const key = categoryFor(entry)
   const kind = "type" in entry ? "run" : "activityType" in entry ? "activity" : "lift"
@@ -49,14 +53,14 @@ function loggedEvent(date: string, entry: CalendarWorkout) {
     title: workoutTitle(entry),
     ...eventColors(key),
     borderColor: "transparent",
-    extendedProps: { kind, date, category: key, sports: "activityType" in entry && entry.activityType === "sports" },
+    extendedProps: { kind, date, category: key, wrapName: "activityType" in entry && hasTypes(entry) },
   }
 }
 
 function workoutTitle(entry: CalendarWorkout) {
   if ("type" in entry) return entry.distanceMiles.toFixed(1) + " mi • " + entry.type
   if ("activityType" in entry) {
-    const duration = entry.durationSeconds != null || entry.activityType === "sports"
+    const duration = entry.durationSeconds != null || hasTypes(entry)
       ? formatWorkoutDuration(entry.durationSeconds ?? entry.durationMinutes * 60) : entry.durationMinutes + "m"
     return calendarActivityLabel(entry) + " · " + duration
   }
@@ -93,6 +97,12 @@ export default function CalendarPage() {
     queryFn: () => getCalendar({ year, month }),
     staleTime: 60_000,
   })
+
+  // Keep the previous legend in place until the full month is available.
+  const [legend, setLegend] = useState<ReturnType<typeof calendarLegend>>([])
+  useLayoutEffect(() => {
+    if (!isLoading && !plansLoading) setLegend(calendarLegend(data?.days ?? {}, planned))
+  }, [data, planned, isLoading, plansLoading])
 
   // Build FullCalendar events from day data
   const linked = sameDayResults(planned)
@@ -163,7 +173,7 @@ export default function CalendarPage() {
         </li>
         <li><CheckCircle2 className="size-3.5 text-success-foreground" aria-hidden />Completed</li>
         <li className="line-through">Skipped</li>
-        {CATEGORIES.map(({ key, label }) => (
+        {legend.map(({ key, label }) => (
           <li key={key}>
             <span className="size-2 rounded-sm shrink-0 sm:size-2.5" style={{ backgroundColor: categoryColor(key) }} />
             {label}
@@ -250,7 +260,7 @@ function renderEventContent(arg: EventContentArg) {
       </div>
     )
   }
-  const { category, kind, sports } = arg.event.extendedProps
+  const { category, kind, wrapName } = arg.event.extendedProps
   const competition = category === "competition"
   const label = competition ? competitionCategory.label + " · " + arg.event.title : arg.event.title
   return (
@@ -259,7 +269,7 @@ function renderEventContent(arg: EventContentArg) {
       <span className="min-w-0 max-w-full max-sm:text-center max-sm:text-[10px] max-sm:tracking-tight">
         {kind === "lift"
           ? <span className="line-clamp-2 whitespace-normal break-words">{arg.event.title}</span>
-          : <EventMetrics text={arg.event.title} separator={kind === "run" ? " • " : " · "} compact={!sports} />}
+          : <EventMetrics text={arg.event.title} separator={kind === "run" ? " • " : " · "} compact={!wrapName} />}
       </span>
     </div>
   )
@@ -297,15 +307,25 @@ function CategoryChip({ entry }: { entry: CalendarWorkout }) {
 
 // ─── Day detail panel ─────────────────────────────────────────────────────────
 
+function timedSummary(activity: CalendarActivity) {
+  const duration = activity.durationSeconds != null || activity.activityType === "stairmaster" || detailOptions(activity.activityType).length
+    ? formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60)
+    : `${activity.durationMinutes} min`
+  return [...stairStats(activity), duration].join(" · ")
+}
+
 function DayDetailPanel({ date, day, planned, onClose }: {
   date: string; day: CalendarDay; planned: ScheduledSession[]; onClose: () => void
 }) {
   const d = new Date(date + "T12:00:00")
   const linked = sameDayResults(planned)
-  // A linked activity appears only on its scheduled card, but its climbing
-  // stats still come from the day's activity log.
-  const climbs = new Map(day.activities.filter(a => a.activityType === "stairmaster")
-    .map(a => [a.id, stairStats(a).join(" · ")]))
+  // Same-day linked sessions use the scheduled card instead of the activity
+  // row, so keep the actual type, pack weight and climbing stats there too.
+  const loggedDetails = new Map(day.activities.map(a => [a.id, [
+    a.activityDetail && calendarActivityLabel(a),
+    a.carriedWeightLbs != null && a.carriedWeightLbs + " lb",
+    ...stairStats(a),
+  ].filter(Boolean).join(" · ")]))
   const other = {
     runs: day.runs.filter(run => !linked.has("run-" + run.id)),
     lifts: day.lifts.filter(lift => !linked.has("lift-" + lift.id)),
@@ -365,7 +385,7 @@ function DayDetailPanel({ date, day, planned, onClose }: {
                 <ScheduledWorkoutCard session={session} planId={session.planId} planName={session.planName} />
                 {session.workout && <div className="flex flex-wrap items-center justify-end gap-x-2">
                   {session.workout.kind === "activity" &&
-                    <span className="mr-auto font-mono text-xs tabular-nums empty:hidden">{climbs.get(session.workout.workoutId)}</span>}
+                    <span className="mr-auto font-mono text-xs tabular-nums empty:hidden">{loggedDetails.get(session.workout.workoutId)}</span>}
                   <EditSessionLink kind={session.workout.kind} id={session.workout.workoutId} from="calendar" />
                 </div>}
               </div>
@@ -462,15 +482,13 @@ function DayDetailPanel({ date, day, planned, onClose }: {
               <div key={activity.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CategoryChip entry={activity} />
-                  <span className="text-xs font-mono font-semibold tabular-nums">
-                    {activity.activityType === "stairmaster"
-                      ? [climbs.get(activity.id), formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60)]
-                          .filter(Boolean).join(" · ")
-                      : activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes} min`}
-                  </span>
+                  <span className="text-xs font-mono font-semibold tabular-nums">{timedSummary(activity)}</span>
                 </div>
                 <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3">
-                  {activity.distanceMiles != null && <span className="font-mono tabular-nums">{activity.distanceMiles.toFixed(2)} mi</span>}
+                  {activity.distanceMiles != null && <span className="font-mono tabular-nums">
+                    {formatActivityDistance(activity.distanceMiles, activity.activityType, activity.activityDetail, activity.distanceMiles.toFixed(2))}
+                  </span>}
+                  {activity.carriedWeightLbs != null && <span className="font-mono tabular-nums">{activity.carriedWeightLbs} lb</span>}
                   {activity.rpe != null && <span className="font-mono tabular-nums">RPE {activity.rpe}</span>}
                   <EditSessionLink kind="activity" id={activity.id} from="calendar" />
                   <Link href={`/workout?tab=history&activity=${activity.id}`} className="ml-auto flex items-center gap-0.5 hover:text-primary">

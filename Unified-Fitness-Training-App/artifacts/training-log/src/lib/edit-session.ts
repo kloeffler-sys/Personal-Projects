@@ -1,7 +1,7 @@
 import type {
   LiftSessionDetail, LiftSessionReplacement, Run, RunInput, TrainingActivity, TrainingActivityInput,
 } from "@workspace/api-client-react"
-import type { SportsDetails } from "@workspace/planning"
+import { detailOptions, metersToMiles, milesToMeters, usesMeters, type ActivityDetail, type SportsDetails } from "@workspace/planning"
 
 export type EditKind = "run" | "lift" | "activity"
 export type EditMode<Record, Payload> = {
@@ -125,25 +125,67 @@ export function stairPayload({ floorsClimbed, stepsClimbed }: StairValues) {
   }
 }
 
+export function hasActivityDistance(sport: string) {
+  return sport !== "sauna" && sport !== "mobility" && sport !== "conditioning"
+}
+
+// The input always holds the displayed unit. Convert at a unit switch and
+// at the API boundary, never just relabel an existing value.
+export function convertDistance(value: string, fromMeters: boolean, toMeters: boolean) {
+  if (!value || fromMeters === toMeters || !Number.isFinite(Number(value))) return value
+  return String(toMeters ? milesToMeters(Number(value)) : metersToMiles(Number(value)))
+}
+
+export function carriedWeightIssue(value: string) {
+  if (value && (!/^\d+(\.\d)?$/.test(value) || Number(value) <= 0 || Number(value) > 500))
+    return "Enter weight carried above 0 and up to 500 lb, with up to one decimal."
+  return null
+}
+
+type ActivityMeasures = {
+  activityDetail?: ActivityDetail | null
+  carriedWeightLbs?: string
+  distance: number | string
+}
+
+export function activityMeasurements(sport: string, values: ActivityMeasures) {
+  const options = detailOptions(sport)
+  const activityDetail = options.find(option => option.value === values.activityDetail)?.value ?? null
+  const distance = values.distance === "" || !hasActivityDistance(sport) ? null : Number(values.distance)
+  return {
+    ...(options.length > 0 && { activityDetail }),
+    ...(activityDetail === "ruck" && { carriedWeightLbs: values.carriedWeightLbs ? Number(values.carriedWeightLbs) : null }),
+    distanceMiles: distance != null && usesMeters(sport, activityDetail) ? metersToMiles(distance) : distance,
+  }
+}
+
 export function activityValues(activity: TrainingActivity) {
   return {
     ...sportsPayload(activity),
     ...stairValues(activity),
-    date: activity.date, distance: activity.distanceMiles ?? "" as const, rpe: activity.rpe ?? "" as const,
+    activityDetail: activity.activityDetail ?? null,
+    carriedWeightLbs: String(activity.carriedWeightLbs ?? ""),
+    date: activity.date,
+    distance: activity.distanceMiles == null ? "" as const : usesMeters(activity.activityType, activity.activityDetail)
+      ? milesToMeters(activity.distanceMiles) : activity.distanceMiles,
+    rpe: activity.rpe ?? "" as const,
     competition: activity.competition ?? false,
     ...splitDuration(activity.durationSeconds, activity.durationMinutes), notes: importInfo(activity).notes,
   }
 }
 
-export function activityPayload(type: TrainingActivityInput["activityType"], values: SportsDetails & StairValues & {
-  date: string; minutes: number | ""; seconds: number | ""; distance: OptionalNumber; rpe: OptionalNumber; notes: string
+export function activityPayload(type: TrainingActivityInput["activityType"], values: SportsDetails & StairValues & ActivityMeasures & {
+  date: string; minutes: number | ""; seconds: number | ""; rpe: OptionalNumber; notes: string
   competition: boolean
 }): TrainingActivityInput {
   return {
     activityType: type, date: values.date, ...timedDuration(values.minutes || 0, values.seconds || 0),
     ...(type === "sports" && sportsPayload(values)),
     ...(type === "stairmaster" && stairPayload(values)),
+    ...activityMeasurements(type, values),
+    // Preserve legacy sauna entries where a distance was recorded.
+    ...(type === "sauna" && values.distance !== "" && { distanceMiles: Number(values.distance) }),
     competition: values.competition,
-    distanceMiles: nullable(values.distance), rpe: nullable(values.rpe), notes: values.notes || null,
+    rpe: nullable(values.rpe), notes: values.notes || null,
   }
 }

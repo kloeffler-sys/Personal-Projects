@@ -10,12 +10,17 @@ export type TrainingProfileInputFavoriteModalitiesItem = typeof TrainingProfileI
 
 
 export const TrainingProfileInputFavoriteModalitiesItem = {
-  running: 'running',
   strength: 'strength',
-  swimming: 'swimming',
+  running: 'running',
   cycling: 'cycling',
+  swimming: 'swimming',
+  rowing: 'rowing',
+  skiing: 'skiing',
+  hiking: 'hiking',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  conditioning: 'conditioning',
   sports: 'sports',
+  mobility: 'mobility',
   sauna: 'sauna',
 } as const;

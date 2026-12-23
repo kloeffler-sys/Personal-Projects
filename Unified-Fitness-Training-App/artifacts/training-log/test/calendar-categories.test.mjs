@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { sportTypes } from "@workspace/planning"
+import { activityDetails, sportTypes, timedActivityNames, workoutTypes } from "@workspace/planning"
 import {
-  CATEGORIES, activityCategory, calendarActivityLabel, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
+  CATEGORIES, activityCategory, calendarActivityLabel, calendarLegend, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
   sportColor, sportStyle,
 } from "../src/lib/calendar-categories.ts"
 
@@ -18,7 +18,7 @@ test("competitions override sport colors for lifts, timed activities and plans",
     assert.equal(categoryFor({ exerciseNames: [], competition }), competition ? "competition" : "lift")
     assert.equal(categoryFor({ sport: "strength", competition }), competition ? "competition" : "lift")
     assert.equal(categoryFor({ sport: "run", competition }), competition ? "competition" : "run")
-    for (const sport of ["swimming", "cycling", "elliptical", "stairmaster", "sports", "sauna"]) {
+    for (const sport of Object.keys(timedActivityNames)) {
       assert.equal(categoryFor({ activityType: sport, competition }), competition ? "competition" : sport)
       assert.equal(categoryFor({ sport, competition }), competition ? "competition" : sport)
     }
@@ -44,16 +44,39 @@ test("all Sports games share one color and only an explicit competition changes 
 })
 
 test("unknown timed activities keep their names and gray fallback", () => {
-  assert.equal(activityCategory("rowing").label, "rowing")
-  assert.equal(categoryDetails(categoryFor({ activityType: "rowing" })).color, "#7A7A7A")
-  assert.equal(categoryFor({ activityType: "rowing", competition: true }), "competition")
+  assert.equal(calendarActivityLabel({ activityType: "moonwalking" }), "moonwalking")
+  assert.equal(categoryDetails(categoryFor({ activityType: "moonwalking" })).color, "#7A7A7A")
+  assert.equal(categoryFor({ activityType: "moonwalking", competition: true }), "competition")
 })
 
-test("legend lists only the ordered calendar categories with distinct colors", () => {
-  assert.deepEqual(CATEGORIES.map(c => c.label), [
-    "Run", "Race/Competition", "Lift", "Swim", "Bike", "Elliptical", "StairMaster", "Sports", "Sauna",
-  ])
+test("each new type keeps its specific label and shares one activity color until marked as a competition", () => {
+  const colors = { rowing: "#397EAC", skiing: "#858DAD", hiking: "#7B9B4B", conditioning: "#AF6B5A", mobility: "#EAA29A" }
+  for (const [sport, options] of Object.entries(activityDetails)) {
+    assert.equal(categoryDetails(sport).color, colors[sport])
+    assert.equal(calendarActivityLabel({ activityType: sport }), timedActivityNames[sport])
+    for (const { value: activityDetail, label } of options) {
+      const log = { activityType: sport, activityDetail }
+      assert.equal(calendarActivityLabel(log), label)
+      for (const entry of [log, { sport, activityDetail }]) {
+        assert.equal(categoryFor(entry), sport)
+        assert.equal(categoryFor({ ...entry, competition: true }), "competition")
+      }
+    }
+  }
+})
+
+test("legend includes logged and planned categories once, in workout order, and leaves empty months blank", () => {
+  assert.deepEqual(CATEGORIES.filter(c => c.key !== "competition").map(c => c.key === "lift" ? "strength" : c.key), workoutTypes)
   for (const item of CATEGORIES) assert.equal(categoryDetails(item.key), item)
+  const days = {
+    "2026-12-20": { runs: [{ type: "Easy" }], lifts: [], activities: [{ activityType: "hiking" }, { activityType: "rowing" }] },
+    "2026-12-21": { runs: [], lifts: [], activities: [{ activityType: "rowing" }, { activityType: "conditioning", competition: true }] },
+  }
+  const planned = [{ sport: "mobility" }, { sport: "strength" }, { sport: "rowing" }]
+  assert.deepEqual(calendarLegend(days, planned).map(c => c.label), ["Lift", "Run", "Race/Competition", "Rowing", "Hike/Ruck", "Mobility"])
+  assert.deepEqual(calendarLegend({}, planned).map(c => c.label), ["Lift", "Rowing", "Mobility"])
+  assert.deepEqual(calendarLegend({}, [{ sport: "rowing", competition: true }]).map(c => c.key), ["competition"])
+  assert.deepEqual(calendarLegend({}, []), [])
 })
 
 const categories = [...CATEGORIES, categoryDetails("unknown")]

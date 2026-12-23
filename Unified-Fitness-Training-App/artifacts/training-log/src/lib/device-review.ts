@@ -1,4 +1,5 @@
 import type { LiftSessionInput, RunInput, TrainingActivityInput } from "@workspace/api-client-react"
+import { metersToMiles, usesMeters } from "@workspace/planning"
 import { deviceNames, metersPerMile, type DeviceProvider, type DeviceSession } from "./device-import.ts"
 import { sportsPayload } from "./edit-session.ts"
 import { formatUuid } from "./uuid.ts"
@@ -39,8 +40,10 @@ async function importId(provider: DeviceProvider, session: DeviceSession) {
 }
 
 export function storedMiles(session: DeviceSession) {
-  if (!session.distanceMeters || session.sport === "strength") return null
-  return Number((session.distanceMeters / metersPerMile).toFixed(session.sport === "run" ? 3 : 2)) || null
+  const { sport, activityDetail, distanceMeters } = session
+  if (!distanceMeters || sport === "strength" || sport === "mobility" || sport === "conditioning") return null
+  if (sport && usesMeters(sport, activityDetail)) return metersToMiles(distanceMeters) || null
+  return Number((distanceMeters / metersPerMile).toFixed(2)) || null
 }
 
 export function canImport(row: ReviewRow) {
@@ -103,6 +106,7 @@ export function logEntry(provider: DeviceProvider, row: ReviewRow): ImportEntry 
   return { kind: "activity", body: {
     ...common, activityType: sport, durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
     ...(sport === "sports" && sportsPayload(row)),
+    ...(row.activityDetail && { activityDetail: row.activityDetail }),
     distanceMiles: storedMiles(row),
   } }
 }

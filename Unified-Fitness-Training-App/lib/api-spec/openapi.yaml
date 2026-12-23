@@ -942,6 +942,10 @@ components:
       type: string
       enum: [practice, game]
 
+    ActivityDetail:
+      type: string
+      enum: [indoor-row, water-row, cross-country-ski, downhill-ski, snowboard, ski-erg, hike, ruck, walk, crossfit, hyrox, hiit, circuit, yoga, mobility, pilates, stretching]
+
     TrainingActivity:
       type: object
       required: [id, date, clientSessionId, durationSeconds, competition, activityType, durationMinutes, createdAt, updatedAt]
@@ -951,7 +955,10 @@ components:
         competition: { type: boolean }
         id: { type: integer }
         date: { type: string, description: "YYYY-MM-DD" }
-        activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sports, sauna] }
+        activityType: { type: string, enum: [cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
+        activityDetail:
+          anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
+        carriedWeightLbs: { type: ["number", "null"], minimum: 0.1, maximum: 500, multipleOf: 0.1, description: "Only stored for a ruck." }
         sportType:
           anyOf: [{ $ref: "#/components/schemas/SportType" }, { type: "null" }]
         sportName: { type: ["string", "null"], maxLength: 40, description: "Optional trimmed name for Other." }
@@ -974,7 +981,10 @@ components:
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
         competition: { type: boolean }
         date: { type: string }
-        activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sports, sauna] }
+        activityType: { type: string, enum: [cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
+        activityDetail:
+          anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
+        carriedWeightLbs: { type: ["number", "null"], minimum: 0.1, maximum: 500, multipleOf: 0.1, description: "Only stored for a ruck." }
         sportType:
           anyOf: [{ $ref: "#/components/schemas/SportType" }, { type: "null" }]
         sportName: { type: ["string", "null"], maxLength: 40, description: "Optional trimmed name for Other." }
@@ -995,7 +1005,10 @@ components:
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
         competition: { type: boolean }
         date: { type: string }
-        activityType: { type: string, enum: [swimming, cycling, elliptical, stairmaster, sports, sauna] }
+        activityType: { type: string, enum: [cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
+        activityDetail:
+          anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
+        carriedWeightLbs: { type: ["number", "null"], minimum: 0.1, maximum: 500, multipleOf: 0.1, description: "Only stored for a ruck." }
         sportType:
           anyOf: [{ $ref: "#/components/schemas/SportType" }, { type: "null" }]
         sportName: { type: ["string", "null"], maxLength: 40, description: "Optional trimmed name for Other." }
@@ -1063,6 +1076,9 @@ components:
       properties:
         id: { type: integer }
         activityType: { type: string }
+        activityDetail:
+          anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
+        carriedWeightLbs: { type: ["number", "null"], minimum: 0.1, maximum: 500, multipleOf: 0.1, description: "Only stored for a ruck." }
         sportType:
           anyOf: [{ $ref: "#/components/schemas/SportType" }, { type: "null" }]
         sportName: { type: ["string", "null"], maxLength: 40, description: "Optional trimmed name for Other." }
@@ -1079,12 +1095,12 @@ components:
 
     DashboardModality:
       type: string
-      enum: [running, strength, cycling, swimming, elliptical, stairmaster, sports, sauna]
+      enum: [strength, running, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna]
 
     DashboardModalities:
       type: array
       minItems: 1
-      maxItems: 8
+      maxItems: 13
       uniqueItems: true
       description: Ordered dashboard selection. New profiles start with running and strength.
       items:
@@ -1120,7 +1136,7 @@ components:
           $ref: "#/components/schemas/NotificationPreferences"
         primarySport: { type: string, enum: [running, strength, hybrid, general] }
         focusAreas: { type: array, items: { type: string, enum: [Endurance, Strength, Speed, Power, Hypertrophy] } }
-        favoriteModalities: { type: array, items: { type: string, enum: [running, strength, swimming, cycling, elliptical, stairmaster, sports, sauna] } }
+        favoriteModalities: { type: array, items: { type: string, enum: [strength, running, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] } }
         trainingDaysPerWeek: { type: integer, minimum: 1, maximum: 7 }
         goalDescription: { type: ["string", "null"] }
         updatedAt: { type: string }
@@ -1134,7 +1150,7 @@ components:
           $ref: "#/components/schemas/DashboardModalities"
         primarySport: { type: string, enum: [running, strength, hybrid, general] }
         focusAreas: { type: array, items: { type: string, enum: [Endurance, Strength, Speed, Power, Hypertrophy] } }
-        favoriteModalities: { type: array, items: { type: string, enum: [running, strength, swimming, cycling, elliptical, stairmaster, sports, sauna] } }
+        favoriteModalities: { type: array, items: { type: string, enum: [strength, running, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] } }
         trainingDaysPerWeek: { type: integer, minimum: 1, maximum: 7 }
         goalDescription: { type: ["string", "null"] }
 

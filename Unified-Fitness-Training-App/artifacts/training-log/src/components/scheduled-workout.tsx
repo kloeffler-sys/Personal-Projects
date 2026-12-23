@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "wouter"
 import { CalendarClock, CheckCircle2, ExternalLink, Link2, Play, SkipForward, Trophy, Undo2 } from "lucide-react"
 import { listLiftSessions, listRuns, listTrainingActivities } from "@workspace/api-client-react"
-import { sportsLabel, type ScheduledWorkout } from "@workspace/planning"
+import { activityLabel, type ScheduledWorkout } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
@@ -61,7 +61,7 @@ export function ScheduledWorkoutCard({ planId, session, planName, readOnly = fal
   const completed = status === "completed"
   const skipped = status === "skipped"
   const workout = session.workout
-  const details = session.sport === "sports" && session.title === sportsLabel(session)
+  const details = (session.sport === "sports" || session.activityDetail) && session.title === activityLabel(session.sport, session)
     ? !completed && plannedTargets(session) : plannedDetails(session, !completed)
   const competition = status === "planned" && session.competition
   const race = categoryStyle("competition")

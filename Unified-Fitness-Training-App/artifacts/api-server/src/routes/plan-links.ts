@@ -24,6 +24,7 @@ export async function withOutcomes(userId: number, planId: number, programming: 
     activity: {
       id: activities.id, date: activities.date, seconds: activities.durationSeconds,
       minutes: activities.durationMinutes, miles: activities.distanceMiles,
+      activityType: activities.activityType, activityDetail: activities.activityDetail,
     },
     lift: { id: lifts.id, date: lifts.date, seconds: lifts.durationSeconds },
     tonnage: sql<number>`(select coalesce(sum(${liftSetsTable.weightLbs} * ${liftSetsTable.reps}), 0)
@@ -48,6 +49,7 @@ export async function withOutcomes(userId: number, planId: number, programming: 
     } });
     else if (activity) outcomes.set(sessionId, { status, skipReason: null, workout: {
       kind: "activity", workoutId: activity.id, date: activity.date, durationSeconds: activity.seconds ?? activity.minutes * 60,
+      activityType: activity.activityType, activityDetail: activity.activityDetail,
       distanceMiles: activity.miles == null ? null : Number(activity.miles),
     } });
   }

@@ -1,4 +1,5 @@
 import { getListTrainingActivitiesQueryKey, useListTrainingActivities } from "@workspace/api-client-react"
+import { formatActivityDistance } from "@workspace/planning"
 import { WeeklyVolume } from "@/components/weekly-volume"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -6,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { activityRange, type ActivityType } from "@/lib/dashboard-activities"
 import { chartLabels } from "@/lib/dashboard-settings"
 import { activityRecords, swimPaceSeconds, weeklyStats, type RecordActivity } from "@/lib/activity-stats"
+import { hasActivityDistance } from "@/lib/edit-session"
 import { localDateInput, trainingDate } from "@/lib/training"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { SportIcon } from "@/workout/shared"
@@ -38,6 +40,12 @@ function formatDate(date: string) {
   return trainingDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
 }
 
+function formatRecordSpeed(sport: RecordActivity, speed: number) {
+  if (sport === "rowing") return `${formatWorkoutDuration(Math.round(500 / speed))} /500 m`
+  if (sport === "swimming") return `${formatWorkoutDuration(swimPaceSeconds(speed))} /100 yd`
+  return `${speed.toFixed(2)} mph`
+}
+
 export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: number }) {
   const range = activityRange(localDateInput(), weeks)
   const query = useListTrainingActivities(range, {
@@ -46,15 +54,15 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
   if (query.isError) return <StatsError retry={() => query.refetch()} />
   if (!query.data) return <Skeleton className="h-72" />
   const stats = weeklyStats(query.data, sport, weeks, range.dateTo)
-  const sauna = sport === "sauna"
   const coverage = (count: number) => `in ${count} of ${stats.sessionCount} ${stats.sessionCount === 1 ? "session" : "sessions"}`
   return <>
     <div className="grid gap-3 sm:grid-cols-3">
       <Metric label="Sessions" value={stats.sessionCount} note={`Last ${weeks} weeks`} />
       <Metric label="Total time" value={formatWorkoutDuration(stats.totalSeconds)} note={stats.totalSeconds >= 3600 ? "hr : min : sec" : "min : sec"} />
-      {sauna
+      {!hasActivityDistance(sport)
         ? <Metric label="Weeks logged" value={stats.weeks.filter(w => w.sessions).length} />
-        : <Metric label="Total distance" value={stats.distanceCount ? `${stats.distanceMiles.toFixed(2)} mi` : "—"}
+        : <Metric label="Total distance" value={stats.distanceCount
+            ? formatActivityDistance(stats.distanceMiles, sport, null, stats.distanceMiles.toFixed(2)) : "—"}
             note={stats.distanceCount ? "Distance " + coverage(stats.distanceCount) : "No distances logged"} />}
       {stats.floorCount > 0 && <Metric label="Total floors" value={stats.floors.toLocaleString("en-US")}
         note={"Floors " + coverage(stats.floorCount)} />}
@@ -63,7 +71,7 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
     </div>
     {stats.bySport.length > 1 && <Card>
       <CardContent className="p-4">
-        <h3 id="by-sport" className="mb-2 font-semibold">By sport</h3>
+        <h3 id="by-sport" className="mb-2 font-semibold">{sport === "sports" ? "By sport" : "By type"}</h3>
         <ul aria-labelledby="by-sport" className="divide-y text-sm">
           {stats.bySport.map(({ label, sessions, seconds }) =>
             <li key={label} className="flex items-center justify-between gap-3 py-2 last:pb-0">
@@ -88,23 +96,24 @@ export function ActivityRecords({ sport }: { sport: RecordActivity }) {
   })
   if (query.isError) return <StatsError retry={() => query.refetch()} />
   if (!query.data) return <Skeleton className="h-48" />
-  const { sessionCount, duration, distance, speed, floors, steps } = activityRecords(query.data, sport)
+  const { sessionCount, duration, distance, speed, floors, steps, heaviestRuck } = activityRecords(query.data, sport)
   if (!sessionCount) return <EmptyStats sport={sport} />
   return <section className="space-y-4">
     <h2 className="text-lg font-semibold">{chartLabels[sport]} records</h2>
     <div className="grid gap-3 sm:grid-cols-3">
       {duration && <Metric label="Longest duration" value={formatWorkoutDuration(duration.value)} note={formatDate(duration.date)} />}
-      <Metric label="Farthest distance" value={distance ? `${distance.value.toFixed(2)} mi` : "—"} note={distance ? formatDate(distance.date) : undefined} />
-      <Metric label={sport === "swimming" ? "Best average pace" : "Best average speed"}
-        value={!speed ? "—" : sport === "swimming"
-          ? `${formatWorkoutDuration(swimPaceSeconds(speed.value))} /100 yd`
-          : `${speed.value.toFixed(2)} mph`}
+      <Metric label="Farthest distance" value={distance ? formatActivityDistance(distance.value, sport, null, distance.value.toFixed(2)) : "—"}
+        note={distance ? formatDate(distance.date) : undefined} />
+      <Metric label={sport === "swimming" || sport === "rowing" ? "Best average pace" : "Best average speed"}
+        value={speed ? formatRecordSpeed(sport, speed.value) : "—"}
         note={speed ? formatDate(speed.date) : undefined} />
+      {heaviestRuck && <Metric label="Heaviest ruck" value={heaviestRuck.value + " lb"} note={formatDate(heaviestRuck.date)} />}
       {floors && <Metric label="Most floors" value={floors.value.toLocaleString("en-US")} note={formatDate(floors.date)} />}
       {steps && <Metric label="Most steps" value={steps.value.toLocaleString("en-US")} note={formatDate(steps.date)} />}
     </div>
     <p className="text-sm text-muted-foreground">
-      {distance ? "Averages use the full duration of each session with a recorded distance." : "Include a distance when logging a session to see the other records."}
+      {sport === "skiing" ? "Distance and speed records exclude SkiErg sessions." :
+        distance ? "Averages use the full duration of each session with a recorded distance." : "Include a distance when logging a session to see the other records."}
     </p>
   </section>
 }

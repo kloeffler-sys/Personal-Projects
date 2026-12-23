@@ -2,7 +2,10 @@ import { useRef, useState } from "react"
 import { useLocation, useSearch } from "wouter"
 import { useQueryClient } from "@tanstack/react-query"
 import { createLiftSession, createRun, createTrainingActivity } from "@workspace/api-client-react"
+import { activityLabel, usesMeters } from "@workspace/planning"
 import { AlertTriangle, Check, Pause, Play, Trash2 } from "lucide-react"
+import { ActivityTypePicker } from "@/components/activity-type-picker"
+import { CarriedWeight } from "@/components/carried-weight"
 import { CompetitionField } from "@/components/competition-field"
 import { SportsFields } from "@/components/sports-fields"
 import { StairFields } from "@/components/stair-fields"
@@ -13,9 +16,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { linkAfterSave } from "@/lib/plans"
 import { sportColor } from "@/lib/calendar-categories"
+import { hasActivityDistance } from "@/lib/edit-session"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { cn, formatTonnage } from "@/lib/utils"
-import { changeWorkoutSportDetails, finishIssue, finishPayload, sportNames, toggleTimer, totals, type Workout } from "./model"
+import { changeWorkoutDetail, changeWorkoutSportDetails, finishIssue, finishPayload, toggleTimer, totals, type Workout } from "./model"
 import { caption, dialogStyle, panel, selectStyle, SportIcon } from "./shared"
 import { Stopwatch, useElapsed } from "./store"
 import { useWorkout } from "./context"
@@ -26,21 +30,28 @@ type Props = { workout: Workout; update: (next: Workout) => void }
 function ActivityFields({ workout, update }: Props) {
   if (workout.sport === "stairmaster") return <StairFields value={workout} onChange={next => update({ ...workout, ...next })} />
   if (workout.sport === "sports") return <SportsFields value={workout} onChange={next => update(changeWorkoutSportDetails(workout, next))} />
-  return null
+  return <>
+    <ActivityTypePicker sport={workout.sport} value={workout.activityDetail} onChange={value => update(changeWorkoutDetail(workout, value))} />
+    {workout.activityDetail === "ruck" && <CarriedWeight value={workout.carriedWeightLbs}
+      onChange={carriedWeightLbs => update({ ...workout, carriedWeightLbs })} />}
+  </>
 }
 
 function Distance({ workout, update }: Props) {
+  const meters = usesMeters(workout.sport, workout.activityDetail)
   return <label className="block space-y-2 text-sm font-medium">
-    <span>Distance (mi){workout.sport !== "run" && <span className="text-muted-foreground"> · optional</span>}</span>
-    <Input className="h-12 text-base font-mono tabular-nums" inputMode="decimal" placeholder="0.00" value={workout.distance}
+    <span>Distance ({meters ? "m" : "mi"}){workout.sport !== "run" && <span className="text-muted-foreground"> · optional</span>}</span>
+    <Input className="h-12 text-base font-mono tabular-nums" inputMode={meters ? "numeric" : "decimal"}
+      placeholder={meters ? "0" : "0.00"} value={workout.distance}
       onChange={e => update({ ...workout, distance: e.target.value })} />
   </label>
 }
 
 function Endurance({ workout, update }: Props) {
   const seconds = useElapsed(workout)
-  const miles = Number(workout.distance)
-  const pace = miles > 0 ? Math.round(seconds / miles) : 0
+  const distance = Number(workout.distance)
+  const meters = usesMeters(workout.sport, workout.activityDetail)
+  const pace = distance > 0 ? Math.round(seconds * (meters ? 500 : 1) / distance) : 0
   const run = workout.sport === "run"
   const runTypes = ["Easy", "Tempo", "Interval", "Long Run", "Race", "Trail", "Other"]
   return <section className={cn(panel, "space-y-5 p-5 sm:p-6")}>
@@ -51,13 +62,13 @@ function Endurance({ workout, update }: Props) {
       </div>
     </div>
     <ActivityFields workout={workout} update={update} />
-    {workout.sport !== "sauna" && <div className="flex items-end gap-4">
-      <div className="flex-1"><Distance workout={workout} update={update} /></div>
-      {(run || workout.sport === "cycling") && <div className="min-w-28 pb-1">
-        <div className={caption}>{run ? "Avg pace" : "Avg speed"}</div>
-        <div className="mt-1 font-mono tabular-nums text-lg font-bold">{miles > 0 && seconds > 0
-          ? run ? `${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, "0")}` : (3600 * miles / seconds).toFixed(1)
-          : "—"} <span className="text-xs text-muted-foreground">{run ? "/mi" : "mph"}</span></div>
+    {hasActivityDistance(workout.sport) && <div className="flex items-end gap-4">
+      <div className="min-w-0 flex-1"><Distance workout={workout} update={update} /></div>
+      {(run || meters || workout.sport === "cycling") && <div className="min-w-28 pb-1">
+        <div className={caption}>{run || meters ? "Avg pace" : "Avg speed"}</div>
+        <div className="mt-1 font-mono tabular-nums text-lg font-bold">{distance > 0 && seconds > 0
+          ? run || meters ? `${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, "0")}` : (3600 * distance / seconds).toFixed(1)
+          : "—"} <span className="text-xs text-muted-foreground">{meters ? "/500 m" : run ? "/mi" : "mph"}</span></div>
       </div>}
     </div>}
     <div className="grid gap-4 sm:grid-cols-2">
@@ -96,6 +107,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
   const wasRunning = useRef(false)
   const strength = workout.sport === "strength"
   const paused = workout.startedAt === null
+  const label = activityLabel(workout.sport, workout)
   const { completed, planned, volume } = totals(workout)
   const issue = finishIssue(workout)
   const remaining = planned - completed
@@ -127,7 +139,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
       update(null)
       navigate(path, { replace: true })
       toast({ variant: linkWarning ? "notice" : "default", duration: linkWarning ? 9000 : 2500, title: "Workout saved",
-        description: linkWarning ?? `${workout.name.trim() || sportNames[workout.sport]} added to your training history.` })
+        description: linkWarning ?? `${workout.name.trim() || label} added to your training history.` })
     } catch {
       setError("Couldn’t confirm the save. Your session is still here. Check your connection and try again.")
       setSaving(false)
@@ -141,7 +153,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
           <div className="min-w-0 flex-1">
             <h1 className={cn(caption, "flex items-center gap-1.5 text-[10px] sm:text-xs", !paused && "text-foreground")}>
               <span className="size-1.5 shrink-0 rounded-full bg-current" style={{ backgroundColor: paused ? undefined : sportColor(workout.sport) }} />
-              {paused ? "Paused" : sportNames[workout.sport]}
+              {paused ? "Paused" : label}
             </h1>
             <div className="mt-0.5 text-xl font-bold tracking-tight sm:text-3xl"><Stopwatch workout={workout} /></div>
           </div>
@@ -191,7 +203,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
           </div>
         </> : <>
           <DialogTitle className="text-xl">Finish workout?</DialogTitle>
-          <DialogDescription className="break-words">{workout.name.trim() || sportNames[workout.sport]} · Timer paused</DialogDescription>
+          <DialogDescription className="break-words">{workout.name.trim() || label} · Timer paused</DialogDescription>
           <div className="flex flex-wrap justify-between gap-4 rounded-xl bg-muted/50 p-4">
             <div><p className={caption}>Duration</p><strong><Stopwatch workout={workout} /></strong></div>
             {strength && <>
@@ -205,7 +217,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
           </p>}
           {!strength && workout.sport !== "sauna" && <fieldset className="min-w-0 space-y-4" disabled={saving}>
             <ActivityFields workout={workout} update={update} />
-            <Distance workout={workout} update={update} />
+            {hasActivityDistance(workout.sport) && <Distance workout={workout} update={update} />}
           </fieldset>}
           {workout.sport !== "run" && <CompetitionField checked={workout.competition} disabled={saving}
             onChange={event => update({ ...workout, competition: event.target.checked })} />}

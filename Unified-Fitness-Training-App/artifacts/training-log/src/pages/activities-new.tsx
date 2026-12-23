@@ -6,8 +6,10 @@ import {
   getListTrainingActivitiesQueryKey, useCreateTrainingActivity, useListTrainingActivities,
   type TrainingActivity, type TrainingActivityInput,
 } from "@workspace/api-client-react"
-import { sportsLabel, type SportsDetails } from "@workspace/planning"
+import { activityLabel, detailOptions, milesToMeters, usesMeters, type ActivityDetail, type SportsDetails } from "@workspace/planning"
 import { ActivitySelect } from "@/components/activity-select"
+import { ActivityTypePicker } from "@/components/activity-type-picker"
+import { CarriedWeight } from "@/components/carried-weight"
 import { CompetitionField } from "@/components/competition-field"
 import { SportsFields } from "@/components/sports-fields"
 import { StairFields } from "@/components/stair-fields"
@@ -20,7 +22,9 @@ import { plannedDetails } from "@/lib/plan-days"
 import { plannedTargets } from "@/lib/plan-links"
 import { fetchPlannedStart, type PlannedStart } from "@/lib/plans"
 import { shortDate } from "@/workout/history"
-import { activityPayload, activityValues, stairIssue, stairValues, type EditMode } from "@/lib/edit-session"
+import {
+  activityPayload, activityValues, carriedWeightIssue, convertDistance, hasActivityDistance, stairIssue, stairValues, type EditMode,
+} from "@/lib/edit-session"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
 import { useWorkout } from "@/workout/context"
@@ -32,8 +36,10 @@ import LogRunForm from "./runs-new"
 const hints: Record<Sport, string> = {
   strength: "Exercises, sets and reps", run: "Distance, pace and heart rate",
   cycling: "Road, trail or indoor ride", swimming: "Pool or open water",
+  rowing: "Machine or on the water", skiing: "Cross-country, downhill or SkiErg", hiking: "Trails, rucks and walks",
   elliptical: "Time, distance and effort", stairmaster: "Floors, steps and time",
-  sports: sportsHint, sauna: "Recovery time and notes",
+  conditioning: "CrossFit, Hyrox, HIIT and circuits", sports: sportsHint,
+  mobility: "Yoga, Pilates and stretching", sauna: "Recovery time and notes",
 }
 
 function ActivityPicker() {
@@ -42,7 +48,7 @@ function ActivityPicker() {
     <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
       {types.map(sport => <Link key={sport} href={`/activities/new?type=${sport}`}
         data-testid={`activity-type-${sport}`} aria-label={sportNames[sport]}
-        className={cn(panel, "group flex items-center gap-3 p-3 transition hover:border-primary/60 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary sm:p-5")}>
+        className={cn(panel, "group flex items-center gap-3 p-3 transition hover:border-primary/60 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary sm:p-5 sm:last:odd:col-span-2")}>
         <SportIcon sport={sport} className="sm:size-12" />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{sportNames[sport]}</span>
@@ -125,18 +131,23 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
   const [activityType, setActivityType] = useState(initialType)
   const initial = edit ? activityValues(edit.session) : undefined
   const [stairs, setStairs] = useState(() => stairValues(edit?.session))
-  const [choice, setChoice] = useState<SportsDetails | undefined>(initial ?? planned)
+  const [choice, setChoice] = useState<(SportsDetails & { activityDetail?: ActivityDetail | null }) | undefined>(initial ?? planned)
+  const [distance, setDistance] = useState(String(initial?.distance ?? ""))
+  const [weight, setWeight] = useState(initial?.carriedWeightLbs ?? "")
   // Only suggest a sport in a fresh manual log. Never overwrite a choice made
   // while history loads, or carry over the previous game and competition flags.
   const { data: recent } = useListTrainingActivities(undefined, { query: {
     queryKey: getListTrainingActivitiesQueryKey(),
-    enabled: activityType === "sports" && !choice,
+    enabled: (activityType === "sports" || detailOptions(activityType).length > 0) && !choice,
     refetchOnWindowFocus: false,
-    select: activities => activities.find(a => a.activityType === "sports"),
+    select: activities => activities.find(a => a.activityType === activityType),
   } })
-  const details = choice ?? { sportType: recent?.sportType, sportName: recent?.sportName }
+  const details = choice ?? { sportType: recent?.sportType, sportName: recent?.sportName, activityDetail: recent?.activityDetail }
+  const meters = usesMeters(activityType, details.activityDetail)
+  const showDistance = hasActivityDistance(activityType) ||
+    (activityType === "sauna" && initialType === "sauna" && edit?.session.distanceMiles != null)
   const [, navigate] = useLocation()
-  const name = activityType === "sports" ? sportsLabel(details) : sportNames[activityType]
+  const name = activityLabel(activityType, details)
   const { clientSessionId, mutation } = useLoggedWorkout(planned, "activity", name + " saved")
   const create = useCreateTrainingActivity({ mutation })
   const [error, setError] = useState("")
@@ -147,14 +158,14 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
       setError(missingSport)
       return
     }
-    const issue = activityType === "stairmaster" && stairIssue(stairs)
+    const issue = activityType === "stairmaster" ? stairIssue(stairs) : details.activityDetail === "ruck" && carriedWeightIssue(weight)
     if (issue) return setError(issue)
     const fields = new FormData(event.currentTarget)
     const data = activityPayload(activityType, {
       ...details,
       ...stairs,
       date: String(fields.get("date")), minutes: Number(fields.get("minutes")), seconds: Number(fields.get("seconds")),
-      distance: fields.get("distance") ? Number(fields.get("distance")) : "",
+      distance: showDistance ? distance : "", carriedWeightLbs: weight,
       rpe: fields.get("rpe") ? Number(fields.get("rpe")) : "",
       competition: fields.has("competition"),
       notes: String(fields.get("notes")),
@@ -182,6 +193,9 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
             onValueChange={value => {
               if (value !== "strength" && value !== "run") {
                 if (value !== "stairmaster") setStairs(stairValues())
+                setChoice({})
+                setWeight("")
+                setDistance(hasActivityDistance(value) ? convertDistance(distance, meters, usesMeters(value)) : "")
                 setActivityType(value)
                 setError("")
                 edit.changed()
@@ -194,6 +208,11 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
           edit?.changed()
           onEdit?.()
         }} />}
+        <ActivityTypePicker sport={activityType} value={details.activityDetail} onChange={activityDetail => {
+          setChoice({ activityDetail })
+          setDistance(convertDistance(distance, meters, usesMeters(activityType, activityDetail)))
+          if (activityDetail !== "ruck") setWeight("")
+        }} />
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="block min-w-0 space-y-2 text-sm font-medium">Date
             <Input data-testid="input-activity-date" name="date" type="date" required defaultValue={initial?.date ?? planned?.date ?? localDateInput()} />
@@ -209,8 +228,15 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
           {activityType === "stairmaster" && <div className="sm:col-span-2">
             <StairFields value={stairs} onChange={setStairs} />
           </div>}
-          {(activityType !== "sauna" || (initialType === "sauna" && edit?.session.distanceMiles != null)) && <label className="block space-y-2 text-sm font-medium">Distance (miles)
-            <Input data-testid="input-activity-distance" name="distance" defaultValue={initial?.distance} type="number" min="0" max="999999.99" step="0.01" placeholder="Optional" />
+          {details.activityDetail === "ruck" && <CarriedWeight value={weight} onChange={setWeight} />}
+          {showDistance && <label className="block space-y-2 text-sm font-medium">Distance ({meters ? "meters" : "miles"})
+            <Input data-testid="input-activity-distance" name="distance" type="number" inputMode={meters ? "numeric" : "decimal"}
+              min={meters ? 1 : 0} max={meters ? milesToMeters(999999.99) : 999999.99} step={meters ? 1 : 0.00001}
+              placeholder="Optional" value={distance} onChange={event => {
+                // A late SkiErg suggestion must never change miles already entered into meters.
+                if (!choice && activityType === "skiing") setChoice(details)
+                setDistance(event.target.value)
+              }} />
           </label>}
           <label className="block space-y-2 text-sm font-medium">Effort (RPE 1–10)
             <Input data-testid="input-activity-rpe" name="rpe" defaultValue={initial?.rpe} type="number" min="1" max="10" placeholder="Optional" />

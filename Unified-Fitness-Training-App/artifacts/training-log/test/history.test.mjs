@@ -1,5 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { metersToMiles } from "@workspace/planning"
 import { formatPace } from "../src/lib/utils.ts"
 import { historyItems, historySelection, historyUrl, matchesHistory } from "../src/workout/history.ts"
 
@@ -58,6 +59,28 @@ test("History and Done today show each recorded StairMaster measure and keep dis
   assert.equal(summary({ stepsClimbed: 350, durationSeconds: 1508 }), "350 steps · 25:08")
   assert.equal(summary({}), "25:00")
   assert.equal(summary({ activityType: "cycling", floorsClimbed: 64, stepsClimbed: 1024 }), "25:00")
+})
+
+test("history filters and searches by category or specific type while keeping each activity's units", () => {
+  const log = (activityType, activityDetail, distanceMiles, carriedWeightLbs) =>
+    ({ ...session, activityType, activityDetail, distanceMiles, carriedWeightLbs, durationMinutes: 8 })
+  const list = historyItems([], [], [
+    log("rowing", "indoor-row", metersToMiles(2000)), log("skiing", "ski-erg", metersToMiles(500)),
+    log("skiing", "cross-country-ski", 3.25), log("hiking", "ruck", 5, 35), log("hiking", "walk"),
+    log("mobility", "yoga"), log("mobility", "stretching"), log("conditioning", "hyrox"),
+  ])
+  assert.deepEqual(list.slice(0, 4).map(item => item.summary),
+    ["2,000 m · 8:00", "500 m · 8:00", "3.25 mi · 8:00", "5 mi · 35 lb · 8:00"])
+  const matches = (search, sport = "all", detail) => list.filter(item => matchesHistory(item, sport, search, detail)).map(item => item.name)
+  assert.deepEqual(matches("rowing"), ["Indoor row"])
+  assert.deepEqual(matches("skiing"), ["SkiErg", "Cross-country ski"])
+  assert.deepEqual(matches("ruck"), ["Ruck"])
+  assert.deepEqual(matches("hiking"), ["Ruck", "Walk"])
+  assert.deepEqual(matches("YOGA"), ["Yoga"])
+  assert.deepEqual(matches("mobility"), ["Yoga", "Stretching"])
+  assert.deepEqual(matches("", "mobility", "stretching"), ["Stretching"])
+  assert.deepEqual(matches("yoga", "mobility", "stretching"), [])
+  assert.deepEqual(matches("", "conditioning"), ["Hyrox"])
 })
 
 test("deep links distinguish identical workout IDs and fall back to all sports", () => {

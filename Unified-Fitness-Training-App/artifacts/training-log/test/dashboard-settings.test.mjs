@@ -4,12 +4,13 @@ import { chartLabels, dashboardCharts, initials } from "../src/lib/dashboard-set
 
 test("new and older profiles open with running and lifting, with an independent selection", () => {
   const selected = dashboardCharts()
-  assert.deepEqual(selected, ["running", "strength"])
+  assert.deepEqual(selected, ["strength", "running"])
   selected.pop()
-  assert.deepEqual(dashboardCharts([]), ["running", "strength"])
+  assert.deepEqual(dashboardCharts([]), ["strength", "running"])
+  assert.deepEqual(dashboardCharts(["mobility", "running", "rowing"]), ["running", "rowing", "mobility"])
   assert.deepEqual(dashboardCharts(["cycling", "unknown", "swimming", "cycling"]), ["cycling", "swimming"])
   assert.deepEqual(dashboardCharts(["sauna"]), ["sauna"])
-  assert.deepEqual(Object.keys(chartLabels).slice(-2), ["sports", "sauna"])
+  assert.deepEqual(Object.keys(chartLabels).slice(-3), ["sports", "mobility", "sauna"])
   assert.deepEqual(dashboardCharts(["sports"]), ["sports"])
 })
 

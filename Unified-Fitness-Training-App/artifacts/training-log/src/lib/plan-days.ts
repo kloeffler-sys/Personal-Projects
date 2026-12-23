@@ -1,12 +1,12 @@
-import { addDays, allowsDistance, sessionFields, sportsLabel, type PlanSession, type ScheduledWorkout, type SportsDetails } from "@workspace/planning"
+import { activityLabel, addDays, allowsDistance, sessionFields, type ActivityDetail, type PlanSession, type ScheduledWorkout, type SportsDetails } from "@workspace/planning"
 import { plannedTargets } from "./plan-links.ts"
 import { sportNames, type Sport } from "../workout/model.ts"
 
 type WindowDates = { from: string; to: string }
 
-export function plannedDetails(session: SportsDetails & Pick<PlanSession, "sport" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" | "durationMinutes">, includeTargets = true) {
+export function plannedDetails(session: SportsDetails & Pick<PlanSession, "sport" | "activityDetail" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" | "durationMinutes">, includeTargets = true) {
   const { sport, runType, treadmill, inclinePercent } = session
-  return [sport === "sports" ? sportsLabel(session) : sportNames[sport], sport === "run" && runType,
+  return [activityLabel(sport, session), sport === "run" && runType,
     sport === "run" && treadmill && (inclinePercent == null ? "Treadmill" : "Treadmill " + inclinePercent + "%"),
     includeTargets && plannedTargets(session)].filter(Boolean).join(" · ")
 }
@@ -15,9 +15,21 @@ export function selectedDay({ from, to }: WindowDates, date?: string) {
   return date && date >= from && date <= to ? date : from
 }
 
-export function nextUnscheduledDay({ from, to }: WindowDates, sessions: readonly PlanSession[], day: string): string | undefined {
+export function clearOccupiedRestDays(restDays: readonly string[], sessions: readonly PlanSession[]) {
+  const occupied = new Set(sessions.map(s => s.date))
+  return restDays.filter(day => !occupied.has(day))
+}
+
+export function toggleRestDay(restDays: string[], day: string, sessions: readonly PlanSession[]) {
+  if (restDays.includes(day)) return restDays.filter(date => date !== day)
+  if (sessions.some(s => s.date === day)) return restDays
+  return [...restDays, day].sort()
+}
+
+export function nextUnscheduledDay({ from, to }: WindowDates, sessions: readonly PlanSession[], day: string,
+  restDays: readonly string[] = []): string | undefined {
   if (from > to || day >= to) return undefined
-  const scheduled = new Set(sessions.map(session => session.date))
+  const scheduled = new Set([...restDays, ...sessions.map(session => session.date)])
   let date = day < from ? from : addDays(day, 1)
   while (scheduled.has(date)) {
     if (date === to) return undefined
@@ -65,6 +77,7 @@ type DraftSession = PlanSession & Partial<Pick<ScheduledWorkout, "status" | "wor
 
 export type CopyWeekOptions = {
   sourceMonday: string; weeks: number; mode: "add" | "replace"
+  restDays?: string[]
   window: WindowDates; planEnd: string; newId: (source: PlanSession) => string
   saved?: ReadonlyMap<string, ScheduledWorkout>
 }
@@ -74,11 +87,14 @@ function hasOutcome(session?: DraftSession) {
 }
 
 export function copyWeek(sessions: DraftSession[], {
-  sourceMonday, weeks, mode, window, planEnd, newId, saved,
+  sourceMonday, weeks, mode, window, planEnd, newId, saved, restDays = [],
 }: CopyWeekOptions) {
-  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 4) return { sessions, copied: 0, skipped: 0 }
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 4) return { sessions, restDays, copied: 0, skipped: 0 }
   const sourceSunday = addDays(sourceMonday, 6)
   const source = sessions.filter(s => s.date >= sourceMonday && s.date <= sourceSunday)
+  if (!source.length) return { sessions, restDays, copied: 0, skipped: 0 }
+  const sourceRest = restDays.filter(date => date >= sourceMonday && date <= sourceSunday)
+  const marks = new Set(restDays)
   const inRange = (date: string) => date >= window.from && date <= window.to && date <= planEnd
   let kept = sessions
   const copies: PlanSession[] = []
@@ -89,16 +105,26 @@ export function copyWeek(sessions: DraftSession[], {
       const date = addDays(session.date, offset)
       if (inRange(date)) copies.push(copySession(session, newId(session), date))
     }
-    // Never clear a partial week if none of the copies fit.
+    // A partial week can receive marks on open days even if no session fits.
+    // Only clear existing plans in weeks receiving at least one session.
     if (mode === "replace" && copies.length > before) {
       const monday = addDays(sourceMonday, offset)
       const sunday = addDays(sourceSunday, offset)
+      for (const day of marks) {
+        if (day >= monday && day <= sunday && inRange(day)) marks.delete(day)
+      }
       // Builder drafts omit the outcomes that the API returns separately.
       kept = kept.filter(s => s.date < monday || s.date > sunday || !inRange(s.date) ||
         hasOutcome(s) || hasOutcome(saved?.get(s.id)))
     }
+    for (const day of sourceRest) {
+      const date = addDays(day, offset)
+      if (inRange(date)) marks.add(date)
+    }
   }
-  return { sessions: [...kept, ...copies], copied: copies.length, skipped: source.length * weeks - copies.length }
+  const next = [...kept, ...copies]
+  return { sessions: next, restDays: clearOccupiedRestDays([...marks].sort(), next),
+    copied: copies.length, skipped: source.length * weeks - copies.length }
 }
 
 function runTitle(type: NonNullable<PlanSession["runType"]>) {
@@ -107,12 +133,21 @@ function runTitle(type: NonNullable<PlanSession["runType"]>) {
 
 function defaultTitle(session: PlanSession) {
   return session.title === sportNames[session.sport] ||
-    (session.sport === "sports" && session.title === sportsLabel(session)) ||
+    session.title === activityLabel(session.sport, session) ||
     (session.sport === "run" && session.runType && session.title === runTitle(session.runType))
 }
 
+export function changeActivityDetail(session: PlanSession, detail: ActivityDetail | null, nameEdited = false) {
+  const next = { ...session }
+  if (detail) next.activityDetail = detail
+  else delete next.activityDetail
+  if (!nameEdited && defaultTitle(session)) next.title = activityLabel(next.sport, next)
+  if (!allowsDistance(next.sport, next.activityDetail)) delete next.distanceMiles
+  return next
+}
+
 export function changeSportsDetails(session: PlanSession, details: SportsDetails, nameEdited = false): PlanSession {
-  const title = !nameEdited && defaultTitle(session) ? sportsLabel(details) : session.title
+  const title = !nameEdited && defaultTitle(session) ? activityLabel("sports", details) : session.title
   return {
     ...session, title, sportType: details.sportType ?? undefined, sportSession: details.sportSession ?? undefined,
     sportName: details.sportType === "other" ? details.sportName ?? undefined : undefined,
@@ -127,6 +162,7 @@ export function changeRunType(session: PlanSession, runType: NonNullable<PlanSes
 export function changeSessionSport(session: PlanSession, sport: Sport, nameEdited = false) {
   const title = !nameEdited && defaultTitle(session) ? sportNames[sport] : session.title
   const next = { ...session, sport, title }
+  if (sport !== session.sport) delete next.activityDetail
   if (sport === "run") next.runType ??= "Easy"
   else {
     delete next.runType

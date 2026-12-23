@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react"
 import { Link, useLocation, useSearch } from "wouter"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  getLiftSession, getRun, listTrainingActivities,
+  getGetTrainingProfileQueryKey, getLiftSession, getRun, listTrainingActivities, type TrainingProfile,
 } from "@workspace/api-client-react"
-import { AlertTriangle, ChevronRight, ClipboardList, History, Play, Plus, Search, Timer } from "lucide-react"
+import { AlertTriangle, ChevronRight, ChevronUp, ClipboardList, Ellipsis, History, Play, Plus, Search, Timer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils"
 import { historySelection, historyUrl, shortDate } from "./history"
 import { HistoryList } from "./history-list"
 import { fetchTemplates } from "@/pages/templates"
-import { sportNames, startWorkout, types, type Start } from "./model"
+import { quickStartTiles, sportNames, startWorkout, types, type Sport, type Start } from "./model"
 import { caption, dialogStyle, panel, SportIcon, sportsHint } from "./shared"
 import { useWorkout } from "./context"
 
@@ -120,6 +120,37 @@ function TemplateList() {
   </>
 }
 
+function QuickStart({ start }: { start: (source: Start) => void }) {
+  const client = useQueryClient()
+  // Layout loads the profile. Snapshot it on entry so a late response can't
+  // move a tile from under someone's finger.
+  const [{ primary, more }] = useState(() =>
+    quickStartTiles(client.getQueryData<TrainingProfile>(getGetTrainingProfileQueryKey())?.favoriteModalities))
+  const [expanded, setExpanded] = useState(false)
+  const tile = cn(panel, "group flex min-w-0 flex-col items-center justify-center gap-2 py-3 text-xs font-semibold transition hover:border-primary/70 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary max-[360px]:text-[11px] sm:py-4 sm:text-sm lg:max-xl:text-xs")
+  const activity = (sport: Sport) => <button key={sport} type="button" onClick={() => start({ sport })}
+    title={sport === "sports" ? sportsHint : undefined} className={tile}>
+    <SportIcon sport={sport} className="transition-transform group-hover:scale-110" />
+    <span>{sportNames[sport]}</span>
+  </button>
+  return <section aria-label="Quick start">
+    <h2 className="mb-3 text-lg font-semibold">Quick start</h2>
+    <div className="grid grid-cols-4 gap-2 lg:grid-cols-8">
+      {primary.map(activity)}
+      <button type="button" aria-controls="more-activities" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+        className={cn(tile, "aria-expanded:border-primary/60 aria-expanded:bg-primary/10 aria-expanded:text-action-selected")}>
+        <span className="grid size-10 place-items-center rounded-xl bg-muted">
+          {expanded ? <ChevronUp aria-hidden className="size-5" /> : <Ellipsis aria-hidden className="size-5" />}
+        </span>
+        <span>More</span>
+      </button>
+    </div>
+    <div id="more-activities" hidden={!expanded} className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      {more.map(activity)}
+    </div>
+  </section>
+}
+
 export function Launcher() {
   const { workout, update, warning } = useWorkout()
   const [, navigate] = useLocation()
@@ -144,17 +175,7 @@ export function Launcher() {
       <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{inHistory ? "Workout history" : "Start a workout"}</h1>
     </header>
     {warning && <p role="alert" className="rounded-lg border p-3 text-sm text-foreground"><AlertTriangle aria-hidden className="mr-2 inline size-4 align-text-bottom" />{warning}</p>}
-    {!inHistory && <section aria-label="Quick start">
-      <h2 className="mb-3 text-lg font-semibold">Quick start</h2>
-      <div className="grid grid-cols-4 gap-2 lg:grid-cols-8">
-        {types.map(sport => <button key={sport} onClick={() => start({ sport })}
-          title={sport === "sports" ? sportsHint : undefined}
-          className={cn(panel, "group flex min-w-0 flex-col items-center justify-center gap-2 py-3 text-xs font-semibold transition max-[360px]:text-[11px] sm:py-4 sm:text-sm lg:max-xl:text-xs hover:border-primary/70 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary")}>
-          <SportIcon sport={sport} className="transition-transform group-hover:scale-110" />
-          <span>{sportNames[sport]}</span>
-        </button>)}
-      </div>
-    </section>}
+    {!inHistory && <QuickStart start={start} />}
     <section className="space-y-4">
       {!workout && <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs value={inHistory ? "history" : "templates"} onValueChange={value => {

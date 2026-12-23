@@ -149,7 +149,7 @@ async function check(browser, width, height) {
   })
   await page.getByRole("status").filter({ hasText: /^Saved .*\. Now on / }).waitFor()
   assert.equal(await page.getByTestId("plan-day-" + nextDate).getAttribute("aria-pressed"), "true")
-  await page.getByText("Rest day. Nothing planned.").waitFor()
+  await page.getByText("Nothing planned yet.").waitFor()
   await layout("Next empty day")
   assert.equal(await page.evaluate(() => document.activeElement.id), "selected-day-heading")
 

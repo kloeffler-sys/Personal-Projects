@@ -1,3 +1,4 @@
+import { formatActivityDistance } from "@workspace/planning"
 import type { GlanceTotals } from "./dashboard-activities.ts"
 import { glanceStats, statLabels, type DashboardModality, type GlanceStat } from "./dashboard-settings.ts"
 import { formatWorkoutDuration } from "./workout-duration.ts"
@@ -26,19 +27,19 @@ export function coverageNote(stat: GlanceStat, total: GlanceTotals) {
   return undefined
 }
 
-export function statValue(stat: GlanceStat, total: GlanceTotals, compact = false) {
+export function statValue(stat: GlanceStat, total: GlanceTotals, modality: DashboardModality, compact = false) {
   if (!hasReading(stat, total)) return "—"
   const value = total[stat]
   if (stat === "seconds") return formatWorkoutDuration(value)
   const number = value.toLocaleString("en-US", { maximumFractionDigits: stat === "miles" ? 2 : 3 })
   if (stat === "volume") return number + " lbs"
-  if (stat === "miles") return number + " mi"
+  if (stat === "miles") return formatActivityDistance(value, modality, null, number)
   return compact ? number : number + " " + (value === 1 ? stat.slice(0, -1) : stat)
 }
 
 export function summaryText(modality: DashboardModality, total: GlanceTotals) {
   const [main, ...extras] = glanceStats[modality].stats.filter(stat => hasReading(stat, total))
-  const detail = extras.map(stat => statValue(stat, total))
+  const detail = extras.map(stat => statValue(stat, total, modality))
   detail.push(sessionCount(total.sessions))
-  return { value: statValue(main, total), detail: detail.join(" · ") }
+  return { value: statValue(main, total, modality), detail: detail.join(" · ") }
 }

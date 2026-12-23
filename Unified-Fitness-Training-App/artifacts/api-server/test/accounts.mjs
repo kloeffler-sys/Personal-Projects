@@ -93,6 +93,25 @@ export async function testUpgrade(t, pool) {
     await pool.query(sql);
     assert.deepEqual(await read(), expected);
   });
+
+  await t.test("0011 keeps every old distance and leaves the new fields blank on both runs", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0011_cross_training.sql", import.meta.url), "utf8");
+    await pool.query(`
+      ALTER TABLE training_activities DROP COLUMN activity_detail, DROP COLUMN carried_weight_lbs,
+        ALTER COLUMN distance_miles TYPE numeric(8,2);
+      INSERT INTO training_activities(user_id,date,activity_type,duration_minutes,distance_miles)
+      SELECT id,'2026-01-05','cycling',60,miles FROM users CROSS JOIN (VALUES (0), (0.01), (999999.99)) d(miles)
+    `);
+    // Compare numeric values, not the trailing zeroes returned by the Postgres driver.
+    const read = async () => (await pool.query("SELECT *, distance_miles::float8 AS distance_miles FROM training_activities ORDER BY id")).rows;
+    const original = await read();
+    assert.deepEqual(original.map(row => row.distance_miles), [null, 1.25, 0, 0.01, 999999.99]);
+    const expected = original.map(row => ({ ...row, activity_detail: null, carried_weight_lbs: null }));
+    for (let i = 0; i < 2; i++) {
+      await pool.query(sql);
+      assert.deepEqual(await read(), expected);
+    }
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {

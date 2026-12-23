@@ -372,3 +372,25 @@ Apply [0010](lib/db/migrations/0010_stair_climbing.sql) before running this vers
 | Cycling distance | ![Dark cycling miles](docs/screenshots/glance/cycling-distance-dark.png) | ![Light cycling miles](docs/screenshots/glance/cycling-distance-light.png) |
 | Cycling time | ![Dark cycling time](docs/screenshots/glance/cycling-time-dark.png) | ![Light cycling time](docs/screenshots/glance/cycling-time-light.png) |
 | StairMaster | ![Dark floors and steps](docs/screenshots/glance/stairmaster-dark.png) | ![Light floors and steps](docs/screenshots/glance/stairmaster-light.png) |
+
+## December 23, 2026 · Cross-training and planned rest days
+
+Rowing, Skiing, Hike/Ruck, Conditioning and Mobility bring the log to 13 activities. **Quick start** puts seven favorites and defaults within reach, with the remaining choices under **More**. The Calendar legend follows the visible month. Optional types such as Ruck and Yoga carry through scheduling, timed and manual logging, search, repeat and import review.
+
+Apply [0011](lib/db/migrations/0011_cross_training.sql) before starting the new version. See the [upgrade steps](README.md#upgrading-an-existing-log). The API clears `activityDetail` when changing activities and keeps `carriedWeightLbs` only for Ruck. Rowing and SkiErg display meters and pace per 500 meters, storing miles to five decimal places. Skiing totals use miles, and SkiErg stays out of farthest and fastest skiing records.
+
+In a separate commit, **Mark as rest day** adds a moon to an empty date. **Save day** skips these dates and **Copy week** carries them forward. Putting any session on a marked date clears the moon. The plan stores marks in `programming.restDays` without a database migration. Today checks each active plan, including marks outside a shortened scheduling window. Rest marks add no workouts to the Calendar or Progress.
+
+### Verification
+
+- Regenerated the clients from OpenAPI. The frozen install, type checks and production build passed. All 183 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 79 isolated PostgreSQL tests passed, including account separation, rest-only plans, legacy saves and applying 0011 twice with existing distances intact. The cross-training commit also built and passed its tests independently.
+- Tested synthetic accounts in Chrome at 390 and 1280 px and WebKit at 390 px in both themes. Checked favorites, the compact legend, dashboard settings, Rowing distance and time, a 35 lb ruck changed to a hike, ski units, Yoga, a Hyrox competition and existing activity flows. A 2,000 m row in 8 minutes reopened as 2,000 m with a pace of two minutes per 500 m. Tested Garmin and COROS mappings with simulated data.
+- Started planned Yoga from Today, finished it and checked the linked result and Mobility target. Saved consecutive rest days, reloaded the plan, verified the next open date, cleared a mark by adding a session, checked unsaved changes and copied a week. Added a regression test for rest days in a partial destination week. Verified the Rest day card on Today.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Rest day | ![Rest day in dark mode](docs/screenshots/cross-training/rest-day-dark.png) | ![Rest day in light mode](docs/screenshots/cross-training/rest-day-light.png) |
+| Quick start | ![Quick start in dark mode](docs/screenshots/cross-training/quick-closed-dark.png) | ![Quick start in light mode](docs/screenshots/cross-training/quick-closed-light.png) |
+| Quick start expanded | ![Quick start expanded in dark mode](docs/screenshots/cross-training/quick-open-dark.png) | ![Quick start expanded in light mode](docs/screenshots/cross-training/quick-open-light.png) |
+| Calendar | ![Calendar in dark mode](docs/screenshots/cross-training/calendar-dark.png) | ![Calendar in light mode](docs/screenshots/cross-training/calendar-light.png) |
+| Rowing | ![Rowing in dark mode](docs/screenshots/cross-training/rowing-dark.png) | ![Rowing in light mode](docs/screenshots/cross-training/rowing-light.png) |

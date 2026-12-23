@@ -93,7 +93,7 @@ export function DashboardPreferences({ close }: { close?: () => void }) {
     </div>
     {!selected.length && <p role="alert" className="rounded-lg border p-3 text-sm text-foreground"><AlertTriangle aria-hidden className="mr-1.5 inline size-4" />Choose at least one activity.</p>}
     {mutation.isError && <p role="alert" className="text-sm text-destructive">Couldn’t save your choices. Check your connection and try again.</p>}
-    <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+    <div className={cn("flex flex-wrap justify-end gap-2 border-t pt-4", close && "sticky -bottom-4 bg-card py-3 sm:-bottom-6")}>
       {(close || changed) && <Button variant="outline" disabled={mutation.isPending}
         onClick={() => close ? close() : change(saved)}>{close ? "Cancel" : "Discard changes"}</Button>}
       <Button disabled={!selected.length || mutation.isPending || (!close && !changed)}

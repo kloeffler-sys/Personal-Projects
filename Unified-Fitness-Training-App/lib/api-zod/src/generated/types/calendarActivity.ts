@@ -5,12 +5,21 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { ActivityDetail } from './activityDetail';
 import type { SportSession } from './sportSession';
 import type { SportType } from './sportType';
 
 export interface CalendarActivity {
   id: number;
   activityType: string;
+  activityDetail?: ActivityDetail | null;
+  /**
+     * Only stored for a ruck.
+     * @minimum 0.1
+     * @maximum 500
+     * @nullable
+     */
+  carriedWeightLbs?: number | null;
   sportType?: SportType | null;
   /**
      * Optional trimmed name for Other.

@@ -1,18 +1,19 @@
 import type { TrainingActivity } from "@workspace/api-client-react"
-import { sportsLabel, type SportsDetails } from "@workspace/planning"
+import { activityLabel, milesToMeters, type SportsDetails } from "@workspace/planning"
 import { mondayOf, type ActivityType } from "./dashboard-activities.ts"
+import { hasActivityDistance } from "./edit-session.ts"
 import { localDateInput } from "./training.ts"
 import { types, type Sport } from "../workout/model.ts"
 
 export function tracksRecords(sport: Sport) {
-  return sport !== "sauna" && sport !== "sports"
+  return hasActivityDistance(sport) && sport !== "sports"
 }
 
 export const recordSports = types.filter(tracksRecords)
 export type RecordActivity = Extract<ActivityType, typeof recordSports[number]>
 
 type Session = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles"
-  | "floorsClimbed" | "stepsClimbed"> & SportsDetails
+  | "floorsClimbed" | "stepsClimbed" | "activityDetail" | "carriedWeightLbs"> & SportsDetails
 
 function seconds(session: Session) {
   return session.durationSeconds ?? session.durationMinutes * 60
@@ -49,16 +50,16 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
         stepCount++
       }
     }
-    if (sport === "sports") {
+    if (sport === "sports" || session.activityDetail) {
       // Group practices and games together. Keep the first spelling of a custom name.
-      const label = sportsLabel({ sportType: session.sportType, sportName: session.sportName })
+      const label = activityLabel(sport, { ...session, sportSession: null })
       const key = label.toLowerCase()
       const group = sports.get(key) ?? { label, sessions: 0, seconds: 0 }
       group.sessions++
       group.seconds += duration
       sports.set(key, group)
     }
-    if (sport !== "sauna" && session.distanceMiles && session.distanceMiles > 0) {
+    if (hasActivityDistance(sport) && session.distanceMiles && session.distanceMiles > 0) {
       week.distanceMiles += session.distanceMiles
       distanceMiles += session.distanceMiles
       distanceCount++
@@ -83,7 +84,8 @@ export function activityRecords(sessions: Session[], sport: ActivityType, today 
   let speed: RecordValue | null = null
   let floors: RecordValue | null = null
   let steps: RecordValue | null = null
-  if (!tracksRecords(sport)) return { sessionCount, duration, distance, speed, floors, steps }
+  let heaviestRuck: RecordValue | null = null
+  if (!tracksRecords(sport)) return { sessionCount, duration, distance, speed, floors, steps, heaviestRuck }
   for (const session of sessions) {
     if (session.activityType !== sport || session.date > today) continue
     sessionCount++
@@ -93,12 +95,20 @@ export function activityRecords(sessions: Session[], sport: ActivityType, today 
       if (session.floorsClimbed) floors = best(floors, session.floorsClimbed, session.date)
       if (session.stepsClimbed) steps = best(steps, session.stepsClimbed, session.date)
     }
+    if (sport === "hiking" && session.activityDetail === "ruck" && session.carriedWeightLbs) {
+      heaviestRuck = best(heaviestRuck, session.carriedWeightLbs, session.date)
+    }
+    if (sport === "skiing" && session.activityDetail === "ski-erg") continue
     if (session.distanceMiles && session.distanceMiles > 0) {
       distance = best(distance, session.distanceMiles, session.date)
-      if (time > 0) speed = best(speed, session.distanceMiles * 3600 / time, session.date)
+      if (time > 0) {
+        // Use the original whole meters for rowing splits to avoid drift from stored fractions of a mile.
+        const rate = sport === "rowing" ? milesToMeters(session.distanceMiles) / time : session.distanceMiles * 3600 / time
+        if (rate > 0) speed = best(speed, rate, session.date)
+      }
     }
   }
-  return { sessionCount, duration, distance, speed, floors, steps }
+  return { sessionCount, duration, distance, speed, floors, steps, heaviestRuck }
 }
 
 // Distances are stored in miles. A swim split uses 100 of the 1,760 yards in a mile.

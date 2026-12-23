@@ -1,5 +1,5 @@
 import type { LiftSession, Run, TrainingActivity } from "@workspace/api-client-react"
-import { sportsLabel, stairStats } from "@workspace/planning"
+import { activityLabel, formatActivityDistance, stairStats, type ActivityDetail } from "@workspace/planning"
 import { trainingDate } from "../lib/training.ts"
 import { formatPace, formatTonnage } from "../lib/utils.ts"
 import { formatWorkoutDuration } from "../lib/workout-duration.ts"
@@ -13,6 +13,7 @@ export interface HistoryItem {
   kind: Kind
   id: number
   sport: Sport
+  activityDetail?: ActivityDetail | null
   name: string
   date: string
   createdAt: string
@@ -68,9 +69,10 @@ export function historyItems(lifts: LiftSession[], runs: Run[], activities: Trai
     })),
     ...activities.map(activity => ({
       ...activity, kind: "activity" as const, sport: activity.activityType,
-      name: activity.activityType === "sports" ? sportsLabel(activity) : sportNames[activity.activityType],
+      name: activityLabel(activity.activityType, activity),
       summary: parts(...(activity.activityType === "stairmaster" ? stairStats(activity) : []),
-        activity.distanceMiles != null && `${activity.distanceMiles} mi`,
+        activity.distanceMiles != null && formatActivityDistance(activity.distanceMiles, activity.activityType, activity.activityDetail),
+        activity.carriedWeightLbs != null && `${activity.carriedWeightLbs} lb`,
         formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60),
         activity.rpe != null && `RPE ${activity.rpe}/10`),
       details: "",
@@ -79,10 +81,14 @@ export function historyItems(lifts: LiftSession[], runs: Run[], activities: Trai
   return items.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
 }
 
-export function matchesHistory(item: HistoryItem, sport: HistorySport, search: string) {
+export function matchesHistory(item: HistoryItem, sport: HistorySport, search: string, detail?: ActivityDetail | null) {
   if (sport !== "all" && item.sport !== sport) return false
+  if (detail && item.activityDetail !== detail) return false
   if (!search.trim()) return true
   const alias = item.sport === "strength" ? "lifts lifting" : item.sport === "run" ? "runs running" : ""
-  return [item.name, item.sport, sportNames[item.sport], alias, item.summary, item.details, item.notes, item.date, shortDate(item.date)]
-    .join(" ").toLowerCase().includes(search.trim().toLowerCase())
+  const query = search.trim().toLowerCase()
+  // Searching for "ruck" should not match every walk via the Hike/Ruck label.
+  const category = item.sport === "hiking" && !query.includes("/") ? "" : sportNames[item.sport]
+  return [item.name, item.sport, item.activityDetail, category, alias, item.summary, item.details, item.notes, item.date, shortDate(item.date)]
+    .join(" ").toLowerCase().includes(query)
 }
