@@ -49,6 +49,17 @@ test("Sports history can be filtered by category or searched by sport, session a
   assert.equal(historySelection(new URLSearchParams("sport=sports")).sport, "sports")
 })
 
+test("History and Done today show each recorded StairMaster measure and keep distance and time", () => {
+  const climb = { ...session, activityType: "stairmaster", durationMinutes: 25 }
+  const summary = details => historyItems([], [], [{ ...climb, ...details }])[0].summary
+  assert.equal(summary({ floorsClimbed: 64, stepsClimbed: 1024 }), "64 floors · 1,024 steps · 25:00")
+  assert.equal(summary({ floorsClimbed: 1, stepsClimbed: 1 }), "1 floor · 1 step · 25:00")
+  assert.equal(summary({ floorsClimbed: 64, distanceMiles: 1.2 }), "64 floors · 1.2 mi · 25:00")
+  assert.equal(summary({ stepsClimbed: 350, durationSeconds: 1508 }), "350 steps · 25:08")
+  assert.equal(summary({}), "25:00")
+  assert.equal(summary({ activityType: "cycling", floorsClimbed: 64, stepsClimbed: 1024 }), "25:00")
+})
+
 test("deep links distinguish identical workout IDs and fall back to all sports", () => {
   for (const key of ["run=1", "lift=1", "activity=1"]) {
     const url = new URL(historyUrl("all", key), "https://example.org")

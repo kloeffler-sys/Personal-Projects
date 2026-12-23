@@ -99,22 +99,50 @@ export function sportsPayload({ sportType, sportName, sportSession }: SportsDeta
   }
 }
 
+// Keep the typed text until save so an incomplete or invalid count can't
+// silently turn into a blank, including when the active workout is restored.
+export function stairValues(activity?: TrainingActivity) {
+  return {
+    floorsClimbed: String(activity?.floorsClimbed ?? ""),
+    stepsClimbed: String(activity?.stepsClimbed ?? ""),
+  }
+}
+
+export type StairValues = ReturnType<typeof stairValues>
+
+export function stairIssue({ floorsClimbed, stepsClimbed }: StairValues) {
+  if (floorsClimbed && (!/^\d+$/.test(floorsClimbed) || Number(floorsClimbed) < 1 || Number(floorsClimbed) > 9999))
+    return "Enter floors climbed as a whole number from 1 to 9,999."
+  if (stepsClimbed && (!/^\d+$/.test(stepsClimbed) || Number(stepsClimbed) < 1 || Number(stepsClimbed) > 200000))
+    return "Enter steps climbed as a whole number from 1 to 200,000."
+  return null
+}
+
+export function stairPayload({ floorsClimbed, stepsClimbed }: StairValues) {
+  return {
+    floorsClimbed: floorsClimbed ? Number(floorsClimbed) : null,
+    stepsClimbed: stepsClimbed ? Number(stepsClimbed) : null,
+  }
+}
+
 export function activityValues(activity: TrainingActivity) {
   return {
     ...sportsPayload(activity),
+    ...stairValues(activity),
     date: activity.date, distance: activity.distanceMiles ?? "" as const, rpe: activity.rpe ?? "" as const,
     competition: activity.competition ?? false,
     ...splitDuration(activity.durationSeconds, activity.durationMinutes), notes: importInfo(activity).notes,
   }
 }
 
-export function activityPayload(type: TrainingActivityInput["activityType"], values: SportsDetails & {
+export function activityPayload(type: TrainingActivityInput["activityType"], values: SportsDetails & StairValues & {
   date: string; minutes: number | ""; seconds: number | ""; distance: OptionalNumber; rpe: OptionalNumber; notes: string
   competition: boolean
 }): TrainingActivityInput {
   return {
     activityType: type, date: values.date, ...timedDuration(values.minutes || 0, values.seconds || 0),
     ...(type === "sports" && sportsPayload(values)),
+    ...(type === "stairmaster" && stairPayload(values)),
     competition: values.competition,
     distanceMiles: nullable(values.distance), rpe: nullable(values.rpe), notes: values.notes || null,
   }

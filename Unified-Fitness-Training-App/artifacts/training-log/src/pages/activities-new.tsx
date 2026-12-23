@@ -10,6 +10,7 @@ import { sportsLabel, type SportsDetails } from "@workspace/planning"
 import { ActivitySelect } from "@/components/activity-select"
 import { CompetitionField } from "@/components/competition-field"
 import { SportsFields } from "@/components/sports-fields"
+import { StairFields } from "@/components/stair-fields"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -19,7 +20,7 @@ import { plannedDetails } from "@/lib/plan-days"
 import { plannedTargets } from "@/lib/plan-links"
 import { fetchPlannedStart, type PlannedStart } from "@/lib/plans"
 import { shortDate } from "@/workout/history"
-import { activityPayload, activityValues, type EditMode } from "@/lib/edit-session"
+import { activityPayload, activityValues, stairIssue, stairValues, type EditMode } from "@/lib/edit-session"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
 import { useWorkout } from "@/workout/context"
@@ -31,7 +32,7 @@ import LogRunForm from "./runs-new"
 const hints: Record<Sport, string> = {
   strength: "Exercises, sets and reps", run: "Distance, pace and heart rate",
   cycling: "Road, trail or indoor ride", swimming: "Pool or open water",
-  elliptical: "Time, distance and effort", stairmaster: "Time and climbing effort",
+  elliptical: "Time, distance and effort", stairmaster: "Floors, steps and time",
   sports: sportsHint, sauna: "Recovery time and notes",
 }
 
@@ -123,6 +124,7 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
 }) {
   const [activityType, setActivityType] = useState(initialType)
   const initial = edit ? activityValues(edit.session) : undefined
+  const [stairs, setStairs] = useState(() => stairValues(edit?.session))
   const [choice, setChoice] = useState<SportsDetails | undefined>(initial ?? planned)
   // Only suggest a sport in a fresh manual log. Never overwrite a choice made
   // while history loads, or carry over the previous game and competition flags.
@@ -145,9 +147,12 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
       setError(missingSport)
       return
     }
+    const issue = activityType === "stairmaster" && stairIssue(stairs)
+    if (issue) return setError(issue)
     const fields = new FormData(event.currentTarget)
     const data = activityPayload(activityType, {
       ...details,
+      ...stairs,
       date: String(fields.get("date")), minutes: Number(fields.get("minutes")), seconds: Number(fields.get("seconds")),
       distance: fields.get("distance") ? Number(fields.get("distance")) : "",
       rpe: fields.get("rpe") ? Number(fields.get("rpe")) : "",
@@ -176,6 +181,7 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
           <ActivitySelect value={activityType} options={types.filter(type => type !== "strength" && type !== "run")}
             onValueChange={value => {
               if (value !== "strength" && value !== "run") {
+                if (value !== "stairmaster") setStairs(stairValues())
                 setActivityType(value)
                 setError("")
                 edit.changed()
@@ -200,6 +206,9 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
               <Input name="seconds" defaultValue={initial?.seconds} type="number" min="0" max="59" placeholder="0" />
             </label>
           </div>
+          {activityType === "stairmaster" && <div className="sm:col-span-2">
+            <StairFields value={stairs} onChange={setStairs} />
+          </div>}
           {(activityType !== "sauna" || (initialType === "sauna" && edit?.session.distanceMiles != null)) && <label className="block space-y-2 text-sm font-medium">Distance (miles)
             <Input data-testid="input-activity-distance" name="distance" defaultValue={initial?.distance} type="number" min="0" max="999999.99" step="0.01" placeholder="Optional" />
           </label>}

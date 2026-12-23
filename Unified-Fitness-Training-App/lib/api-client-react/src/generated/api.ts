@@ -2203,7 +2203,7 @@ export const getCreateTrainingActivityUrl = () => {
 }
 
 /**
- * Sports requires a sportType. Only Other can have a sportName. Game and competition are independent.
+ * Sports requires a sportType. Only Other can have a sportName. Game and competition are independent. Only StairMaster stores floorsClimbed and stepsClimbed.
  * @summary Log a timed activity
  */
 export const createTrainingActivity = async (trainingActivityInput: TrainingActivityInput, options?: RequestInit): Promise<TrainingActivity> => {
@@ -2352,7 +2352,7 @@ export const getUpdateTrainingActivityUrl = (id: number,) => {
 }
 
 /**
- * Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession.
+ * Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession. Switching away from StairMaster clears floorsClimbed and stepsClimbed.
  * @summary Update a timed activity
  */
 export const updateTrainingActivity = async (id: number,

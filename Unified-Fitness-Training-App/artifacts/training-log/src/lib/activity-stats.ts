@@ -11,7 +11,8 @@ export function tracksRecords(sport: Sport) {
 export const recordSports = types.filter(tracksRecords)
 export type RecordActivity = Extract<ActivityType, typeof recordSports[number]>
 
-type Session = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles"> & SportsDetails
+type Session = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles"
+  | "floorsClimbed" | "stepsClimbed"> & SportsDetails
 
 function seconds(session: Session) {
   return session.durationSeconds ?? session.durationMinutes * 60
@@ -27,6 +28,8 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
   let sessionCount = 0
   let distanceMiles = 0
   let distanceCount = 0
+  let floors = 0, floorCount = 0
+  let steps = 0, stepCount = 0
   for (const session of sessions) {
     if (session.activityType !== sport || session.date > today) continue
     const week = byWeek.get(mondayOf(session.date))
@@ -36,6 +39,16 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
     week.sessions++
     sessionCount++
     totalSeconds += duration
+    if (sport === "stairmaster") {
+      if (session.floorsClimbed) {
+        floors += session.floorsClimbed
+        floorCount++
+      }
+      if (session.stepsClimbed) {
+        steps += session.stepsClimbed
+        stepCount++
+      }
+    }
     if (sport === "sports") {
       // Group practices and games together. Keep the first spelling of a custom name.
       const label = sportsLabel({ sportType: session.sportType, sportName: session.sportName })
@@ -52,7 +65,7 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
     }
   }
   const bySport = [...sports.values()].sort((a, b) => b.sessions - a.sessions || a.label.localeCompare(b.label))
-  return { weeks, totalSeconds, sessionCount, distanceMiles, distanceCount, bySport }
+  return { weeks, totalSeconds, sessionCount, distanceMiles, distanceCount, floors, floorCount, steps, stepCount, bySport }
 }
 
 type RecordValue = { date: string; value: number }
@@ -68,18 +81,24 @@ export function activityRecords(sessions: Session[], sport: ActivityType, today 
   let duration: RecordValue | null = null
   let distance: RecordValue | null = null
   let speed: RecordValue | null = null
-  if (!tracksRecords(sport)) return { sessionCount, duration, distance, speed }
+  let floors: RecordValue | null = null
+  let steps: RecordValue | null = null
+  if (!tracksRecords(sport)) return { sessionCount, duration, distance, speed, floors, steps }
   for (const session of sessions) {
     if (session.activityType !== sport || session.date > today) continue
     sessionCount++
     const time = seconds(session)
     if (time > 0) duration = best(duration, time, session.date)
+    if (sport === "stairmaster") {
+      if (session.floorsClimbed) floors = best(floors, session.floorsClimbed, session.date)
+      if (session.stepsClimbed) steps = best(steps, session.stepsClimbed, session.date)
+    }
     if (session.distanceMiles && session.distanceMiles > 0) {
       distance = best(distance, session.distanceMiles, session.date)
       if (time > 0) speed = best(speed, session.distanceMiles * 3600 / time, session.date)
     }
   }
-  return { sessionCount, duration, distance, speed }
+  return { sessionCount, duration, distance, speed, floors, steps }
 }
 
 // Distances are stored in miles. A swim split uses 100 of the 1,760 yards in a mile.

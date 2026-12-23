@@ -27,11 +27,34 @@ test("all timed sports preserve date, distance, effort and notes and can clear o
       distanceMiles: activityType === "sauna" ? null : 4.82, notes: "Felt good", rpe: 6,
     }
     const values = activityValues(session)
-    assert.deepEqual(activityPayload(activityType, values), session)
+    assert.deepEqual(activityPayload(activityType, values), activityType === "stairmaster"
+      ? { ...session, floorsClimbed: null, stepsClimbed: null } : session)
     assert.equal(activityPayload(activityType, { ...values, competition: false }).competition, false)
     assert.deepEqual(activityPayload("elliptical", { ...values, distance: "", rpe: "", notes: "" }), {
       ...session, activityType: "elliptical", distanceMiles: null, rpe: null, notes: null,
     })
+  }
+})
+
+test("editing a StairMaster entry can add or clear counts without changing distance", () => {
+  const session = {
+    date, activityType: "stairmaster", durationSeconds: 1500, durationMinutes: 25, competition: false,
+    distanceMiles: 0.5, notes: null, rpe: 6, floorsClimbed: 64, stepsClimbed: 1024,
+  }
+  const values = activityValues(session)
+  assert.equal(values.floorsClimbed, "64")
+  assert.equal(values.stepsClimbed, "1024")
+  assert.deepEqual(activityPayload("stairmaster", values), session)
+  assert.deepEqual(activityPayload("stairmaster", { ...values, floorsClimbed: "", stepsClimbed: "" }), {
+    ...session, floorsClimbed: null, stepsClimbed: null,
+  })
+  const bike = activityPayload("cycling", values)
+  assert.ok(!("floorsClimbed" in bike || "stepsClimbed" in bike))
+  for (const provider of ["Garmin", "COROS"]) {
+    const imported = activityValues({ ...bike, activityType: "stairmaster", notes: "Imported from " + provider + " · 2026-05-12" })
+    assert.equal(imported.floorsClimbed, "")
+    assert.equal(imported.stepsClimbed, "")
+    assert.deepEqual(activityPayload("stairmaster", { ...imported, floorsClimbed: "64", stepsClimbed: "1024" }), session)
   }
 })
 

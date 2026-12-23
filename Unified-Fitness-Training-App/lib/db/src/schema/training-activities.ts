@@ -13,6 +13,8 @@ export const trainingActivitiesTable = pgTable("training_activities", {
   sportType: text("sport_type").$type<SportType>(),
   sportName: text("sport_name"),
   sportSession: text("sport_session").$type<SportSession>(),
+  floorsClimbed: integer("floors_climbed"),
+  stepsClimbed: integer("steps_climbed"),
   durationMinutes: integer("duration_minutes").notNull(),
   distanceMiles: numeric("distance_miles", { precision: 8, scale: 2 }),
   rpe: integer("rpe"),

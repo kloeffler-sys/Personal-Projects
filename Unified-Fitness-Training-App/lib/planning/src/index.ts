@@ -29,6 +29,18 @@ function lastDayOfWindow(start: string) {
 
 export const dateSchema = z.string().refine(validDate, "Use a valid calendar date.")
 export const plannedRunTypes = ["Easy", "Tempo", "Interval", "Long Run", "Trail", "Other"] as const
+export const timedActivityNames = {
+  cycling: "Bike", swimming: "Swim", elliptical: "Elliptical", stairmaster: "StairMaster", sports: "Sports", sauna: "Sauna",
+} as const
+
+// These are independent readings. A device can report either one, both, or neither.
+export function stairStats({ floorsClimbed, stepsClimbed }: { floorsClimbed?: number | null; stepsClimbed?: number | null }) {
+  const stats: string[] = []
+  if (floorsClimbed != null) stats.push(floorsClimbed.toLocaleString("en-US") + (floorsClimbed === 1 ? " floor" : " floors"))
+  if (stepsClimbed != null) stats.push(stepsClimbed.toLocaleString("en-US") + (stepsClimbed === 1 ? " step" : " steps"))
+  return stats
+}
+
 export const sportTypes = [
   { value: "soccer", label: "Soccer" },
   { value: "football", label: "Football" },

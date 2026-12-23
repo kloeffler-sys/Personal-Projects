@@ -9,6 +9,59 @@ const start = new Date(2026, 11, 15, 23, 59, 45).getTime()
 const restore = workout => draftSchema.parse(JSON.parse(JSON.stringify(workout)))
 const checked = (weight, reps, rpe = "") => ({ ...newSet(weight, reps), done: true, rpe })
 
+test("a StairMaster draft from before climbing counts keeps its timer and distance", () => {
+  const old = { ...startWorkout({ sport: "stairmaster" }, start), distance: "0.75" }
+  delete old.floorsClimbed
+  delete old.stepsClimbed
+  const restored = restore(old)
+  assert.deepEqual(restored, { ...old, floorsClimbed: "", stepsClimbed: "" })
+  const { body } = finishPayload(restored, start + 50_000)
+  assert.equal(body.durationSeconds, 50)
+  assert.equal(body.distanceMiles, 0.75)
+  assert.equal(body.floorsClimbed, null)
+  assert.equal(body.stepsClimbed, null)
+})
+
+test("floors and steps are independent whole numbers sent only for StairMaster", () => {
+  const workout = startWorkout({ sport: "stairmaster" }, start)
+  for (const [field, limit, message] of [
+    ["floorsClimbed", 9999, /floors climbed.*whole number.*9,999/],
+    ["stepsClimbed", 200000, /steps climbed.*whole number.*200,000/],
+  ]) {
+    for (const invalid of ["0", "-1", "1.2", "1e2", " ", String(limit + 1)]) {
+      const draft = restore({ ...workout, [field]: invalid })
+      assert.match(finishIssue(draft), message)
+      assert.throws(() => finishPayload(draft), message)
+    }
+    for (const count of [1, limit]) {
+      const { body } = finishPayload({ ...workout, [field]: String(count) })
+      assert.equal(body[field], count)
+      assert.equal(field === "floorsClimbed" ? body.stepsClimbed : body.floorsClimbed, null)
+    }
+  }
+  const both = restore({ ...workout, floorsClimbed: "64", stepsClimbed: "1024", distance: "0.6" })
+  const { body } = finishPayload(both)
+  assert.equal(body.floorsClimbed, 64)
+  assert.equal(body.stepsClimbed, 1024)
+  assert.equal(body.distanceMiles, 0.6)
+  const ride = finishPayload({ ...both, sport: "cycling" }).body
+  assert.ok(!("floorsClimbed" in ride || "stepsClimbed" in ride))
+})
+
+test("a repeated StairMaster shows past counts as reference and planned starts leave them blank", () => {
+  const activity = { activityType: "stairmaster", durationMinutes: 25, distanceMiles: 0.6, floorsClimbed: 64, stepsClimbed: 1024 }
+  const repeat = startWorkout({ activity }, start)
+  assert.equal(repeat.reference, "64 floors · 1,024 steps · 0.6 mi · 00:25:00")
+  const plan = { planId: 3, sessionId: crypto.randomUUID(), title: "Climb", durationMinutes: 25 }
+  const planned = startWorkout({ sport: "stairmaster", plan }, start)
+  assert.equal(planned.reference, "Planned 25 min")
+  for (const workout of [repeat, planned]) {
+    assert.equal(workout.floorsClimbed, "")
+    assert.equal(workout.stepsClimbed, "")
+    assert.equal(workout.distance, "")
+  }
+})
+
 test("pre-Sports drafts restore with empty sport details and keep the running timer", () => {
   const workout = startWorkout({ sport: "cycling" }, start)
   delete workout.sportType

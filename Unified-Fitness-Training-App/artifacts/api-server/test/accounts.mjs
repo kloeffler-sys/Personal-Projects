@@ -76,6 +76,23 @@ export async function testUpgrade(t, pool) {
     await pool.query(sql);
     assert.deepEqual(await read(), expected);
   });
+
+  await t.test("0010 preserves existing activities and adds nullable StairMaster counts on both runs", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0010_stair_climbing.sql", import.meta.url), "utf8");
+    await pool.query("ALTER TABLE training_activities DROP COLUMN floors_climbed, DROP COLUMN steps_climbed");
+    await pool.query(`
+      INSERT INTO training_activities(user_id,date,activity_type,duration_minutes,distance_miles)
+      SELECT id,'2026-01-04','stairmaster',25,1.25 FROM users
+    `);
+    const read = async () => (await pool.query("SELECT * FROM training_activities ORDER BY id")).rows;
+    const original = await read();
+    assert.deepEqual(original.map(row => row.activity_type), ["swimming", "stairmaster"]);
+    const expected = original.map(row => ({ ...row, floors_climbed: null, steps_climbed: null }));
+    await pool.query(sql);
+    assert.deepEqual(await read(), expected);
+    await pool.query(sql);
+    assert.deepEqual(await read(), expected);
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {

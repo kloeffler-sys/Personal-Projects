@@ -47,6 +47,7 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
   if (!query.data) return <Skeleton className="h-72" />
   const stats = weeklyStats(query.data, sport, weeks, range.dateTo)
   const sauna = sport === "sauna"
+  const coverage = (count: number) => `in ${count} of ${stats.sessionCount} ${stats.sessionCount === 1 ? "session" : "sessions"}`
   return <>
     <div className="grid gap-3 sm:grid-cols-3">
       <Metric label="Sessions" value={stats.sessionCount} note={`Last ${weeks} weeks`} />
@@ -54,7 +55,11 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
       {sauna
         ? <Metric label="Weeks logged" value={stats.weeks.filter(w => w.sessions).length} />
         : <Metric label="Total distance" value={stats.distanceCount ? `${stats.distanceMiles.toFixed(2)} mi` : "—"}
-            note={stats.distanceCount ? `Distance in ${stats.distanceCount} of ${stats.sessionCount} sessions` : "No distances logged"} />}
+            note={stats.distanceCount ? "Distance " + coverage(stats.distanceCount) : "No distances logged"} />}
+      {stats.floorCount > 0 && <Metric label="Total floors" value={stats.floors.toLocaleString("en-US")}
+        note={"Floors " + coverage(stats.floorCount)} />}
+      {stats.stepCount > 0 && <Metric label="Total steps" value={stats.steps.toLocaleString("en-US")}
+        note={"Steps " + coverage(stats.stepCount)} />}
     </div>
     {stats.bySport.length > 1 && <Card>
       <CardContent className="p-4">
@@ -83,7 +88,7 @@ export function ActivityRecords({ sport }: { sport: RecordActivity }) {
   })
   if (query.isError) return <StatsError retry={() => query.refetch()} />
   if (!query.data) return <Skeleton className="h-48" />
-  const { sessionCount, duration, distance, speed } = activityRecords(query.data, sport)
+  const { sessionCount, duration, distance, speed, floors, steps } = activityRecords(query.data, sport)
   if (!sessionCount) return <EmptyStats sport={sport} />
   return <section className="space-y-4">
     <h2 className="text-lg font-semibold">{chartLabels[sport]} records</h2>
@@ -95,6 +100,8 @@ export function ActivityRecords({ sport }: { sport: RecordActivity }) {
           ? `${formatWorkoutDuration(swimPaceSeconds(speed.value))} /100 yd`
           : `${speed.value.toFixed(2)} mph`}
         note={speed ? formatDate(speed.date) : undefined} />
+      {floors && <Metric label="Most floors" value={floors.value.toLocaleString("en-US")} note={formatDate(floors.date)} />}
+      {steps && <Metric label="Most steps" value={steps.value.toLocaleString("en-US")} note={formatDate(steps.date)} />}
     </div>
     <p className="text-sm text-muted-foreground">
       {distance ? "Averages use the full duration of each session with a recorded distance." : "Include a distance when logging a session to see the other records."}

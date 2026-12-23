@@ -203,6 +203,18 @@ export interface TrainingActivity {
      */
   sportName?: string | null;
   sportSession?: SportSession | null;
+  /**
+     * @minimum 1
+     * @maximum 9999
+     * @nullable
+     */
+  floorsClimbed?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 200000
+     * @nullable
+     */
+  stepsClimbed?: number | null;
   durationMinutes: number;
   /** @nullable */
   distanceMiles?: number | null;
@@ -246,6 +258,18 @@ export interface TrainingActivityInput {
      */
   sportName?: string | null;
   sportSession?: SportSession | null;
+  /**
+     * @minimum 1
+     * @maximum 9999
+     * @nullable
+     */
+  floorsClimbed?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 200000
+     * @nullable
+     */
+  stepsClimbed?: number | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -299,6 +323,18 @@ export interface TrainingActivityUpdate {
      */
   sportName?: string | null;
   sportSession?: SportSession | null;
+  /**
+     * @minimum 1
+     * @maximum 9999
+     * @nullable
+     */
+  floorsClimbed?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 200000
+     * @nullable
+     */
+  stepsClimbed?: number | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -360,6 +396,18 @@ export interface CalendarActivity {
      */
   sportName?: string | null;
   sportSession?: SportSession | null;
+  /**
+     * @minimum 1
+     * @maximum 9999
+     * @nullable
+     */
+  floorsClimbed?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 200000
+     * @nullable
+     */
+  stepsClimbed?: number | null;
   competition: boolean;
   durationMinutes: number;
   /** @nullable */

@@ -6,7 +6,8 @@ import { fetchPlans } from "@/lib/plans"
 import { coversToday, todaysPlan } from "@/lib/today"
 import { activityHref } from "@/workout/history"
 import { getGetTrainingProfileQueryKey, useGetDashboard, useGetTrainingProfile } from "@workspace/api-client-react"
-import { formatDistance, formatPace, formatTonnage } from "@/lib/utils"
+import { formatDistance, formatPace } from "@/lib/utils"
+import { summaryText } from "@/lib/glance-stats"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -45,48 +46,31 @@ export default function Dashboard() {
 
   const summaryCards = modalities.flatMap(modality => {
     const query = progress.queryFor(modality)
-    const { total, sessions } = progress.byType[modality]
-    const detail = query.isSuccess ? <><span className="font-mono tabular-nums">{sessions}</span> session{sessions === 1 ? "" : "s"} · Last 7 days</>
-      : query.isError ? "Unavailable" : "Loading…"
-    if (modality === "running") return [
-      {
-        title: "Total miles",
-        value: query.isSuccess ? `${formatDistance(total)} mi` : "—",
-        detail,
-        icon: Activity,
-        color: sportColor("run"),
-        testId: "stat-dashboard-total-miles",
-      },
-      ...(modalities.length <= 2 ? [{
-        title: "Longest run",
-        value: query.isSuccess && progress.longestRun != null ? `${formatDistance(progress.longestRun)} mi` : "—",
-        detail: query.isSuccess && progress.avgPace != null ? <><span className="font-mono tabular-nums">{formatPace(progress.avgPace)}</span> avg pace</> : "Last 7 days",
-        icon: Trophy,
-        color: query.isSuccess && progress.longestRun != null ? "hsl(var(--earned-gold))" : undefined,
-        testId: "stat-dashboard-longest-run",
-      }] : []),
-    ]
-    if (modality === "strength") return [{
-      title: "Lifting volume",
-      value: query.isSuccess ? formatTonnage(total) : "—",
-      detail,
-      icon: Dumbbell,
-      color: sportColor("strength"),
-      testId: "stat-dashboard-weekly-tonnage",
-    }]
-    return [{
-      title: chartLabels[modality],
-      value: query.isSuccess ? formatWorkoutDuration(total) : "—",
-      detail,
-      icon: sports[modality].icon,
-      color: sportColor(modality),
-      testId: `stat-dashboard-${modality}`,
+    const sport = modality === "running" ? "run" : modality
+    const { value, detail } = summaryText(modality, progress.byType[modality].total)
+    const card = {
+      title: modality === "strength" ? "Lifting volume" : chartLabels[modality],
+      value: query.isSuccess ? value : "—",
+      detail: query.isSuccess ? detail : query.isError ? "Unavailable" : "Loading…",
+      icon: sports[sport].icon,
+      color: sportColor(sport),
+      testId: modality === "running" ? "stat-dashboard-total-miles"
+        : modality === "strength" ? "stat-dashboard-weekly-tonnage" : "stat-dashboard-" + modality,
+    }
+    if (modality !== "running" || modalities.length > 2) return [card]
+    return [card, {
+      title: "Longest run",
+      value: query.isSuccess && progress.longestRun != null ? formatDistance(progress.longestRun) + " mi" : "—",
+      detail: query.isSuccess && progress.avgPace != null ? formatPace(progress.avgPace) + " avg pace" : "No pace yet",
+      icon: Trophy,
+      color: query.isSuccess && progress.longestRun != null ? "hsl(var(--earned-gold))" : undefined,
+      testId: "stat-dashboard-longest-run",
     }]
   })
   summaryCards.push({
     title: "Workouts",
     value: progress.allLoaded ? String(progress.workouts) : "—",
-    detail: "All activities · Last 7 days",
+    detail: "All activities",
     icon: Flame,
     color: undefined,
     testId: "stat-dashboard-weekly-workouts",
@@ -115,19 +99,22 @@ export default function Dashboard() {
         retry={() => plans.refetch()} showPlanNames={(plans.data ?? []).filter(plan => coversToday(plan, progress.today)).length > 1} />
       <TodayCompleted progress={progress} sessions={sessions} />
 
-      <section aria-label="Training summary" className={`grid grid-cols-2 gap-2.5 xl:gap-3 ${summaryCards.length === 3 || summaryCards.length === 6 ? "lg:grid-cols-3" : summaryCards.length > 3 ? "xl:grid-cols-4" : ""}`}>
-        {summaryCards.map(({ title, value, detail, icon: Icon, color, testId }) => (
-          <Card key={title} data-testid={testId} className="min-w-0 border-border/70">
-            <CardHeader className="flex flex-row items-center justify-between gap-1 px-3 pb-1 pt-3 sm:px-4 sm:pt-3.5">
-              <CardTitle className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">{title}</CardTitle>
-              <Icon className="size-4 shrink-0 text-muted-foreground" style={{ color }} />
-            </CardHeader>
-            <CardContent className="px-3 pb-3 pt-0 sm:px-4">
-              <p className="font-mono tabular-nums text-[clamp(0.95rem,4.8vw,1.25rem)] font-bold sm:text-xl xl:text-2xl">{value}</p>
-              <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-xs">{detail}</p>
-            </CardContent>
-          </Card>
-        ))}
+      <section aria-label="Training summary" className="space-y-2">
+        <h2 className="text-xs font-semibold text-muted-foreground">Last 7 days</h2>
+        <div className={`grid grid-cols-2 gap-2.5 xl:gap-3 ${summaryCards.length === 3 || summaryCards.length === 6 ? "lg:grid-cols-3" : summaryCards.length > 3 ? "xl:grid-cols-4" : ""}`}>
+          {summaryCards.map(({ title, value, detail, icon: Icon, color, testId }) => (
+            <Card key={title} data-testid={testId} className="min-w-0 border-border/70">
+              <CardHeader className="flex flex-row items-center justify-between gap-1 px-3 pb-1 pt-3 sm:px-4 sm:pt-3.5">
+                <CardTitle className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">{title}</CardTitle>
+                <Icon className="size-4 shrink-0 text-muted-foreground" style={{ color }} />
+              </CardHeader>
+              <CardContent className="px-3 pb-3 pt-0 sm:px-4">
+                <p className="font-mono tabular-nums text-[clamp(0.95rem,4.8vw,1.25rem)] font-bold sm:text-xl xl:text-2xl">{value}</p>
+                <p className="mt-1 text-pretty text-[11px] leading-relaxed tabular-nums text-muted-foreground sm:text-xs">{detail}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       </section>
 
       <DashboardProgress modalities={modalities} settings={<DashboardSettings />} progress={progress} />
@@ -172,7 +159,7 @@ export default function Dashboard() {
                             <Activity className="size-3.5" />
                           </span>
                         )}
-                        <span className="min-w-0 flex-1 truncate text-xs font-medium sm:text-sm">{activity.summary}</span>
+                        <span className="min-w-0 flex-1 break-words text-xs font-medium leading-relaxed sm:text-sm">{activity.summary}</span>
                         {activity.durationSeconds != null && <span className="shrink-0 font-mono tabular-nums text-xs text-muted-foreground">
                           {formatWorkoutDuration(activity.durationSeconds)}
                         </span>}

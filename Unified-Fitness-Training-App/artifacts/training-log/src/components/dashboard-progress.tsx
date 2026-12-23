@@ -5,15 +5,16 @@ import {
   getListLiftSessionsQueryKey, getListRunsQueryKey, getListTrainingActivitiesQueryKey,
   useListLiftSessions, useListRuns, useListTrainingActivities,
 } from "@workspace/api-client-react"
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react"
+import { ArrowRight, Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { sportColor } from "@/lib/calendar-categories"
-import { chartLabels, type DashboardModality } from "@/lib/dashboard-settings"
-import { activityRange, dashboardProgress } from "@/lib/dashboard-activities"
+import { chartLabels, glanceStats, statLabels, type DashboardModality, type GlanceStat } from "@/lib/dashboard-settings"
+import { activityRange, dashboardProgress, type GlanceTotals } from "@/lib/dashboard-activities"
 import { localDateInput, trainingDate } from "@/lib/training"
-import { formatWorkoutDuration } from "@/lib/workout-duration"
+import { chartStats, coverageNote, hasReading, sessionCount, statValue } from "@/lib/glance-stats"
+import { cn } from "@/lib/utils"
 import { sports } from "@/workout/shared"
 
 // Share the same three bounded queries between the charts and every summary
@@ -49,76 +50,105 @@ export function useDashboardProgress() {
 }
 
 export type Progress = ReturnType<typeof useDashboardProgress>
-type Unit = "mi" | "lbs" | "min"
 
-function formatValue(value: number, unit: Unit) {
-  if (unit === "min") return formatWorkoutDuration(Math.round(value * 60))
-  return `${value.toLocaleString(undefined, { maximumFractionDigits: unit === "mi" ? 2 : 1 })} ${unit}`
-}
-
-function formatAxis(value: number, unit: Unit) {
-  if (unit === "min" && value > 0 && value < 1) return `${Number((value * 60).toFixed(1))}s`
-  if (unit === "lbs") return value >= 1000 ? `${Number((value / 1000).toFixed(1))}k` : String(value)
-  return `${Number(value.toFixed(2))} ${unit}`
+function formatAxis(value: number, stat: GlanceStat, minutes: boolean) {
+  const amount = (n: number) => Number(n.toFixed(2))
+  if (stat === "seconds") return amount(value) + (minutes ? " min" : "s")
+  if (stat === "miles") return amount(value) + " mi"
+  const compact = value >= 1000 ? amount(value / 1000) + "k" : amount(value)
+  return compact + " " + (stat === "volume" ? "lbs" : stat)
 }
 
 const weekday = (day: string) => trainingDate(day).toLocaleDateString(undefined, { weekday: "short" })
 const fullDay = (day: string) => trainingDate(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
-const sessionCount = (count: number) => count + (count === 1 ? " session" : " sessions")
+
+function StatRow({ stats, selected, total, onSelect }: {
+  stats: GlanceStat[]; selected: GlanceStat; total: GlanceTotals; onSelect: (stat: GlanceStat) => void
+}) {
+  const notes = stats.map(stat => coverageNote(stat, total)).filter(Boolean)
+  return <div className="space-y-2 px-2 pb-1">
+    <div className="flex gap-2">
+      {stats.map(stat => {
+        const active = stat === selected
+        const content = <>
+          <span className="flex items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
+            {statLabels[stat]}
+            {active && stats.length > 1 && <Check aria-hidden className="size-3.5 shrink-0 text-action-selected" strokeWidth={3} />}
+          </span>
+          <span className={cn("block font-mono font-semibold tabular-nums sm:text-lg", stats.length > 2 ? "text-sm" : "text-base")}>{statValue(stat, total, true)}</span>
+        </>
+        if (stats.length === 1) return <div key={stat}>{content}</div>
+        return <button key={stat} type="button" aria-pressed={active} disabled={!hasReading(stat, total)}
+          onClick={() => onSelect(stat)}
+          className={cn("min-h-11 min-w-0 flex-1 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-primary sm:px-3",
+            active ? "border-primary bg-primary/10" : "border-border enabled:hover:bg-muted disabled:text-muted-foreground")}>
+          {content}
+        </button>
+      })}
+    </div>
+    {!!notes.length && <p className="text-xs leading-relaxed text-muted-foreground">{notes.join(" · ")}</p>}
+  </div>
+}
 
 function ProgressCard({ modality, progress }: { modality: DashboardModality; progress: Progress }) {
   const sport = modality === "running" ? "run" : modality
   const color = sportColor(sport)
   const Icon = sports[sport].icon
   const label = chartLabels[modality]
-  const unit = modality === "running" ? "mi" : modality === "strength" ? "lbs" : "min"
-  const title = `${label} ${unit === "min" ? "time" : "volume"}`
   const testId = `chart-dashboard-${modality === "strength" ? "lifting" : modality}-volume`
-  const summary = progress.byType[modality]
+  const { days, total } = progress.byType[modality]
   const query = progress.queryFor(modality)
-  const scale = unit === "min" ? 60 : 1
-  const days = summary.days.map(day => ({ ...day, value: day.value / scale }))
-  const description = days.map(day => fullDay(day.date) + " " + formatValue(day.value, unit)).join(", ")
+  const stats = chartStats(modality, total)
+  const [choice, setChoice] = useState(glanceStats[modality].bars)
+  const selected = stats.includes(choice) && hasReading(choice, total) ? choice : "seconds"
+  const title = label + " " + statLabels[selected].toLowerCase()
+  // Scale only the chart coordinates. Totals and tooltips keep exact seconds.
+  const minutes = selected === "seconds" && days.some(day => day.seconds >= 60)
+  const points = days.map(day => ({
+    date: day.date,
+    value: hasReading(selected, day) ? day[selected] / (minutes ? 60 : 1) : null,
+    detail: [...stats.map(stat => hasReading(stat, day) ? statValue(stat, day) : coverageNote(stat, day)), sessionCount(day.sessions)].join(" · "),
+  }))
+  const description = points.map(point => fullDay(point.date) + " · " + point.detail).join(". ")
 
   return (
     <div data-testid={`progress-card-${modality}`}>
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 px-4 pb-1 pt-4">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 px-4 pb-2 pt-4">
         <CardTitle className="flex items-center gap-2 text-sm font-semibold">
           <Icon className="size-4" style={{ color }} aria-hidden />{title}
         </CardTitle>
-        {query.isSuccess && <p className="font-mono text-xs tabular-nums text-muted-foreground">
-          <span className="font-semibold text-foreground">{formatValue(summary.total / scale, unit)}</span>
-          {" · "}{sessionCount(summary.sessions)}
-        </p>}
+        {query.isSuccess && <p className="text-xs tabular-nums text-muted-foreground">{sessionCount(total.sessions)}</p>}
       </CardHeader>
       <CardContent className="px-2 pb-3 pt-1">
         {query.isLoading ? <Skeleton className="h-48 w-full" /> : query.isError ? (
           <p className="grid min-h-48 place-items-center px-4 text-center text-sm text-muted-foreground">{label} activity is unavailable right now.</p>
-        ) : (
+        ) : <>
+          <StatRow stats={stats} selected={selected} total={total} onSelect={setChoice} />
           <div className="relative h-48 w-full" data-testid={testId} role="img"
             aria-label={`${title} by day for the last 7 days. ${description}`}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart className="font-mono tabular-nums" data={days} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <BarChart aria-hidden className="font-mono tabular-nums" data={points} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis dataKey="date" tickFormatter={weekday} interval={0} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false}
-                  tickFormatter={value => formatAxis(value, unit)} width={unit === "min" ? 54 : 44} />
-                <Tooltip cursor={{ fill: "hsl(var(--muted))" }} content={({ active, payload }) => {
-                  const day = payload?.[0]?.payload
+                  allowDecimals={minutes || selected === "miles" || selected === "volume"}
+                  tickFormatter={value => formatAxis(value, selected, minutes)} width={selected === "floors" || selected === "steps" ? 78 : 64} />
+                <Tooltip filterNull={false} cursor={{ fill: "hsl(var(--muted))" }} content={({ active, label }) => {
+                  const day = points.find(point => point.date === label)
                   if (!active || !day) return null
-                  return <div className="rounded-lg border border-border bg-popover px-3 py-2 font-mono text-xs tabular-nums shadow-lg">
+                  return <div className="max-w-52 whitespace-normal rounded-lg border border-border bg-popover px-3 py-2 text-xs tabular-nums shadow-lg">
                     <p className="mb-1 font-semibold">{fullDay(day.date)}</p>
-                    <p>{formatValue(day.value, unit)} · {sessionCount(day.sessions)}</p>
+                    <p>{day.detail}</p>
                   </div>
                 }} />
                 <Bar isAnimationActive={false} dataKey="value" name={title} fill={color} radius={[4, 4, 0, 0]} maxBarSize={48} />
               </BarChart>
             </ResponsiveContainer>
-            {!summary.sessions && <p className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 text-center text-sm text-muted-foreground">
+            {!total.sessions && <p className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 text-center text-sm text-muted-foreground">
               No {label.toLowerCase()} sessions in the last 7 days.
             </p>}
           </div>
-        )}
+        </>}
       </CardContent>
     </div>
   )
@@ -128,6 +158,7 @@ function ChartCarousel({ modalities, children }: { modalities: DashboardModality
   const multiple = modalities.length > 1
   const [viewport, carousel] = useEmblaCarousel({
     active: multiple, loop: true, align: "start",
+    watchDrag: (_, event) => !(event.target instanceof Element && event.target.closest("button")),
     breakpoints: { "(prefers-reduced-motion: reduce)": { duration: 0 } },
   })
   const [index, setIndex] = useState(0)
@@ -197,8 +228,7 @@ export function DashboardProgress({ modalities, settings, progress }: {
     <section className="space-y-3" aria-labelledby="dashboard-progress-title">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">At a glance</p>
-          <h2 id="dashboard-progress-title" className="text-xl font-bold tracking-tight">Last 7 days</h2>
+          <h2 id="dashboard-progress-title" className="text-xl font-bold tracking-tight">At a glance</h2>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {settings}

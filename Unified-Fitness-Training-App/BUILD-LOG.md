@@ -351,3 +351,24 @@ Apply [0009](lib/db/migrations/0009_sports_activities.sql) before starting the n
 - Checked unsaved changes through the close button, Cancel, links, Back, Trends, refresh and tab close. A clean plan closed without a prompt. Confirmed conflict handling, ended plans, pre-built plans, and the weekly chart on hover and tap.
 
 ![390 px view of the next empty day after saving a five-mile run](docs/screenshots/save-day-390.png)
+
+## December 23, 2026 · Distance, time and StairMaster readings
+
+**At a glance** combines time with distance for runs, rides, swims and elliptical sessions. Tap a total to switch the daily bars. The chart reports how many sessions contributed each optional reading. A session with no distance still counts toward time and workouts.
+
+StairMaster logs accept floors and steps independently, including in the timer and Finish dialog. Repeat shows the previous readings and starts empty. History, Calendar, Progress and PRs now show the readings you logged. The existing mileage field remains available.
+
+Apply [0010](lib/db/migrations/0010_stair_climbing.sql) before running this version. See the [upgrade steps](README.md#upgrading-an-existing-log).
+
+### Verification
+
+- Regenerated the API clients from OpenAPI. Frozen install, type checks and production build passed. All 158 tests passed in America/Chicago, UTC and Pacific/Auckland. All 70 isolated PostgreSQL tests passed, including applying 0010 twice to existing activities, validating limits and checking account isolation.
+- Tested synthetic logs in Chrome at 390 and 1280 px in both themes and in mobile WebKit. Checked all eight activities, a 124.65-mile week lasting 11:42:08, rides with incomplete mileage, swimming without distance, tooltips, swiping and keyboard navigation.
+- Logged 64 floors in 25 minutes, edited the workout to add 1,024 steps and checked the dashboard, History, Calendar, totals and records. Verified timed entry, Finish, older drafts, repeat and clearing both fields when switching to Bike.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Summary | ![Dark summary](docs/screenshots/glance/summary-dark.png) | ![Light summary](docs/screenshots/glance/summary-light.png) |
+| Cycling distance | ![Dark cycling miles](docs/screenshots/glance/cycling-distance-dark.png) | ![Light cycling miles](docs/screenshots/glance/cycling-distance-light.png) |
+| Cycling time | ![Dark cycling time](docs/screenshots/glance/cycling-time-dark.png) | ![Light cycling time](docs/screenshots/glance/cycling-time-light.png) |
+| StairMaster | ![Dark floors and steps](docs/screenshots/glance/stairmaster-dark.png) | ![Light floors and steps](docs/screenshots/glance/stairmaster-light.png) |

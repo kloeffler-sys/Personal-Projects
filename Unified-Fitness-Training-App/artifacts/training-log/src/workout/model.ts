@@ -1,8 +1,8 @@
 import { z } from "zod"
-import { sportSessions, sportsLabel, sportTypeSchema, type SportsDetails } from "@workspace/planning"
+import { sportSessions, sportsLabel, sportTypeSchema, stairStats, timedActivityNames, type SportsDetails } from "@workspace/planning"
 import type { PlannedStart } from "../lib/plans.ts"
 import { plannedTargets } from "../lib/plan-links.ts"
-import { sportsPayload } from "../lib/edit-session.ts"
+import { sportsPayload, stairIssue, stairPayload, stairValues } from "../lib/edit-session.ts"
 import type { LiftSessionDetail, PreviousLiftExercise, Run, TrainingActivity } from "@workspace/api-client-react"
 import type { WorkoutTemplate } from "../pages/templates"
 import { localDateInput } from "../lib/training.ts"
@@ -12,8 +12,7 @@ export const types = ["strength", "run", "cycling", "swimming", "elliptical", "s
 export type Sport = typeof types[number]
 
 export const sportNames: Record<Sport, string> = {
-  strength: "Strength", run: "Run", cycling: "Bike", swimming: "Swim",
-  elliptical: "Elliptical", stairmaster: "StairMaster", sports: "Sports", sauna: "Sauna",
+  strength: "Strength", run: "Run", ...timedActivityNames,
 }
 
 export const missingSport = "Choose which sport you played."
@@ -33,6 +32,7 @@ export const draftSchema = z.object({
   sportType: sportTypeSchema.nullable().default(null),
   sportName: z.string().max(40).nullable().default(null),
   sportSession: z.enum(sportSessions).nullable().default(null),
+  floorsClimbed: z.string().default(""), stepsClimbed: z.string().default(""),
   distance: z.string(), runType: z.string(), treadmill: z.boolean(), incline: z.string(),
   rpe: z.string(), reference: z.string(),
 }).refine(draft => (draft.planId === undefined) === (draft.sessionId === undefined))
@@ -71,7 +71,7 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
     name: sport === "sports" ? sportsLabel(details) : sportNames[sport],
     startedAt: now, accumulatedMs: 0, exercises: [],
     competition: sport !== "run" && !!source.plan?.competition,
-    distance: "", rpe: "", notes: "", reference: "",
+    ...stairValues(), distance: "", rpe: "", notes: "", reference: "",
     runType: run?.type ?? "Easy", treadmill: run?.treadmill ?? false, incline: String(run?.inclinePercent ?? ""),
   }
 
@@ -87,7 +87,8 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
   } else if ("run" in source || "activity" in source) {
     const previous = "run" in source ? source.run : source.activity
     const seconds = previous.durationSeconds ?? ("durationMinutes" in previous ? previous.durationMinutes * 60 : 0)
-    result.reference = [previous.distanceMiles ? `${previous.distanceMiles} mi` : "", clock(seconds)].filter(Boolean).join(" · ")
+    const stairs = "activity" in source && sport === "stairmaster" ? stairStats(source.activity) : []
+    result.reference = [...stairs, previous.distanceMiles ? `${previous.distanceMiles} mi` : "", clock(seconds)].filter(Boolean).join(" · ")
   }
   if (source.plan) {
     result.planId = source.plan.planId
@@ -163,6 +164,10 @@ export function finishIssue(w: Workout): string | null {
     }
   } else {
     if (w.sport === "sports" && !w.sportType) return missingSport
+    if (w.sport === "stairmaster") {
+      const issue = stairIssue(w)
+      if (issue) return issue
+    }
     if (w.rpe && !/^(?:[1-9]|10)$/.test(w.rpe)) return "Use a whole effort rating from 1 to 10."
     if (w.sport === "run" && !w.distance) return "Enter your run distance in miles."
     const miles = Number(w.distance)
@@ -198,6 +203,7 @@ export function finishPayload(w: Workout, now = Date.now()) {
   }
   return { kind: "activity" as const, body: { ...fields, rpe, activityType: w.sport,
     ...(w.sport === "sports" && sportsPayload(w)),
+    ...(w.sport === "stairmaster" && stairPayload(w)),
     competition: w.competition,
     durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
     distanceMiles: w.sport !== "sauna" && w.distance ? Number(w.distance) : null } }

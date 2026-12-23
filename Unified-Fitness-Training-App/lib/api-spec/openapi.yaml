@@ -698,7 +698,7 @@ paths:
       operationId: createTrainingActivity
       tags: [activities]
       summary: Log a timed activity
-      description: Sports requires a sportType. Only Other can have a sportName. Game and competition are independent.
+      description: Sports requires a sportType. Only Other can have a sportName. Game and competition are independent. Only StairMaster stores floorsClimbed and stepsClimbed.
       requestBody:
         required: true
         content:
@@ -752,7 +752,7 @@ paths:
       operationId: updateTrainingActivity
       tags: [activities]
       summary: Update a timed activity
-      description: Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession.
+      description: Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession. Switching away from StairMaster clears floorsClimbed and stepsClimbed.
       parameters:
         - name: id
           in: path
@@ -957,6 +957,8 @@ components:
         sportName: { type: ["string", "null"], maxLength: 40, description: "Optional trimmed name for Other." }
         sportSession:
           anyOf: [{ $ref: "#/components/schemas/SportSession" }, { type: "null" }]
+        floorsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 9999, multipleOf: 1 }
+        stepsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 200000, multipleOf: 1 }
         durationMinutes: { type: integer }
         distanceMiles: { type: ["number", "null"] }
         rpe: { type: ["integer", "null"] }
@@ -978,6 +980,8 @@ components:
         sportName: { type: ["string", "null"], maxLength: 40, description: "Optional trimmed name for Other." }
         sportSession:
           anyOf: [{ $ref: "#/components/schemas/SportSession" }, { type: "null" }]
+        floorsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 9999, multipleOf: 1 }
+        stepsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 200000, multipleOf: 1 }
         durationMinutes: { type: integer, minimum: 1, maximum: 2147483647, multipleOf: 1 }
         distanceMiles: { type: ["number", "null"], minimum: 0, maximum: 999999.99 }
         rpe: { type: ["integer", "null"], minimum: 1, maximum: 10, multipleOf: 1 }
@@ -997,6 +1001,8 @@ components:
         sportName: { type: ["string", "null"], maxLength: 40, description: "Optional trimmed name for Other." }
         sportSession:
           anyOf: [{ $ref: "#/components/schemas/SportSession" }, { type: "null" }]
+        floorsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 9999, multipleOf: 1 }
+        stepsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 200000, multipleOf: 1 }
         durationMinutes: { type: integer, minimum: 1, maximum: 2147483647, multipleOf: 1 }
         distanceMiles: { type: ["number", "null"], minimum: 0, maximum: 999999.99 }
         rpe: { type: ["integer", "null"], minimum: 1, maximum: 10, multipleOf: 1 }
@@ -1062,6 +1068,8 @@ components:
         sportName: { type: ["string", "null"], maxLength: 40, description: "Optional trimmed name for Other." }
         sportSession:
           anyOf: [{ $ref: "#/components/schemas/SportSession" }, { type: "null" }]
+        floorsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 9999, multipleOf: 1 }
+        stepsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 200000, multipleOf: 1 }
         competition: { type: boolean }
         durationMinutes: { type: integer }
         durationSeconds: { type: ["integer", "null"] }
