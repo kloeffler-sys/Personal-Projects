@@ -231,7 +231,7 @@ test("replace leaves an existing week intact if no source sessions fit that week
   assert.equal(result.skipped, 1)
   assert.equal(result.sessions[1], monday)
   assert.equal(result.sessions[2].date, "2026-03-15")
-  assert.deepEqual(copyWeek([monday], options), { sessions: [monday], copied: 0, skipped: 0 })
+  assert.deepEqual(copyWeek([monday], options), { sessions: [monday], restDays: [], copied: 0, skipped: 0 })
 })
 
 test("replace across four weeks preserves planned sessions after the last destination", () => {

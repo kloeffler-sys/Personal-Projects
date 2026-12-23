@@ -15,9 +15,21 @@ export function selectedDay({ from, to }: WindowDates, date?: string) {
   return date && date >= from && date <= to ? date : from
 }
 
-export function nextUnscheduledDay({ from, to }: WindowDates, sessions: readonly PlanSession[], day: string): string | undefined {
+export function clearOccupiedRestDays(restDays: readonly string[], sessions: readonly PlanSession[]) {
+  const occupied = new Set(sessions.map(s => s.date))
+  return restDays.filter(day => !occupied.has(day))
+}
+
+export function toggleRestDay(restDays: string[], day: string, sessions: readonly PlanSession[]) {
+  if (restDays.includes(day)) return restDays.filter(date => date !== day)
+  if (sessions.some(s => s.date === day)) return restDays
+  return [...restDays, day].sort()
+}
+
+export function nextUnscheduledDay({ from, to }: WindowDates, sessions: readonly PlanSession[], day: string,
+  restDays: readonly string[] = []): string | undefined {
   if (from > to || day >= to) return undefined
-  const scheduled = new Set(sessions.map(session => session.date))
+  const scheduled = new Set([...restDays, ...sessions.map(session => session.date)])
   let date = day < from ? from : addDays(day, 1)
   while (scheduled.has(date)) {
     if (date === to) return undefined
@@ -65,6 +77,7 @@ type DraftSession = PlanSession & Partial<Pick<ScheduledWorkout, "status" | "wor
 
 export type CopyWeekOptions = {
   sourceMonday: string; weeks: number; mode: "add" | "replace"
+  restDays?: string[]
   window: WindowDates; planEnd: string; newId: (source: PlanSession) => string
   saved?: ReadonlyMap<string, ScheduledWorkout>
 }
@@ -74,11 +87,14 @@ function hasOutcome(session?: DraftSession) {
 }
 
 export function copyWeek(sessions: DraftSession[], {
-  sourceMonday, weeks, mode, window, planEnd, newId, saved,
+  sourceMonday, weeks, mode, window, planEnd, newId, saved, restDays = [],
 }: CopyWeekOptions) {
-  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 4) return { sessions, copied: 0, skipped: 0 }
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 4) return { sessions, restDays, copied: 0, skipped: 0 }
   const sourceSunday = addDays(sourceMonday, 6)
   const source = sessions.filter(s => s.date >= sourceMonday && s.date <= sourceSunday)
+  if (!source.length) return { sessions, restDays, copied: 0, skipped: 0 }
+  const sourceRest = restDays.filter(date => date >= sourceMonday && date <= sourceSunday)
+  const marks = new Set(restDays)
   const inRange = (date: string) => date >= window.from && date <= window.to && date <= planEnd
   let kept = sessions
   const copies: PlanSession[] = []
@@ -89,16 +105,26 @@ export function copyWeek(sessions: DraftSession[], {
       const date = addDays(session.date, offset)
       if (inRange(date)) copies.push(copySession(session, newId(session), date))
     }
-    // Never clear a partial week if none of the copies fit.
+    // A partial week can receive marks on open days even if no session fits.
+    // Only clear existing plans in weeks receiving at least one session.
     if (mode === "replace" && copies.length > before) {
       const monday = addDays(sourceMonday, offset)
       const sunday = addDays(sourceSunday, offset)
+      for (const day of marks) {
+        if (day >= monday && day <= sunday && inRange(day)) marks.delete(day)
+      }
       // Builder drafts omit the outcomes that the API returns separately.
       kept = kept.filter(s => s.date < monday || s.date > sunday || !inRange(s.date) ||
         hasOutcome(s) || hasOutcome(saved?.get(s.id)))
     }
+    for (const day of sourceRest) {
+      const date = addDays(day, offset)
+      if (inRange(date)) marks.add(date)
+    }
   }
-  return { sessions: [...kept, ...copies], copied: copies.length, skipped: source.length * weeks - copies.length }
+  const next = [...kept, ...copies]
+  return { sessions: next, restDays: clearOccupiedRestDays([...marks].sort(), next),
+    copied: copies.length, skipped: source.length * weeks - copies.length }
 }
 
 function runTitle(type: NonNullable<PlanSession["runType"]>) {

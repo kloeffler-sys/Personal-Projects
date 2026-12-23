@@ -26,6 +26,7 @@ export function todaysPlan(plans: readonly TrainingPlan[], today: string): Today
   if (!covering.length) return { kind: "none" }
 
   const unscheduled = covering.filter(plan => {
+    if (plan.programming.restDays?.includes(today)) return false
     // The editor rolls forward each day. Reconstruct the window as it was
     // when saved, falling back to the plan revision for older schedules.
     const start = startOfPlan(plan)

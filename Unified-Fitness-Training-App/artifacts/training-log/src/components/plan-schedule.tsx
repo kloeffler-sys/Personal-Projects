@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { CalendarDays, Copy, Plus, Trash2 } from "lucide-react"
+import { CalendarDays, Copy, Moon, Plus, Trash2 } from "lucide-react"
 import { activityLabel, addDays, allowsDistance, plannedRunTypes, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { SportsFields } from "@/components/sports-fields"
@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { sportNames, types, type Sport } from "@/workout/model"
 import {
   addSessionToDay, changeActivityDetail, changeRunType, changeSessionSport, changeSportsDetails, duplicateSession, firstInvalidSession, scheduleCells,
-  nextUnscheduledDay, selectedDay, sessionErrors, sessionsForDay,
+  nextUnscheduledDay, selectedDay, sessionErrors, sessionsForDay, toggleRestDay,
 } from "@/lib/plan-days"
 import { trainingDate } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -29,14 +29,15 @@ const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const sessionCount = (count: number) => count + (count === 1 ? " session" : " sessions")
 
 export function PlanSchedule({
-  volumePlan, today, cadence, sessions, defaultSport, onCadence, onChange, validationAttempt = 0,
+  volumePlan, today, cadence, sessions, restDays, defaultSport, onCadence, onChange, validationAttempt = 0,
   savedPlan, actionHint, editedNames, onNameEdit, onSaveDay, saving, saveBlocked,
 }: {
   savedPlan?: TrainingPlan; actionHint?: string
   onSaveDay: (afterSave: () => void) => void; saving: boolean; saveBlocked: boolean
   editedNames: ReadonlySet<string>; onNameEdit: (id: string) => void
   volumePlan: DraftVolumePlan; today: string; cadence: Cadence; sessions: PlanSession[]; defaultSport: Sport
-  onCadence: (next: Cadence) => void; onChange: (sessions: PlanSession[]) => void; validationAttempt?: number
+  onCadence: (next: Cadence) => void; onChange: (sessions: PlanSession[], restDays?: string[]) => void
+  restDays: string[]; validationAttempt?: number
 }) {
   const { start, target, sports, phases } = volumePlan
   const range = programmingWindow(start, target, today, cadence)
@@ -44,6 +45,7 @@ export function PlanSchedule({
   const [selectedDate, setSelectedDate] = useState(from)
   const [notice, setNotice] = useState<{ message: string; sessionId?: string } | null>(null)
   const day = selectedDay(range, selectedDate)
+  const resting = restDays.includes(day)
   const visible = sessions.filter(s => contains(s.date))
   const outside = sessions.filter(s => !contains(s.date))
   const onDay = sessionsForDay(visible, day)
@@ -127,12 +129,12 @@ export function PlanSchedule({
   function saveDay() {
     setNotice(null)
     onSaveDay(() => {
-      const next = nextUnscheduledDay(range, sessions, day)
+      const next = nextUnscheduledDay(range, sessions, day, restDays)
       focusRequest.current = "selected-day-heading"
       if (next) setSelectedDate(next)
       setNotice({ message: "Saved " + dayHeading(day) + ". " + (next
         ? "Now on " + dayHeading(next) + "."
-        : "No empty days left after this one in your window.") })
+        : "No open days left after this one in your window.") })
     })
   }
 
@@ -152,17 +154,17 @@ export function PlanSchedule({
   }
 
   function copyWeekButton(sourceMonday: string) {
-    return <CopyWeekDialog sourceMonday={sourceMonday} sessions={sessions} saved={saved} window={range} planEnd={target} plan={volumePlan}
+    return <CopyWeekDialog sourceMonday={sourceMonday} sessions={sessions} restDays={restDays} saved={saved} window={range} planEnd={target} plan={volumePlan}
       newId={source => {
         const id = randomUuid()
         if (editedNames.has(source.id)) onNameEdit(id)
         return id
       }}
-      onCopy={(next, destination, message) => {
+      onCopy={(next, destination, message, nextMarks) => {
         setInspectedDate(undefined)
         setSelectedDate(destination)
         setNotice({ message })
-        onChange(next)
+        onChange(next, nextMarks)
       }} />
   }
 
@@ -197,9 +199,10 @@ export function PlanSchedule({
               const date = cells[i * 7 + index]
               if (!date) return <span key={index} aria-hidden />
               const count = counts.get(date) ?? 0
+              const rest = restDays.includes(date)
               const selected = date === day && !readOnlyDay
               return <button key={date} type="button" id={"plan-day-" + date} data-testid={"plan-day-" + date}
-                aria-label={dayHeading(date) + ", " + sessionCount(count)} aria-pressed={selected}
+                aria-label={dayHeading(date) + ", " + (rest ? "rest day" : sessionCount(count))} aria-pressed={selected}
                 aria-current={date === today ? "date" : undefined} aria-controls="selected-day-sessions" tabIndex={date === day ? 0 : -1}
                 onClick={() => selectDay(date)} onKeyDown={event => navigateDay(event, date)}
                 className={cn("flex h-11 min-w-0 flex-col items-center justify-center rounded-lg border text-sm tabular-nums hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
@@ -207,6 +210,7 @@ export function PlanSchedule({
                   selected && "border-primary bg-primary-button font-bold text-primary-foreground")}>
                 {Number(date.slice(-2))}
                 <span aria-hidden className="flex h-3 items-center gap-0.5 text-[10px] font-semibold leading-none">
+                  {rest && <Moon className="size-3" />}
                   {count > 0 && <span className="size-1 rounded-full bg-current" />}{count > 1 && count}
                 </span>
               </button>
@@ -246,7 +250,9 @@ export function PlanSchedule({
           {copyWeekButton(monday)}
         </div>
         {notice && !notice.sessionId && <p role="status" className="text-sm text-muted-foreground">{notice.message}</p>}
-        {!onDay.length && <p className="text-sm text-muted-foreground">Rest day. Nothing planned.</p>}
+        {!onDay.length && <p className="text-sm text-muted-foreground" aria-live="polite">
+          {resting ? "Rest day" : "Nothing planned yet."}
+        </p>}
         {actionHint && day <= today && onDay.some(s => !saved.has(s.id) || saved.get(s.id)?.status === "planned") &&
           <p role="status" className="text-xs text-muted-foreground">{actionHint}</p>}
         {onDay.map((session, index) => {
@@ -276,6 +282,13 @@ export function PlanSchedule({
           className="h-11 w-full gap-1.5" onClick={addSession}>
           <Plus aria-hidden className="size-4" /> Add session
         </Button>
+        {!onDay.length && <Button type="button" variant="outline" className="h-11 w-full gap-1.5"
+          onClick={() => {
+            setNotice(null)
+            onChange(sessions, toggleRestDay(restDays, day, sessions))
+          }}>
+          <Moon aria-hidden className="size-4" /> {resting ? "Remove rest day" : "Mark as rest day"}
+        </Button>}
         <Button type="button" className="h-11 w-full" disabled={saving || saveBlocked}
           aria-label={(saving ? "Saving… " : "Save day, ") + dayHeading(day)} onClick={saveDay}>
           {saving ? "Saving…" : "Save day"}

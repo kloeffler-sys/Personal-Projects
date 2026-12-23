@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { ArrowRight, CopyPlus } from "lucide-react"
+import { ArrowRight, CopyPlus, Moon } from "lucide-react"
 import { addDays, type PlanSession } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 type Props = Omit<CopyWeekOptions, "mode" | "weeks"> & {
   plan: DraftVolumePlan
   sessions: PlanSession[]
-  onCopy: (next: PlanSession[], destination: string, message: string) => void
+  onCopy: (next: PlanSession[], destination: string, message: string, restDays: string[]) => void
 }
 const shortDay = (date: string) => trainingDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric" })
 const sessionCount = (n: number) => n + (n === 1 ? " session" : " sessions")
@@ -38,16 +38,16 @@ export function CopyWeekDialog(props: Props) {
         heading?.focus({ preventScroll: true })
         heading?.scrollIntoView({ block: "nearest" })
       }}>
-      <WeekChoices {...props} title={title} onCopy={(next, date, message) => {
+      <WeekChoices {...props} title={title} onCopy={(next, date, message, restDays) => {
         copied.current = true
-        props.onCopy(next, date, message)
+        props.onCopy(next, date, message, restDays)
         setOpen(false)
       }} />
     </DialogContent>
   </Dialog>
 }
 
-function WeekChoices({ title, plan, sessions, sourceMonday, window, planEnd, saved, newId, onCopy }: Props & { title: string }) {
+function WeekChoices({ title, plan, sessions, restDays, sourceMonday, window, planEnd, saved, newId, onCopy }: Props & { title: string }) {
   const [mode, setMode] = useState<CopyWeekOptions["mode"]>("add")
   const sunday = addDays(sourceMonday, 6)
   const source = sessions.filter(s => s.date >= sourceMonday && s.date <= sunday)
@@ -57,13 +57,15 @@ function WeekChoices({ title, plan, sessions, sourceMonday, window, planEnd, sav
     return date >= window.from && date <= window.to && date <= planEnd
   }))
   const [weeks, setWeeks] = useState(choices[0] ?? 1)
-  const options = { sourceMonday, weeks, mode, window, planEnd, saved }
+  const options = { sourceMonday, weeks, mode, window, planEnd, saved, restDays }
   // Run the same rules as confirmation without generating IDs or changing the draft.
   // A preview must not inherit the source's saved skip or completion status.
   let previewId = 0
   const preview = copyWeek(sessions, { ...options, newId: () => "preview-" + previewId++ })
   const copies = preview.sessions.slice(preview.sessions.length - preview.copied)
   const replaced = sessions.length + preview.copied - preview.sessions.length
+  const addedRest = preview.restDays.filter(day => !restDays?.includes(day)).length
+  const removedRest = restDays?.filter(day => !preview.restDays.includes(day)).length ?? 0
   const destinations = Array.from({ length: weeks }, (_, i) => addDays(sourceMonday, 7 * (i + 1)))
     .filter(monday => copies.some(s => s.date >= monday && s.date <= addDays(monday, 6)))
   const miles = destinations.reduce((sum, monday) => sum + weekTotals(copies, null, "miles", monday).total, 0)
@@ -88,7 +90,7 @@ function WeekChoices({ title, plan, sessions, sourceMonday, window, planEnd, sav
     const notice = result.skipped
       ? "Copied " + result.copied + " of " + sessionCount(result.copied + result.skipped) + ". " + skipped
       : "Copied week of " + shortDay(sourceMonday) + " to " + dates + "."
-    onCopy(result.sessions, destination, notice)
+    onCopy(result.sessions, destination, notice, result.restDays)
   }
 
   return <>
@@ -100,10 +102,14 @@ function WeekChoices({ title, plan, sessions, sourceMonday, window, planEnd, sav
     </DialogHeader>
     {!!source.length && <div className="grid grid-cols-7 gap-1" aria-label="Source week">
       {weekdays.map((day, index) => {
-        const count = source.filter(s => s.date === addDays(sourceMonday, index)).length
-        return <div key={day} aria-label={day + ", " + sessionCount(count)}
+        const date = addDays(sourceMonday, index)
+        const count = source.filter(s => s.date === date).length
+        const rest = restDays?.includes(date)
+        return <div key={day} aria-label={day + ", " + (rest ? "rest day" : sessionCount(count))}
           className={cn("rounded-lg bg-muted py-2 text-center text-xs text-muted-foreground", count > 0 && "text-foreground font-bold")}>
-          {day}<span className="mt-1 block text-base font-semibold tabular-nums leading-5">{count || "–"}</span>
+          {day}<span className="mt-1 grid h-5 place-items-center text-base font-semibold tabular-nums leading-5">
+            {rest ? <Moon aria-hidden className="size-4" /> : count || "–"}
+          </span>
         </div>
       })}
     </div>}
@@ -128,6 +134,8 @@ function WeekChoices({ title, plan, sessions, sourceMonday, window, planEnd, sav
       </fieldset>
       <div role="status" className="space-y-1.5 rounded-xl border bg-muted/40 p-3 text-sm">
         <p className="text-balance font-semibold">Copies {sessionCount(preview.copied)}<span className="tabular-nums">{distance}</span> to {dates}.</p>
+        {addedRest > 0 && <p>Marks {addedRest} {addedRest === 1 ? "rest day" : "rest days"}.</p>}
+        {removedRest > 0 && <p>Clears {removedRest} {removedRest === 1 ? "rest day" : "rest days"}.</p>}
         {destinations.map(monday => {
           const before = draftWeekRows(plan, sessions, monday, saved)
           const after = draftWeekRows(plan, preview.sessions, monday, saved)

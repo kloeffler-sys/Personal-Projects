@@ -179,6 +179,7 @@ export const programmingSchema = z.object({
   interval: z.enum(["day", "weeks", "month"]),
   weeks: z.number().int().min(1).max(4),
   sessions: z.array(sessionSchema),
+  restDays: z.array(dateSchema).refine(days => new Set(days).size === days.length, "Duplicate rest day.").optional(),
 }).refine(p => new Set(p.sessions.map(s => s.id.toLowerCase())).size === p.sessions.length, "Duplicate session ID.")
 
 // The server records the calendar day of the last schedule save. Leave it

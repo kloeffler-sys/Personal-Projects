@@ -297,10 +297,27 @@ async function savePlan(userId: number, body: unknown, id?: number) {
     }
     const now = new Date();
     const schedule = programming ? { ...programming, savedOn: localDay(now) } : existing && savedSchedule(existing);
-    if (schedule && (schedule.sessions.length || existing?.programming.sessions.length)) {
+    const previousRest = existing?.programming.restDays;
+    if (schedule && (schedule.sessions.length || existing?.programming.sessions.length || schedule.restDays?.length || previousRest?.length)) {
       if (!startDate) return { error: "Choose a start date to schedule sessions.", status: 400 };
       const end = targetDate ?? addDays(startDate, values.totalWeeks * 7 - 1);
       const window = programmingWindow(startDate, end, localDay(now), schedule);
+      if (previousRest || schedule.restDays) {
+        // Old clients omit the field. Retain their saved dates, except when
+        // shortening the plan itself or scheduling a workout on a marked date.
+        const inPlan = (date: string) => date >= startDate && date <= end;
+        const old = new Set(previousRest?.filter(inPlan));
+        const requested = programming?.restDays ?? [...old];
+        if (requested.some(date => !inPlan(date))) {
+          return { error: "Keep all rest days within the plan dates.", status: 400 };
+        }
+        const occupied = new Set(schedule.sessions.map(s => s.date));
+        const next = new Set(requested.filter(date => !occupied.has(date)));
+        if ([...old, ...next].some(date => !window.contains(date) && old.has(date) !== next.has(date))) {
+          return { error: "Only rest days in the selected programming window can change.", status: 400 };
+        }
+        schedule.restDays = [...next].sort();
+      }
       const before = new Map(existing?.programming.sessions.map(s => [s.id.toLowerCase(), s]));
       const changedSports: string[] = [];
       for (const session of schedule.sessions) {

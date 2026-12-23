@@ -8,6 +8,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { testUpgrade, testAccounts } from "./accounts.mjs";
 import { testOwnership } from "./ownership.mjs";
+import { testRestDays } from "./rest-days.mjs";
 import { join } from "node:path";
 import test from "node:test";
 import { build } from "esbuild";
@@ -782,4 +783,5 @@ test("workout and profile API", { skip }, async (t) => {
   });
 
   await testOwnership(t, { base, a, b, pool });
+  await testRestDays(t, b);
 });
