@@ -62,7 +62,7 @@ export function DeviceSync({ provider, onPreview }: {
   return <div className="space-y-3">
     <p className="leading-relaxed text-muted-foreground">Review up to 10 recent activities from the past 7 days. Only your selections go into the log.</p>
     {status.data ? <>
-      <p className="flex items-center gap-1.5 text-xs font-medium text-primary"><Check className="size-4" />Connected for this session · up to 24 hours</p>
+      <p className="flex items-center gap-1.5 text-xs font-medium text-success-foreground"><Check className="size-4" />Connected for this session · up to 24 hours</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" disabled={pending} onClick={() => request("preview")}>
           <RefreshCw className={busy === "preview" ? "size-4 animate-spin" : "size-4"} /> Review activities

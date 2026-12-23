@@ -105,7 +105,7 @@ export default function Templates() {
                 <div className="min-w-0">
                   <CardTitle className="text-xl break-words">{template.name}</CardTitle>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {template.exercises.length} exercise{template.exercises.length !== 1 ? "s" : ""}
+                    <span className="font-mono tabular-nums">{template.exercises.length}</span> exercise{template.exercises.length !== 1 ? "s" : ""}
                   </p>
                 </div>
                 <div className="flex w-full sm:w-auto items-center gap-1">
@@ -122,7 +122,7 @@ export default function Templates() {
                     </div>
                   ) : (
                     <>
-                      <Button asChild className="mr-1 flex-1 gap-2 bg-accent font-semibold text-slate-950 hover:bg-accent/90">
+                      <Button asChild className="mr-1 flex-1 gap-2 font-semibold">
                         <Link href={`/workout?template=${template.id}`} aria-label={`Start ${template.name}`} data-testid={`start-template-${template.id}`}>
                           <Play className="size-4 fill-current" />Start
                         </Link>
@@ -136,7 +136,7 @@ export default function Templates() {
                         variant="ghost"
                         size="icon"
                         aria-label={`Delete ${template.name}`}
-                        className="text-muted-foreground hover:bg-destructive/15 hover:text-red-400"
+                        className="text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                         onClick={() => setConfirmDeleteId(template.id)}
                       >
                         <Trash2 className="size-4" />
@@ -156,7 +156,7 @@ export default function Templates() {
                     >
                       <Dumbbell className="size-3 text-muted-foreground shrink-0" />
                       <span className="min-w-0 break-words text-sm font-medium">{ex.exerciseName}</span>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs font-mono tabular-nums text-muted-foreground">
                         {ex.defaultSets}×{ex.defaultReps}
                         {ex.defaultWeightLbs ? ` @ ${ex.defaultWeightLbs}lbs` : ""}
                       </span>

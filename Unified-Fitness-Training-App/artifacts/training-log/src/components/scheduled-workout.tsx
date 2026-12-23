@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { canLink, matchingDates, planComparison, sessionStatus } from "@/lib/plan-links"
 import { plannedDetails } from "@/lib/plan-days"
-import { categoryDetails } from "@/lib/calendar-categories"
+import { categoryColor, categoryStyle } from "@/lib/calendar-categories"
 import { changePlanLink, type PlanAction, type TrainingPlan } from "@/lib/plans"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -46,8 +46,8 @@ function MatchList({ session, pending, submit }: {
       return <button key={row.id} disabled={pending || linked}
         className="block w-full rounded-xl border p-3 text-left text-sm enabled:hover:border-primary enabled:hover:bg-primary/5 disabled:opacity-50"
         onClick={() => submit({ type: "link", kind: row.kind, workoutId: row.id })}>
-        <span className="block font-semibold">{shortDate(row.date)} · {row.name}</span>
-        <span className="block text-muted-foreground">{row.summary}</span>
+        <span className="block font-semibold"><span className="font-mono tabular-nums">{shortDate(row.date)}</span> · {row.name}</span>
+        <span className="block font-mono tabular-nums text-muted-foreground">{row.summary}</span>
         {linked && <span className="text-xs">Already linked</span>}
       </button>
     })}
@@ -62,36 +62,37 @@ export function ScheduledWorkoutCard({ planId, session, planName, readOnly = fal
   const skipped = status === "skipped"
   const workout = session.workout
   const competition = status === "planned" && session.competition
+  const race = categoryStyle("competition")
   const Icon = completed ? CheckCircle2 : skipped ? SkipForward : competition ? Trophy : CalendarClock
   return <article className={cn("space-y-2 rounded-xl border p-3 text-sm", today && "p-4",
-    completed ? "border-emerald-500/40 bg-emerald-500/5" : skipped ? "bg-muted/30"
-      : competition ? "border-dashed bg-red-500/5" : "border-dashed border-primary/50 bg-primary/5")}
-    style={competition ? { borderColor: categoryDetails("competition").color } : undefined}>
+    completed ? "border-success bg-success/5" : skipped ? "bg-muted/30"
+      : competition ? "border-dashed" : "border-dashed border-primary bg-primary/5")}
+    style={competition ? { borderColor: categoryColor("competition"), backgroundColor: race.backgroundColor } : undefined}>
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <span className={cn("inline-flex items-center gap-1 font-semibold", completed ? "text-emerald-700 dark:text-emerald-400"
-        : competition ? "text-red-700 dark:text-red-400" : !skipped && "text-primary")}>
+      <span className={cn("inline-flex items-center gap-1 font-semibold", completed ? "text-success-foreground"
+        : !skipped && !competition && "text-foreground")} style={competition ? { color: race.color } : undefined}>
         <Icon className="size-3.5" aria-hidden />{completed ? "Completed" : skipped ? "Skipped" : "Planned"}
         {competition && <span className="sr-only"> Race/Competition</span>}
       </span>
-      {!today && !planName && <span>{shortDate(session.date)}</span>}
-      {session.time && <time dateTime={session.date + "T" + session.time}>{session.time}</time>}
-      <span>{plannedDetails(session, !completed)}</span>
+      {!today && !planName && <span className="font-mono tabular-nums">{shortDate(session.date)}</span>}
+      {session.time && <time className="font-mono tabular-nums" dateTime={session.date + "T" + session.time}>{session.time}</time>}
+      <span className="font-mono tabular-nums">{plannedDetails(session, !completed)}</span>
     </div>
     <p className={cn("break-words font-semibold", today && "text-lg tracking-tight", skipped && "text-muted-foreground line-through")}>{session.title}</p>
     {session.notes && <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{session.notes}</p>}
     {skipped && session.skipReason && <p className="break-words text-xs">{session.skipReason}</p>}
-    {workout && <p className="font-medium">{planComparison(session.durationMinutes, workout, session.distanceMiles)}</p>}
-    {readOnly && workout && workout.date !== session.date && <p className="text-xs text-muted-foreground">Logged {shortDate(workout.date)}</p>}
+    {workout && <p className="font-mono font-medium tabular-nums">{planComparison(session.durationMinutes, workout, session.distanceMiles)}</p>}
+    {readOnly && workout && workout.date !== session.date && <p className="text-xs text-muted-foreground">Logged <span className="font-mono tabular-nums">{shortDate(workout.date)}</span></p>}
     {!readOnly && <div className={cn(workout && "flex flex-wrap items-center gap-x-4 gap-y-1")}>
-      {workout && <Link className="inline-flex items-center gap-1 py-1 text-xs font-medium text-primary hover:underline"
+      {workout && <Link className="inline-flex items-center gap-1 py-1 text-xs font-medium text-action-selected hover:underline"
         href={activityHref(workout.kind, workout.workoutId)}>
-        View workout{workout.date !== session.date && " · " + shortDate(workout.date)}<ExternalLink className="size-3" />
+        View workout{workout.date !== session.date && <span className="font-mono tabular-nums"> · {shortDate(workout.date)}</span>}<ExternalLink className="size-3" />
       </Link>}
       <ScheduledWorkoutActions planId={planId} session={session} />
     </div>}
     {planName && <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
       <span className="min-w-0 truncate text-muted-foreground">{planName}</span>
-      <Link href={"/progress?tab=plans&edit=" + planId} className="shrink-0 font-medium text-primary hover:underline">Edit plan</Link>
+      <Link href={"/progress?tab=plans&edit=" + planId} className="shrink-0 font-medium text-action-selected hover:underline">Edit plan</Link>
     </div>}
   </article>
 }

@@ -52,7 +52,7 @@ export function TodayPlan({ day, plan, loading, failed, retry, showPlanNames }: 
     ) : plan.kind === "rest" ? (
       <Card className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <Moon aria-hidden className="size-5 shrink-0 text-primary" />
+          <Moon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
           <div className="min-w-0">
             <p className="font-semibold">Rest day</p>
             <p className="break-words text-sm text-muted-foreground">Nothing scheduled in {plan.plans.map(p => p.name).join(", ")} today.</p>

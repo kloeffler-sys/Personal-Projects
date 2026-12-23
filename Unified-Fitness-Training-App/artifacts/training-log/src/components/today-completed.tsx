@@ -32,7 +32,7 @@ export function TodayCompleted({ progress, sessions }: { progress: Progress; ses
   return <section aria-labelledby="done-heading">
     <Card className="divide-y divide-border/60">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
-        <h2 id="done-heading" className="font-semibold tracking-tight">Done today</h2>
+        <h2 id="done-heading" className="font-semibold tracking-tight text-success-foreground">Done today</h2>
         <p className="text-sm tabular-nums text-muted-foreground">{totals(items)}</p>
       </div>
       {items.map(item => {
@@ -43,8 +43,8 @@ export function TodayCompleted({ progress, sessions }: { progress: Progress; ses
             <SportIcon sport={item.sport} className="size-9" />
             <span className="min-w-0 break-words">
               <span className="block text-sm font-semibold">{item.name}</span>
-              <span className="block text-xs text-muted-foreground">{item.summary}</span>
-              {linked && <span className="mt-1 inline-block max-w-full rounded-md bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
+              <span className="block text-xs tabular-nums text-muted-foreground">{item.summary}</span>
+              {linked && <span className="mt-1 inline-block max-w-full rounded-md bg-success/15 px-1.5 py-0.5 text-xs text-success-foreground">
                 Planned: {linked.title}
               </span>}
             </span>

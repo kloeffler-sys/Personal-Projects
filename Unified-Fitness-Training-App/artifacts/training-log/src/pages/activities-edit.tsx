@@ -102,7 +102,7 @@ export default function EditActivity() {
 
   if (query.isLoading) return <p role="status">Loading workout…</p>
   if (!entry) return <div className="space-y-3">
-    <p role="alert">{status(query.error) === 404 ? "This workout no longer exists." : "Unable to load this workout."}</p>
+    <p role="alert" className="text-destructive">{status(query.error) === 404 ? "This workout no longer exists." : "Unable to load this workout."}</p>
     <Link className="text-primary hover:underline" href="/workout?tab=history">Back to history</Link>
   </div>
 
@@ -132,10 +132,10 @@ export default function EditActivity() {
   return <div className="mx-auto max-w-3xl space-y-5 pb-5">
     <header ref={header} className="space-y-2">
       <h1 className="text-3xl font-bold tracking-tight">Edit {entry.kind === "activity" ? "activity" : sportNames[sport]}</h1>
-      {provider && <p className="text-xs font-medium text-primary">Imported from {provider}</p>}
+      {provider && <p className="text-xs font-medium text-muted-foreground">Imported from {provider}</p>}
       <p className="text-sm text-muted-foreground">To switch between a run, strength workout or another activity, delete this session and log it again.</p>
     </header>
-    {save.error && <div ref={alert} role="alert" className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
+    {save.error && <div ref={alert} role="alert" className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/15 text-destructive p-4 text-sm">
       {status(save.error) === 404 || status(query.error) === 404 ? "This workout was deleted. Your changes were not saved."
         : linkedSport ? "Unlink this workout from its planned session before changing the sport."
         : conflict ? "This workout changed since you opened it. Your edits have not been saved. Reload the latest session to edit it."

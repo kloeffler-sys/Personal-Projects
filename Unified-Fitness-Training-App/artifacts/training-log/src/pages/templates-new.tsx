@@ -177,7 +177,7 @@ export default function TemplateForm() {
                 Exercises
               </h2>
               <span className="text-xs text-muted-foreground">
-                {fields.length} exercise{fields.length !== 1 ? "s" : ""}
+                <span className="font-mono tabular-nums">{fields.length}</span> exercise{fields.length !== 1 ? "s" : ""}
               </span>
             </div>
 
@@ -186,9 +186,9 @@ export default function TemplateForm() {
                 <CardContent className="p-4">
                   <div className="flex items-start gap-3">
                     {/* Drag handle / index */}
-                    <div className="flex flex-col items-center gap-1 pt-2.5 text-muted-foreground/40 select-none">
+                    <div className="flex flex-col items-center gap-1 pt-2.5 text-muted-foreground select-none">
                       <GripVertical className="size-4" />
-                      <span className="text-[10px] font-mono">{index + 1}</span>
+                      <span className="text-[10px] font-mono tabular-nums">{index + 1}</span>
                     </div>
 
                     <div className="flex-1 space-y-3">
@@ -223,7 +223,7 @@ export default function TemplateForm() {
                                   type="number"
                                   min="1"
                                   max="20"
-                                  className="font-mono text-center"
+                                  className="font-mono tabular-nums text-center"
                                   {...field}
                                 />
                               </FormControl>
@@ -242,7 +242,7 @@ export default function TemplateForm() {
                                   type="number"
                                   min="1"
                                   max="100"
-                                  className="font-mono text-center"
+                                  className="font-mono tabular-nums text-center"
                                   {...field}
                                 />
                               </FormControl>
@@ -262,7 +262,7 @@ export default function TemplateForm() {
                                   min="0"
                                   step="2.5"
                                   placeholder="—"
-                                  className="font-mono text-right"
+                                  className="font-mono tabular-nums text-right"
                                   {...field}
                                 />
                               </FormControl>
@@ -290,7 +290,7 @@ export default function TemplateForm() {
             <Button
               type="button"
               variant="outline"
-              className="w-full border-dashed border-border/50 text-muted-foreground hover:text-foreground"
+              className="w-full border-dashed border-primary/50 text-primary hover:text-action-selected"
               onClick={() => append({ exerciseName: "", defaultSets: 3, defaultReps: 8, defaultWeightLbs: "" })}
             >
               <Plus className="size-4 mr-2" />
@@ -306,7 +306,7 @@ export default function TemplateForm() {
             <Button
               type="submit"
               disabled={saveMutation.isPending}
-              className="bg-accent text-accent-foreground hover:bg-accent/90 font-bold px-8"
+              className="font-bold px-8"
             >
               {saveMutation.isPending
                 ? "Saving…"

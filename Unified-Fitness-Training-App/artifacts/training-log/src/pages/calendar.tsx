@@ -1,6 +1,8 @@
 import { EditSessionLink } from "@/components/edit-session-link"
 import { getCalendar, type CalendarDay, type CalendarRun, type CalendarActivity, type CalendarLift } from "@workspace/api-client-react"
-import { CATEGORIES, activityCategory, categoryDetails, categoryFor } from "@/lib/calendar-categories"
+import {
+  CATEGORIES, activityCategory, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
+} from "@/lib/calendar-categories"
 import { useState, useCallback, useMemo } from "react"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
@@ -45,7 +47,7 @@ function loggedEvent(date: string, entry: CalendarWorkout) {
     id: kind + "-" + entry.id,
     date,
     title: workoutTitle(entry),
-    backgroundColor: categoryDetails(key).color,
+    ...eventColors(key),
     borderColor: "transparent",
     extendedProps: { kind, date, category: key },
   }
@@ -143,8 +145,8 @@ export default function CalendarPage() {
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <div className="flex items-center gap-4">
-        <div className="size-10 rounded-full bg-primary/15 flex items-center justify-center">
-          <CalIcon className="size-5 text-primary" />
+        <div className="size-10 rounded-full bg-muted flex items-center justify-center">
+          <CalIcon className="size-5 text-muted-foreground" />
         </div>
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Training Calendar</h1>
@@ -155,14 +157,14 @@ export default function CalendarPage() {
       <ul aria-label="Calendar legend"
         className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-[11px] font-medium text-muted-foreground max-sm:justify-between sm:gap-x-4 sm:text-xs [&>li]:flex [&>li]:items-center [&>li]:gap-1 [&>li]:whitespace-nowrap">
         <li>
-          <span className="rounded border border-dashed border-primary/70 bg-primary/5 p-px text-primary"><CalendarClock className="size-3" aria-hidden /></span>
+          <span className="rounded border border-dashed border-primary bg-primary/5 p-px text-primary"><CalendarClock className="size-3" aria-hidden /></span>
           Planned
         </li>
-        <li><CheckCircle2 className="size-3.5 text-emerald-500" aria-hidden />Completed</li>
+        <li><CheckCircle2 className="size-3.5 text-success-foreground" aria-hidden />Completed</li>
         <li className="line-through">Skipped</li>
-        {CATEGORIES.map(({ key, label, color }) => (
+        {CATEGORIES.map(({ key, label }) => (
           <li key={key}>
-            <span className="size-2 rounded-sm shrink-0 sm:size-2.5" style={{ backgroundColor: color }} />
+            <span className="size-2 rounded-sm shrink-0 sm:size-2.5" style={{ backgroundColor: categoryColor(key) }} />
             {label}
           </li>
         ))}
@@ -230,18 +232,18 @@ function renderEventContent(arg: EventContentArg) {
     const state = completed ? "Completed" : skipped ? "Skipped" : competition ? "Planned competition" : "Planned"
     return (
       <div className={cn("space-y-0.5 rounded border px-px py-1 text-[10px] font-medium leading-tight max-sm:text-center max-sm:tracking-tight sm:px-1 sm:text-[11px]",
-          completed ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          completed ? "border-success bg-success/10 text-success-foreground"
             : skipped ? "border-transparent text-muted-foreground line-through"
-            : competition ? "border-dashed text-red-800 dark:text-red-300"
-            : "border-dashed border-primary/70 bg-primary/5 text-primary")}
-        style={competition ? { borderColor: competitionCategory.color, backgroundColor: competitionCategory.color + "14" } : undefined}
+            : competition ? "border-dashed"
+            : "border-dashed border-primary bg-card text-primary")}
+        style={competition ? { ...categoryStyle("competition"), borderColor: categoryColor("competition") } : undefined}
         title={[state, time, arg.event.title, details, comparison].filter(Boolean).join(" · ")}>
         <span className="flex items-center gap-1 max-sm:flex-col max-sm:gap-0.5">
           <Icon className="size-3 shrink-0" aria-hidden />
           <span className="sr-only">{state} </span>
-          <span className="line-clamp-2 min-w-0 max-w-full whitespace-normal break-words font-bold">{arg.event.title}</span>
+          <span className="line-clamp-2 min-w-0 max-w-full whitespace-normal break-words font-semibold">{arg.event.title}</span>
         </span>
-        {time && <span className="block">{time}</span>}
+        {time && <span className="block font-mono tabular-nums">{time}</span>}
         <EventMetrics text={details} />
         {comparison && <EventMetrics text={comparison} />}
       </div>
@@ -251,8 +253,7 @@ function renderEventContent(arg: EventContentArg) {
   const competition = category === "competition"
   const label = competition ? competitionCategory.label + " · " + arg.event.title : arg.event.title
   return (
-    <div className={cn("flex items-center justify-center gap-0.5 px-0.5 py-0.5 text-[11px] font-semibold leading-tight max-sm:min-h-11 max-sm:flex-col sm:justify-start sm:gap-1 sm:px-1",
-      category === "unknown" ? "text-white" : "text-slate-950")} title={label}>
+    <div className="flex items-center justify-center gap-0.5 px-0.5 py-0.5 text-[11px] font-semibold leading-tight max-sm:min-h-11 max-sm:flex-col sm:justify-start sm:gap-1 sm:px-1" title={label}>
       {competition && <><Trophy className="size-3 shrink-0" aria-hidden /><span className="sr-only">{competitionCategory.label} </span></>}
       <span className="min-w-0 max-w-full max-sm:text-center max-sm:text-[10px] max-sm:tracking-tight">
         {kind === "lift"
@@ -271,7 +272,7 @@ function EventMetrics({ text, separator = " · ", compact = false }: { text: str
       {text.split(separator).map((part, i) => (
         <span key={i} className="max-sm:block">
           {i > 0 && <span className="max-sm:sr-only">{separator}</span>}
-          <span className={cn("inline-block max-w-full align-top", compact ? "truncate" : "break-words text-balance")}>{part}</span>
+          <span className={cn("inline-block max-w-full align-top", /\d/.test(part) && "font-mono tabular-nums", compact ? "truncate" : "break-words text-balance")}>{part}</span>
         </span>
       ))}
     </span>
@@ -279,13 +280,12 @@ function EventMetrics({ text, separator = " · ", compact = false }: { text: str
 }
 
 function CategoryChip({ entry }: { entry: CalendarWorkout }) {
-  const { key, label, color } = categoryDetails(categoryFor(entry))
+  const { key, label } = categoryDetails(categoryFor(entry))
   const competition = key === "competition"
   const sport = "activityType" in entry ? activityCategory(entry.activityType).label : null
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-      <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5"
-        style={{ backgroundColor: color + "26", color: "color-mix(in srgb, " + color + " 38%, hsl(var(--foreground)))" }}>
+      <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5" style={categoryStyle(key)}>
         {competition && <Trophy className="size-3" aria-hidden />}
         {"type" in entry ? entry.type : competition ? label : sport ?? label}
       </span>
@@ -332,27 +332,27 @@ function DayDetailPanel({ date, day, planned, onClose }: {
         {/* Summary badges use logged activities only. */}
         <div className="flex flex-wrap gap-2 empty:hidden">
           {day.totalMiles > 0 && (
-            <Badge variant="outline" className="font-mono">
+            <Badge variant="outline" className="font-mono tabular-nums" style={categoryStyle("run")}>
               <Activity className="size-3 mr-1" />
               {day.totalMiles.toFixed(1)} mi
             </Badge>
           )}
           {day.totalTonnage > 0 && (
-            <Badge variant="outline" className="font-mono">
+            <Badge variant="outline" className="font-mono tabular-nums" style={categoryStyle("lift")}>
               <Dumbbell className="size-3 mr-1" />
               {day.totalTonnage >= 1000 ? `${(day.totalTonnage / 1000).toFixed(1)}k` : day.totalTonnage} lbs
             </Badge>
           )}
           {activitySeconds > 0 && (
-            <Badge variant="outline" className="font-mono">
-              {formatWorkoutDuration(activitySeconds)} cross-training / recovery
+            <Badge variant="outline">
+              <span className="font-mono tabular-nums">{formatWorkoutDuration(activitySeconds)}</span> cross-training / recovery
             </Badge>
           )}
         </div>
 
         {planned.length > 0 && (
           <section className="space-y-2" aria-label="Planned sessions">
-            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               <CalendarClock className="size-3.5" /> Training plan
             </h4>
             {planned.map((session) => (
@@ -387,8 +387,8 @@ function DayDetailPanel({ date, day, planned, onClose }: {
                     </span>
                   </Link>
                 </div>
-                <div className="grid grid-cols-2 gap-1 text-sm">
-                  <span className="font-mono font-bold">{run.distanceMiles.toFixed(2)} mi</span>
+                <div className="grid grid-cols-2 gap-1 font-mono text-sm tabular-nums">
+                  <span className="font-semibold">{run.distanceMiles.toFixed(2)} mi</span>
                   <span className="text-muted-foreground text-right">{formatWorkoutDuration(run.durationSeconds)}</span>
                   <span className="text-xs text-muted-foreground col-span-2">
                     {formatPace(run.durationSeconds, run.distanceMiles)}
@@ -418,7 +418,7 @@ function DayDetailPanel({ date, day, planned, onClose }: {
                 {lift.competition && <CategoryChip entry={lift} />}
                 {lift.name?.trim() && <p className="text-sm font-semibold break-words">{lift.name}</p>}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-mono font-bold">
+                  <span className="text-xs font-mono font-semibold tabular-nums">
                     {lift.durationSeconds != null && <>{formatWorkoutDuration(lift.durationSeconds)} · </>}
                     {lift.tonnage >= 1000 ? `${(lift.tonnage / 1000).toFixed(1)}k` : lift.tonnage} lbs volume
                   </span>
@@ -431,7 +431,7 @@ function DayDetailPanel({ date, day, planned, onClose }: {
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {lift.exerciseNames.map((name) => (
-                    <span key={name} className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
+                    <span key={name} className="text-xs px-1.5 py-0.5 rounded" style={categoryStyle("lift")}>
                       {name}
                     </span>
                   ))}
@@ -455,13 +455,13 @@ function DayDetailPanel({ date, day, planned, onClose }: {
               <div key={activity.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CategoryChip entry={activity} />
-                  <span className="text-xs font-mono font-semibold">
+                  <span className="text-xs font-mono font-semibold tabular-nums">
                     {activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes} min`}
                   </span>
                 </div>
                 <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3">
-                  {activity.distanceMiles != null && <span>{activity.distanceMiles.toFixed(2)} mi</span>}
-                  {activity.rpe != null && <span>RPE {activity.rpe}</span>}
+                  {activity.distanceMiles != null && <span className="font-mono tabular-nums">{activity.distanceMiles.toFixed(2)} mi</span>}
+                  {activity.rpe != null && <span className="font-mono tabular-nums">RPE {activity.rpe}</span>}
                   <EditSessionLink kind="activity" id={activity.id} from="calendar" />
                   <Link href={`/workout?tab=history&activity=${activity.id}`} className="ml-auto flex items-center gap-0.5 hover:text-primary">
                     View <ArrowRight className="size-3" />

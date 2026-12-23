@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast"
 // The API proxy is mounted at /api even when the UI has a path prefix.
 const api = "/api/strava"
 const statusKey = ["stravaStatus"] as const
-const actionStyle = "w-full gap-2 rounded-lg bg-[#fc4c02] font-semibold text-black hover:bg-[#ff6c2e] sm:w-auto"
+const actionStyle = "w-full gap-2 rounded-lg bg-[#fc4c02] font-semibold text-black hover:bg-[#ff6c2e] hover:text-black sm:w-auto"
 
 type StravaStatus = { connected: boolean; configured: boolean; athleteName?: string | null }
 type ImportResult = { imported: number; skipped: number; message: string }
@@ -53,7 +53,7 @@ export function StravaCard() {
     if (result === "connected" && connected && !status.isError) {
       toast({ title: "Strava connected", description: "Choose a date range to import runs." })
     } else if (result === "denied") {
-      toast({ title: "Strava authorization canceled", description: "No changes were made." })
+      toast({ variant: "notice", title: "Strava authorization canceled", description: "No changes were made." })
     } else if (result === "misconfigured") {
       toast({ title: "Strava setup required", description: "Check the server configuration before connecting.", variant: "destructive" })
     } else if (result === "error" || result === "connected") {
@@ -64,7 +64,7 @@ export function StravaCard() {
   const importRuns = useMutation({
     mutationFn: importStravaRuns,
     onSuccess: data => {
-      toast({ title: data.imported ? "Run import complete" : "No new runs", description: data.message })
+      toast({ variant: data.imported ? "default" : "notice", title: data.imported ? "Run import complete" : "No new runs", description: data.message })
       if (data.imported) invalidateTraining(queryClient)
     },
     onError: error => toast({ title: "Import failed", description: error.message, variant: "destructive" }),
@@ -95,7 +95,7 @@ export function StravaCard() {
         ) : status.isError ? (
           <Badge variant="outline" className="text-muted-foreground">Status unavailable</Badge>
         ) : connected ? (
-          <Badge variant="outline" className="gap-1.5 border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">
+          <Badge variant="outline" className="gap-1.5 border-success/30 bg-success/15 text-success-foreground">
             <CheckCircle2 className="size-3.5" />Connected
           </Badge>
         ) : (
@@ -148,7 +148,7 @@ export function StravaCard() {
                     {importRuns.isPending ? "Importing…" : "Import runs"}
                   </Button>
                 </div>
-                {importRuns.isError && <p role="alert" className="text-red-700 dark:text-red-300">{importRuns.error.message}</p>}
+                {importRuns.isError && <p role="alert" className="text-destructive">{importRuns.error.message}</p>}
                 {importRuns.isSuccess && <p role="status" className="text-muted-foreground">{importRuns.data.message}</p>}
               </div>
             )}
@@ -158,7 +158,7 @@ export function StravaCard() {
                 <Button type="button" variant="outline" className="gap-2" disabled={busy} onClick={() => disconnect.mutate()}>
                   {disconnect.isPending && <Loader2 className="size-4 animate-spin" />}Disconnect
                 </Button>
-                {disconnect.isError && <p role="alert" className="w-full text-red-700 dark:text-red-300">{disconnect.error.message}</p>}
+                {disconnect.isError && <p role="alert" className="w-full text-destructive">{disconnect.error.message}</p>}
               </div>
             )}
           </>

@@ -62,7 +62,7 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
           value={search} onChange={event => setSearch(event.target.value)} />
       </label>
     </div>
-    {!!failed.length && <p role="alert" className="text-sm">
+    {!!failed.length && <p role="alert" className="text-sm text-destructive">
       Some workouts couldn’t load. <button className="font-semibold text-primary underline" onClick={() => failed.forEach(query => void query.refetch())}>Retry</button>
     </p>}
     <div className={cn(panel, "divide-y divide-border/70 overflow-hidden empty:hidden")}>
@@ -89,13 +89,13 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
                 <SportIcon sport={item.sport} className="size-9 sm:size-10" />
                 <span className="min-w-0 flex-1">
                   <span className={cn("block font-semibold", open ? "break-words" : "truncate")}>{item.name}</span>
-                  <span className="block text-sm tabular-nums text-muted-foreground">{item.summary}</span>
+                  <span className="block text-sm font-mono tabular-nums text-muted-foreground">{item.summary}</span>
                   <time dateTime={item.date} className="mt-1 block text-xs text-muted-foreground sm:hidden">{date}</time>
                 </span>
                 <time dateTime={item.date} className="hidden text-sm text-muted-foreground sm:block">{date}</time>
                 <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
               </button>
-              {canRepeat && <Button asChild variant="ghost" className="size-11 shrink-0 gap-2 px-0 text-primary hover:bg-primary/10 hover:text-primary sm:w-auto sm:px-3">
+              {canRepeat && <Button asChild variant="ghost" className="size-11 shrink-0 gap-2 px-0 text-primary hover:bg-primary/10 hover:text-action-selected sm:w-auto sm:px-3">
                 <Link href={`/workout?${key}&from=history&sport=${sport}`} replace aria-label={`Repeat ${label}`}
                   title={`Repeat ${label}`} data-testid={`repeat-${item.kind}-${item.id}`}>
                   <Repeat2 className="size-4" /><span className="hidden sm:inline">Repeat</span>
@@ -103,14 +103,14 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
               </Button>}
             </div>
             {open && <div className="space-y-2 px-4 pb-3 text-sm sm:pl-[4.5rem]">
-              {item.details && <p className="break-words">{item.details}</p>}
+              {item.details && <p className={cn("break-words", item.kind === "run" && "font-mono tabular-nums")}>{item.details}</p>}
               {item.notes && <p className="whitespace-pre-wrap break-words text-muted-foreground">{item.notes}</p>}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <EditSessionLink kind={item.kind} id={item.id} />
                 {item.kind === "lift" && <Link href={`/lifts/${item.id}`} className="flex min-h-10 items-center gap-1 font-semibold text-primary hover:underline">
                   View sets <ArrowRight className="size-4" />
                 </Link>}
-                <Button variant="ghost" className="ml-auto gap-2 px-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                <Button variant="ghost" className="ml-auto gap-2 px-2 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                   aria-label={`Delete ${label}`} data-testid={`delete-${item.kind}-${item.id}`} onClick={() => { remove.reset(); setDeleting(item) }}>
                   <Trash2 className="size-4" />Delete
                 </Button>
@@ -125,7 +125,7 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
         <AlertDialogDescription className="break-words">
           This permanently removes {deleting.name} from {shortDate(deleting.date)} and updates your training history and records.
         </AlertDialogDescription>
-        {remove.isError && <p role="alert" className="text-sm text-red-400">Couldn’t delete this workout. Try again.</p>}
+        {remove.isError && <p role="alert" className="text-sm text-destructive">Couldn’t delete this workout. Try again.</p>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={remove.isPending}>Cancel</AlertDialogCancel>
           <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(deleting)}>

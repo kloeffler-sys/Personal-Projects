@@ -63,7 +63,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       (session.isPaused || !navigator.onLine || session.error instanceof TypeError)) {
     return <main className="grid min-h-dvh place-items-center p-6 text-center">
       <div className="max-w-sm space-y-4" role="status">
-        <WifiOff className="mx-auto size-8 text-primary" aria-hidden />
+        <WifiOff className="mx-auto size-8 text-muted-foreground" aria-hidden />
         <h1 className="text-2xl font-semibold tracking-tight">You're offline.</h1>
         {hasSavedDraft() && <p>Your in-progress workout is saved on this device.</p>}
         <p className="text-sm text-muted-foreground">Reconnect to open your training log.</p>
@@ -140,10 +140,10 @@ function Credentials({ signup, target }: { signup: boolean; target: string }) {
     }
   }
 
-  return <main className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.12),transparent_60%)] px-4 py-10">
+  return <main className="grid min-h-dvh place-items-center bg-background px-4 py-10">
     <div className="w-full max-w-[26rem] space-y-6">
       <div className="flex items-center justify-center gap-3 font-semibold tracking-tight">
-        <span className="grid size-10 place-items-center rounded-xl bg-primary font-mono text-sm font-bold text-primary-foreground">UFT</span>
+        <span className="grid size-10 place-items-center rounded-xl bg-muted font-mono text-sm font-bold text-foreground">UFT</span>
         Unified Fitness Training
       </div>
       <Card className="space-y-6 rounded-2xl p-6 shadow-xl shadow-black/5 sm:p-8">
@@ -174,7 +174,7 @@ function Credentials({ signup, target }: { signup: boolean; target: string }) {
           {claim && <label className="block space-y-1.5 text-sm font-medium">One-time setup code
             <Input type="password" name="claimCode" required autoComplete="off" className="h-11 text-base" />
           </label>}
-          {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button className="h-11 w-full gap-2 rounded-lg font-semibold" disabled={busy}>
             {action}{busy ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}
           </Button>

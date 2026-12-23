@@ -278,3 +278,36 @@ Also checked at 375 px · [Calendar](docs/screenshots/calendar/legend-after-375.
 | ![Preview of three new weeks](docs/screenshots/weeks/copy-week.png) | ![Projected mileage compared with a 30-mile goal](docs/screenshots/weeks/scheduled-mileage.png) |
 
 [Weekly breakdown](docs/screenshots/weeks/week-details.png) · [Light theme](docs/screenshots/weeks/scheduled-mileage-light.png)
+
+## December 23, 2026 · Live weekly totals and graphite themes
+
+Select a day in **Schedule** to compare the week’s planned miles, minutes or sessions with each sport’s target. Changes to the draft update the summary and the primary sport’s grid total immediately. Select a missing value to visit its day. **Copy week** shows each destination before and after adding or replacing sessions.
+
+The builder counts the plan on paper. It includes completed work at planned values and all read-only days in the week, and excludes skipped sessions. Progress uses logged values for **Done** and only unfinished sessions from today onward for **Scheduled**. Both use the same weekly totals and Thursday-based phase lookup.
+
+Dark mode now uses graphite surfaces. The light palette and calendar category colors are proposals for Keagan to review. The two themes share blue actions, green completion states and gold or silver achievements. Local IBM Plex fonts, a white pulse mark on graphite and a new cache version ship with the production build. Strava retains its brand orange.
+
+### Verification
+
+- Frozen install, type checks and production builds passed on Node 24. All 126 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 62 PostgreSQL API tests passed without skips. Vite still reports the existing tooltip source map and bundle size warnings.
+- Tested a Wednesday start and a 30 mi target in Chrome at 390 and 1280 px in both themes, plus WebKit at 390 px in both themes. Adding 5 and 10 mi showed 15 mi. Editing the second run to 12 showed 17 mi. Checked over-target, deletion, duplication, a missing distance, a 20 mi ride without a target, and changing the target to 32, clearing it and restoring 30. The 14 day buttons stayed at least 44 px high. No plan requests occurred during draft edits.
+- Copied the three sessions to the following week. The preview, grid, summary and saved Progress tooltip agreed on 15 / 30 mi of running. In a separate test a 5 mi plan linked to a 9 mi result plus 7 mi still scheduled and 20 mi skipped showed 12 mi in the builder and 16 mi projected in Progress. A missing distance opened the read-only day before and after reopening the plan.
+- Checked Dashboard, Calendar, Progress, Workout, History, PRs, Plans, Settings, Appearance and sign-in in both themes at both widths. Axe reported no contrast violations. A second check of computed text and background colors covered SVG labels and overlapping elements that axe could not resolve. No Google font requests occurred.
+- Installed and launched the production build in standalone mode in a temporary Chrome profile. Verified the manifest, theme metadata and maskable icon safe zone. With the network and browser HTTP cache disabled, the service worker served all seven Plex weights and five icons. The iPhone home screen, splash and status bar still need a physical device check.
+
+### Weekly summary at 390 px
+
+<img src="docs/screenshots/graphite/weekly-summary-390.png" width="390" alt="This week shows 15 out of 30 run miles, 50 percent, and a 20 mile ride with no target">
+
+### Before and after
+
+These captures use synthetic workouts from a separate database.
+
+| Screen | Before | After |
+| --- | --- | --- |
+| Dashboard · dark | ![Dashboard in dark mode before the update](docs/screenshots/graphite/before-dashboard-dark.png) | ![Dashboard in dark mode after the update](docs/screenshots/graphite/after-dashboard-dark.png) |
+| Dashboard · light | ![Dashboard in light mode before the update](docs/screenshots/graphite/before-dashboard-light.png) | ![Dashboard in light mode after the update](docs/screenshots/graphite/after-dashboard-light.png) |
+| Calendar · dark | ![Calendar in dark mode before the update](docs/screenshots/graphite/before-calendar-dark.png) | ![Calendar in dark mode after the update](docs/screenshots/graphite/after-calendar-dark.png) |
+| Calendar · light | ![Calendar in light mode before the update](docs/screenshots/graphite/before-calendar-light.png) | ![Calendar in light mode after the update](docs/screenshots/graphite/after-calendar-light.png) |
+| Progress · dark | ![Progress in dark mode before the update](docs/screenshots/graphite/before-progress-dark.png) | ![Progress in dark mode after the update](docs/screenshots/graphite/after-progress-dark.png) |
+| Progress · light | ![Progress in light mode before the update](docs/screenshots/graphite/before-progress-light.png) | ![Progress in light mode after the update](docs/screenshots/graphite/after-progress-light.png) |

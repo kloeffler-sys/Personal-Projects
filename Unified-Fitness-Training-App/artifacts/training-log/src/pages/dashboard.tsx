@@ -15,7 +15,8 @@ import { Activity, ArrowRight, Dumbbell, Flame, Play, Trophy } from "lucide-reac
 import { useWorkout } from "@/workout/context"
 import { DashboardSettings } from "@/components/dashboard-settings"
 import { chartLabels, dashboardCharts } from "@/lib/dashboard-settings"
-import { sports } from "@/workout/shared"
+import { sports, SportIcon } from "@/workout/shared"
+import { sportColor } from "@/lib/calendar-categories"
 import { DashboardProgress, useDashboardProgress } from "@/components/dashboard-progress"
 
 export default function Dashboard() {
@@ -45,7 +46,7 @@ export default function Dashboard() {
   const summaryCards = modalities.flatMap(modality => {
     const query = progress.queryFor(modality)
     const { total, sessions } = progress.byType[modality]
-    const detail = query.isSuccess ? `${sessions} session${sessions === 1 ? "" : "s"} · Last 7 days`
+    const detail = query.isSuccess ? <><span className="font-mono tabular-nums">{sessions}</span> session{sessions === 1 ? "" : "s"} · Last 7 days</>
       : query.isError ? "Unavailable" : "Loading…"
     if (modality === "running") return [
       {
@@ -53,15 +54,15 @@ export default function Dashboard() {
         value: query.isSuccess ? `${formatDistance(total)} mi` : "—",
         detail,
         icon: Activity,
-        tone: "text-primary",
+        color: sportColor("run"),
         testId: "stat-dashboard-total-miles",
       },
       ...(modalities.length <= 2 ? [{
         title: "Longest run",
         value: query.isSuccess && progress.longestRun != null ? `${formatDistance(progress.longestRun)} mi` : "—",
-        detail: query.isSuccess && progress.avgPace != null ? `${formatPace(progress.avgPace)} avg pace` : "Last 7 days",
+        detail: query.isSuccess && progress.avgPace != null ? <><span className="font-mono tabular-nums">{formatPace(progress.avgPace)}</span> avg pace</> : "Last 7 days",
         icon: Trophy,
-        tone: "text-amber-400",
+        color: query.isSuccess && progress.longestRun != null ? "hsl(var(--earned-gold))" : undefined,
         testId: "stat-dashboard-longest-run",
       }] : []),
     ]
@@ -70,7 +71,7 @@ export default function Dashboard() {
       value: query.isSuccess ? formatTonnage(total) : "—",
       detail,
       icon: Dumbbell,
-      tone: "text-accent",
+      color: sportColor("strength"),
       testId: "stat-dashboard-weekly-tonnage",
     }]
     return [{
@@ -78,7 +79,7 @@ export default function Dashboard() {
       value: query.isSuccess ? formatWorkoutDuration(total) : "—",
       detail,
       icon: sports[modality].icon,
-      tone: sports[modality].tone.split(" ").find(token => token.startsWith("text-")) ?? "text-primary",
+      color: sportColor(modality),
       testId: `stat-dashboard-${modality}`,
     }]
   })
@@ -87,7 +88,7 @@ export default function Dashboard() {
     value: progress.allLoaded ? String(progress.workouts) : "—",
     detail: "All activities · Last 7 days",
     icon: Flame,
-    tone: "text-rose-400",
+    color: undefined,
     testId: "stat-dashboard-weekly-workouts",
   })
 
@@ -97,7 +98,7 @@ export default function Dashboard() {
     <div className="space-y-5 pb-3 animate-in fade-in zoom-in-95 duration-500">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">Training overview</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Training overview</p>
           <h1 className="break-words text-3xl font-bold tracking-tight font-sans">
             {profile?.displayName ? `Welcome, ${profile.displayName.split(/\s+/)[0]}` : "Unified Fitness Training"}
           </h1>
@@ -105,7 +106,7 @@ export default function Dashboard() {
         {!workout && <Link href="/workout" data-testid="start-workout"
           className={hasPlanned
             ? "flex h-11 items-center justify-center gap-2 rounded-xl border bg-card px-4 text-sm font-semibold hover:bg-muted"
-            : "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 font-semibold text-primary-foreground transition hover:bg-primary/90 sm:w-auto"}>
+            : "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary-button px-6 font-semibold text-primary-foreground transition hover:bg-primary hover:text-primary-hover-foreground sm:w-auto"}>
           <Play className="size-4 fill-current" />{hasPlanned ? "Quick start" : "Start workout"}
         </Link>}
       </header>
@@ -115,14 +116,14 @@ export default function Dashboard() {
       <TodayCompleted progress={progress} sessions={sessions} />
 
       <section aria-label="Training summary" className={`grid grid-cols-2 gap-2.5 xl:gap-3 ${summaryCards.length === 3 || summaryCards.length === 6 ? "lg:grid-cols-3" : summaryCards.length > 3 ? "xl:grid-cols-4" : ""}`}>
-        {summaryCards.map(({ title, value, detail, icon: Icon, tone, testId }) => (
+        {summaryCards.map(({ title, value, detail, icon: Icon, color, testId }) => (
           <Card key={title} data-testid={testId} className="min-w-0 border-border/70">
             <CardHeader className="flex flex-row items-center justify-between gap-1 px-3 pb-1 pt-3 sm:px-4 sm:pt-3.5">
               <CardTitle className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">{title}</CardTitle>
-              <Icon className={`size-4 shrink-0 ${tone}`} />
+              <Icon className="size-4 shrink-0 text-muted-foreground" style={{ color }} />
             </CardHeader>
             <CardContent className="px-3 pb-3 pt-0 sm:px-4">
-              <p className="font-mono text-[clamp(0.95rem,4.8vw,1.25rem)] font-bold sm:text-xl xl:text-2xl">{value}</p>
+              <p className="font-mono tabular-nums text-[clamp(0.95rem,4.8vw,1.25rem)] font-bold sm:text-xl xl:text-2xl">{value}</p>
               <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-xs">{detail}</p>
             </CardContent>
           </Card>
@@ -144,7 +145,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent className="p-0">
             {isLoading ? <Skeleton className="h-24" /> : !data ? (
-              <p role="alert" className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+              <p role="alert" className="flex items-center justify-between gap-2 px-4 py-3 text-sm text-destructive">
                 Training history is unavailable.
                 <button className="font-semibold text-primary hover:underline" onClick={() => refetch()}>Retry</button>
               </p>
@@ -157,12 +158,8 @@ export default function Dashboard() {
             ) : (
               <div className="divide-y divide-border/40">
                 {recentActivity.map((activity) => {
-                  const Icon = activity.type === "run" ? Activity : activity.type === "activity" ? Flame : Dumbbell
-                  const tone = activity.type === "run"
-                    ? "bg-primary/10 text-primary"
-                    : activity.type === "activity"
-                      ? "bg-amber-500/10 text-amber-400"
-                      : "bg-accent/10 text-accent"
+                  const sport = activity.type === "run" ? "run" : activity.type === "lift" ? "strength"
+                    : progress.logs?.activities.find(entry => entry.id === activity.id)?.activityType
                   return (
                     <div key={`${activity.type}-${activity.id}`} className="flex items-center gap-1 pr-2">
                       <Link
@@ -170,11 +167,13 @@ export default function Dashboard() {
                         data-testid={`link-dashboard-activity-${activity.type}-${activity.id}`}
                         className="flex min-w-0 flex-1 items-center gap-2 pl-3 py-2 transition-colors hover:bg-muted/30 sm:pl-4"
                       >
-                        <span className={`grid size-7 shrink-0 place-items-center rounded-full ${tone}`}>
-                          <Icon className="size-3.5" />
-                        </span>
+                        {sport ? <SportIcon sport={sport} className="size-7 rounded-full [&>svg]:size-3.5" /> : (
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+                            <Activity className="size-3.5" />
+                          </span>
+                        )}
                         <span className="min-w-0 flex-1 truncate text-xs font-medium sm:text-sm">{activity.summary}</span>
-                        {activity.durationSeconds != null && <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                        {activity.durationSeconds != null && <span className="shrink-0 font-mono tabular-nums text-xs text-muted-foreground">
                           {formatWorkoutDuration(activity.durationSeconds)}
                         </span>}
                         <time className="shrink-0 text-[10px] text-muted-foreground sm:text-xs">

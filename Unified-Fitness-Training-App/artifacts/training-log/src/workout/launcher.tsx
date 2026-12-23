@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import {
   getLiftSession, getRun, listTrainingActivities,
 } from "@workspace/api-client-react"
-import { ChevronRight, ClipboardList, History, Play, Plus, Search, Timer } from "lucide-react"
+import { AlertTriangle, ChevronRight, ClipboardList, History, Play, Plus, Search, Timer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -69,16 +69,16 @@ function WorkoutPreview({ query, close, start }: { query: string; close: () => v
           <option value="">Start without a template</option>
           {templates.data?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        {templates.isError && <span role="alert">Couldn’t load templates. <button type="button" onClick={() => templates.refetch()} className="underline">Retry</button></span>}
+        {templates.isError && <span role="alert" className="text-destructive">Couldn’t load templates. <button type="button" onClick={() => templates.refetch()} className="text-primary underline">Retry</button></span>}
       </label>}
       {workout?.exercises.length ? <ul className="divide-y divide-border">
         {workout.exercises.map(ex => <li key={ex.id} className="flex justify-between gap-4 py-3 text-sm">
           <span className="font-semibold break-words min-w-0">{ex.name}</span>
-          <span className="shrink-0 text-muted-foreground">{ex.sets.length} {ex.sets.length === 1 ? "set" : "sets"}</span>
+          <span className="shrink-0 text-muted-foreground"><span className="font-mono tabular-nums">{ex.sets.length}</span> {ex.sets.length === 1 ? "set" : "sets"}</span>
         </li>)}
       </ul> : null}
       {!plan && workout?.reference && <div className="rounded-xl bg-muted/50 p-4">
-        <p className={caption}>Previous effort</p><p className="mt-1 font-mono">{workout.reference}</p>
+        <p className={caption}>Previous effort</p><p className="mt-1 font-mono tabular-nums">{workout.reference}</p>
       </div>}
       {source && <Button className="h-12 gap-2 text-base" onClick={() => start(source)}><Play className="size-4 fill-current" />Start workout</Button>}
       {selected.isError && <Button onClick={() => selected.refetch()}>Retry</Button>}
@@ -100,7 +100,7 @@ function TemplateList() {
     </label>}
     <div className={cn(panel, "divide-y divide-border/70 overflow-hidden")}>
       {templates.isLoading ? <p role="status" className="p-6 text-sm">Loading…</p>
-        : templates.isError ? <div role="alert" className="p-5 text-sm">Could not load templates. <button className="ml-1 text-primary underline" onClick={() => templates.refetch()}>Retry</button></div>
+        : templates.isError ? <div role="alert" className="p-5 text-sm text-destructive">Could not load templates. <button className="ml-1 text-primary underline" onClick={() => templates.refetch()}>Retry</button></div>
         : !matches?.length ? <div className="px-5 py-9 text-center">
           <p className="font-semibold">{filter ? "No matches" : "No templates yet"}</p>
           <p className="mt-1 text-sm text-muted-foreground">{filter ? "Try another exercise or workout name." : "Create a strength routine or start a new session above."}</p>
@@ -111,7 +111,7 @@ function TemplateList() {
           <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold">{template.name}</span>
             <span className="block truncate text-sm text-muted-foreground">
-              {template.exercises.reduce((sum, ex) => sum + ex.defaultSets, 0)} sets · {template.exercises.map(ex => ex.exerciseName).join(", ")}
+              <span className="font-mono tabular-nums">{template.exercises.reduce((sum, ex) => sum + ex.defaultSets, 0)}</span> sets · {template.exercises.map(ex => ex.exerciseName).join(", ")}
             </span>
           </span>
           <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
@@ -140,10 +140,10 @@ export function Launcher() {
 
   return <div className="mx-auto max-w-4xl space-y-7 pb-6">
     <header className="space-y-1">
-      <p className={cn(caption, "flex items-center gap-2 text-primary")}><Timer className="size-4" />Training log</p>
+      <p className={cn(caption, "flex items-center gap-2")}><Timer className="size-4" />Training log</p>
       <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{inHistory ? "Workout history" : "Start a workout"}</h1>
     </header>
-    {warning && <p role="alert" className="text-sm text-amber-400">{warning}</p>}
+    {warning && <p role="alert" className="rounded-lg border p-3 text-sm text-foreground"><AlertTriangle aria-hidden className="mr-2 inline size-4 align-text-bottom" />{warning}</p>}
     {!inHistory && <section aria-label="Quick start">
       <h2 className="mb-3 text-lg font-semibold">Quick start</h2>
       <div className="grid grid-cols-12 gap-2 lg:grid-cols-7">
@@ -167,7 +167,7 @@ export function Launcher() {
         {inHistory ? <Link href="/workout" className="flex min-h-10 items-center gap-1 text-sm font-semibold text-primary hover:underline">
           <Play className="size-4" />Quick start
         </Link> : <div className="flex items-center gap-4 text-sm font-semibold">
-          <Link href="/templates" className="text-muted-foreground hover:underline">Manage templates</Link>
+          <Link href="/templates" className="text-primary hover:underline">Manage templates</Link>
           <Link href="/templates/new" className="flex items-center gap-1 text-primary hover:underline"><Plus className="size-4" />New template</Link>
         </div>}
       </div>}

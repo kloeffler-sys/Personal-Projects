@@ -105,12 +105,12 @@ export default function LiftDetail() {
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <EditSessionLink kind="lift" id={id} from="lift" />
-          {!workout && <Button asChild className="flex-1 gap-2 bg-accent text-slate-950 font-semibold hover:bg-accent/90">
+          {!workout && <Button asChild className="flex-1 gap-2 font-semibold">
             <Link href={`/workout?lift=${id}`} data-testid="link-repeat-lift">
               <Repeat2 className="size-4" />Repeat workout
             </Link>
           </Button>}
-          <Button variant="ghost" size="icon" aria-label="Delete session" title="Delete session" className="text-muted-foreground hover:bg-destructive/15 hover:text-red-400" onClick={handleDeleteSession}>
+          <Button variant="ghost" size="icon" aria-label="Delete session" title="Delete session" className="text-muted-foreground hover:bg-destructive/15 hover:text-destructive" onClick={handleDeleteSession}>
             <Trash2 className="size-4" />
           </Button>
         </div>
@@ -132,12 +132,12 @@ export default function LiftDetail() {
             </div>
             
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-accent/10 rounded-lg text-accent">
+              <div className="p-3 bg-muted rounded-lg text-muted-foreground">
                 <Dumbbell className="size-5" />
               </div>
               <div>
-                <p className="text-sm font-medium text-accent/80 uppercase tracking-wider">Total Volume</p>
-                <p className="font-bold font-mono text-2xl text-accent">
+                <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Total Volume</p>
+                <p className="font-bold font-mono tabular-nums text-2xl text-foreground">
                   {formatTonnage(session.totalTonnage)}
                 </p>
               </div>
@@ -148,7 +148,7 @@ export default function LiftDetail() {
                 <div className="p-3 bg-muted rounded-lg text-muted-foreground"><Timer className="size-5" /></div>
                 <div>
                   <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Duration</p>
-                  <p className="font-bold font-mono text-xl">{formatWorkoutDuration(session.durationSeconds)}</p>
+                  <p className="font-bold font-mono tabular-nums text-xl">{formatWorkoutDuration(session.durationSeconds)}</p>
                 </div>
               </div>
             )}
@@ -169,16 +169,16 @@ export default function LiftDetail() {
             <Card key={ex.id} className="overflow-hidden border-border/50 shadow-sm group">
               <div className="bg-muted/30 p-4 border-b border-border/50 flex items-center justify-between gap-4">
                 <div className="flex min-w-0 items-center gap-3">
-                  <Badge variant="outline" className="shrink-0 font-mono text-muted-foreground w-8 h-8 rounded-full flex items-center justify-center p-0">
+                  <Badge variant="outline" className="shrink-0 font-mono tabular-nums text-muted-foreground w-8 h-8 rounded-full flex items-center justify-center p-0">
                     {ex.orderIndex + 1}
                   </Badge>
                   <h3 className="min-w-0 break-words text-lg font-bold">{ex.exerciseName}</h3>
                 </div>
                 <div className="flex items-center gap-4">
-                  <span className="text-sm font-mono text-muted-foreground hidden sm:inline-block">
+                  <span className="text-sm font-mono tabular-nums text-muted-foreground hidden sm:inline-block">
                     Vol: <span className="font-bold text-foreground">{formatTonnage(ex.tonnage)}</span>
                   </span>
-                  <Button variant="ghost" size="icon" aria-label={`Delete ${ex.exerciseName}`} onClick={() => handleDeleteExercise(ex.id)} className="text-muted-foreground hover:text-destructive opacity-50 group-hover:opacity-100 transition-opacity">
+                  <Button variant="ghost" size="icon" aria-label={`Delete ${ex.exerciseName}`} onClick={() => handleDeleteExercise(ex.id)} className="text-muted-foreground hover:bg-destructive/15 hover:text-destructive">
                     <Trash2 className="size-4" />
                   </Button>
                 </div>
@@ -198,13 +198,13 @@ export default function LiftDetail() {
                   <tbody className="divide-y divide-border/30">
                     {ex.sets.map((set, setIndex) => (
                       <tr key={set.id} className="hover:bg-muted/10 group/row">
-                        <td className="px-4 py-3 text-center text-muted-foreground font-mono">{setIndex + 1}</td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-foreground">{set.weightLbs} <span className="text-xs text-muted-foreground font-sans font-normal">lbs</span></td>
-                        <td className="px-4 py-3 text-center font-mono font-bold text-foreground">{set.reps}</td>
-                        <td className="px-4 py-3 text-center font-mono text-muted-foreground">{set.rpe || '-'}</td>
-                        <td className="px-4 py-3 text-right font-mono text-muted-foreground text-xs">{formatTonnage(set.tonnage)}</td>
+                        <td className="px-4 py-3 text-center text-muted-foreground font-mono tabular-nums">{setIndex + 1}</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-foreground">{set.weightLbs} <span className="text-xs text-muted-foreground font-sans font-normal">lbs</span></td>
+                        <td className="px-4 py-3 text-center font-mono tabular-nums font-bold text-foreground">{set.reps}</td>
+                        <td className="px-4 py-3 text-center font-mono tabular-nums text-muted-foreground">{set.rpe || '-'}</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-muted-foreground text-xs">{formatTonnage(set.tonnage)}</td>
                         <td className="px-4 py-3 text-center">
-                          <Button variant="ghost" size="icon" aria-label={`Delete ${ex.exerciseName} set ${setIndex + 1}`} className="size-8 text-muted-foreground hover:bg-destructive/15 hover:text-red-400" onClick={() => handleDeleteSet(set.id)}>
+                          <Button variant="ghost" size="icon" aria-label={`Delete ${ex.exerciseName} set ${setIndex + 1}`} className="size-8 text-muted-foreground hover:bg-destructive/15 hover:text-destructive" onClick={() => handleDeleteSet(set.id)}>
                             <Trash2 className="size-3" />
                           </Button>
                         </td>

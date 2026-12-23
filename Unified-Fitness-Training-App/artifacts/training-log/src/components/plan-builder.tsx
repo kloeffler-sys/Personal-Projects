@@ -1,6 +1,6 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, ArrowRight, Check, X } from "lucide-react"
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, X } from "lucide-react"
 import { useGetTrainingProfile } from "@workspace/api-client-react"
 import { addDays, volumeTargetsSchema, outlineError, programmingSchema, programmingWindow, validDate, weeksBetween, type Cadence, type PlanSession } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
@@ -21,6 +21,12 @@ import type { Sport } from "@/workout/model"
 
 const steps = ["Goal", "Phases & volume", "Schedule"]
 const focuses = ["Endurance", "Strength", "Speed", "Power", "Hypertrophy"]
+
+function phaseValues(phase: Phase, sports: Sport[]) {
+  const { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions } = phase
+  const volumeTargets = enteredTargets(targetRows(sports, phase.volumeTargets))
+  return { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions, volumeTargets }
+}
 
 export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: {
   plan?: TrainingPlan; initialStep?: string | null; templates: PrebuiltTemplate[]; onClose: () => void
@@ -48,12 +54,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
   const [original] = useState(() => plan?.programming ? programmingSchema.parse(plan.programming).sessions : [])
   const [selection, setSelection] = useState<Sport[] | null>(() => plan
     ? Array.from(new Set(plan.phases.flatMap(p => p.volumeTargets.map(t => t.sport)))) : null)
-  const sports = selection ?? suggestedSports(focus, profile?.primarySport)
-  function phaseValues(phase: Phase) {
-    const { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions } = phase
-    const volumeTargets = enteredTargets(targetRows(sports, phase.volumeTargets))
-    return { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions, volumeTargets }
-  }
+  const sports = useMemo(() => selection ?? suggestedSports(focus, profile?.primarySport), [selection, focus, profile?.primarySport])
   const [sessions, setSessions] = useState<PlanSession[]>(original)
   // Remember an explicit name even if it happens to match an automatic one.
   const [editedNames, setEditedNames] = useState(() => new Set<string>())
@@ -66,7 +67,12 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
   const weeks = target ? weeksBetween(start, target) : manualWeeks
   const validWeeks = Number.isInteger(weeks) && weeks >= 1 && weeks <= 104
   const end = target || (validDate(start) && validWeeks ? addDays(start, weeks * 7 - 1) : "")
-  const outline = alignPhases(phases, weeks)
+  const outline = useMemo(() => alignPhases(phases, weeks), [phases, weeks])
+  // Use the same aligned phases and explicitly entered goals on screen and on save.
+  const volumePlan = useMemo(() => ({
+    start, target: end, sports,
+    phases: outline.map(phase => phaseValues(phase, sports)),
+  }), [start, end, sports, outline])
   // Action links leave the builder. Compare the whole draft, including earlier
   // steps, so starting a workout never drops unsaved goals or targets.
   const draft = plan && JSON.stringify([name, event, start, target, manualWeeks, focus, notes, phases, selection, cadence, sessions])
@@ -88,7 +94,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
       totalWeeks: weeks, focusAreas: focus, notes: notes.trim() || null, updatedAt: plan?.updatedAt,
       protectOutcomes: true,
       templateType: plan?.templateType ?? (custom ? "custom" : "prebuilt"), prebuiltKey: plan?.prebuiltKey ?? (custom ? null : key),
-      phases: custom ? outline.map(phaseValues) : undefined,
+      phases: custom ? volumePlan.phases : undefined,
       programming: custom ? { ...cadence, sessions } : undefined,
     }, plan?.id),
     onSuccess: async () => {
@@ -162,7 +168,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
       if (step !== 1) move(1)
       return setError(problem)
     }
-    if (proposed.map(phaseValues).some(p => !volumeTargetsSchema.safeParse(p.volumeTargets).success ||
+    if (proposed.map(phase => phaseValues(phase, sports)).some(p => !volumeTargetsSchema.safeParse(p.volumeTargets).success ||
         (p.weeklySpeedSessions != null && (!Number.isInteger(p.weeklySpeedSessions) || p.weeklySpeedSessions < 0 || p.weeklySpeedSessions > 100)))) {
       if (step !== 1) move(1)
       return setError("Use targets from 0 to 99,999.9 and whole speed session counts from 0 to 100.")
@@ -221,14 +227,14 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
               {recommended.map(t => <option key={t.key} value={t.key}>{t.name} · {t.totalWeeks} weeks{score(t) > 0 ? " · Profile match" : ""}</option>)}
             </select>
           </label>}
-        {custom && scanned.length > 0 && <p role="status" className="text-sm text-primary">{scanned.length} sessions to review in Schedule. Only dates in the first programming window will be added.</p>}
+        {custom && scanned.length > 0 && <p role="status" className="text-sm text-muted-foreground">{scanned.length} sessions to review in Schedule. Only dates in the first programming window will be added.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="min-w-0 space-y-1 text-sm">Plan name<Input value={name} placeholder="Spring training" onChange={e => setName(e.target.value)} /></label>
           <label className="min-w-0 space-y-1 text-sm">Event or goal<Input value={event} placeholder="Optional" onChange={e => setEvent(e.target.value)} /></label>
           <label className="min-w-0 space-y-1 text-sm">Start date<Input type="date" value={start} onChange={e => setStart(e.target.value)} /></label>
           <label className="min-w-0 space-y-1 text-sm">Target date<Input type="date" min={start} value={target} onChange={e => setTarget(e.target.value)} /></label>
         </div>
-        {target ? <p role="status" className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
+        {target ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm font-medium">
           {validWeeks ? weeks + (weeks === 1 ? " week" : " weeks") + " · Includes both dates and any partial week." : "Target must be on or after the start and within 104 weeks."}
         </p> : <label className="flex flex-wrap items-center gap-2 text-sm">Weeks
           <Input type="number" min="1" max="104" className="w-20" value={manualWeeks || ""} onChange={e => setManualWeeks(Number(e.target.value))} />
@@ -238,7 +244,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
           <legend className="text-sm">Training focus</legend>
           <div className="flex flex-wrap gap-2">
             {focuses.map(area => <Button size="sm" key={area} aria-pressed={focus.includes(area)} variant="outline"
-              className={cn("gap-1.5 rounded-full", focus.includes(area) && "border-primary bg-primary/10 text-primary")}
+              className={cn("gap-1.5 rounded-full", focus.includes(area) && "border-primary bg-primary/10 text-action-selected")}
               onClick={() => setFocus(focus.includes(area) ? focus.filter(f => f !== area) : [...focus, area])}>
               {focus.includes(area) && <Check className="size-3" />}{area}
             </Button>)}
@@ -246,17 +252,17 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
         </fieldset>
         {custom && <ChooseTargetSports selected={sports} onChange={setSelection} />}
         {plan?.phases.some(p => p.volumeTargets.some(t => !sports.includes(t.sport))) &&
-          <p role="status" className="text-xs font-medium text-amber-600 dark:text-amber-400">Saving removes targets for deselected sports. Reselect them to keep their values.</p>}
+          <p role="status" className="rounded-lg border p-3 text-xs font-medium text-foreground"><AlertTriangle aria-hidden className="mr-1.5 inline size-4" />Saving removes targets for deselected sports. Reselect them to keep their values.</p>}
         <Textarea aria-label="Plan notes" placeholder="Plan notes, preferences or constraints…" value={notes} onChange={e => setNotes(e.target.value)} />
       </>}
       {step === 1 && <PlanOutline phases={outline} weeks={weeks} sports={sports} onSports={setSelection} onChange={setPhases} />}
       {step === 2 && <>
         {skipped > 0 && <p role="status" className="text-sm text-muted-foreground">{skipped} scanned {skipped === 1 ? "session was" : "sessions were"} outside this window and left out. Keep later goals in your outline.</p>}
-        {conflicts.length > 0 && <div role="alert" className="space-y-2 rounded-xl border border-amber-500/50 p-3 text-sm">
-          <p>A session you changed was completed or skipped elsewhere. Keep its saved details before saving your other changes.</p>
+        {conflicts.length > 0 && <div role="alert" className="space-y-2 rounded-xl border text-foreground p-3 text-sm">
+          <p><AlertTriangle aria-hidden className="mr-1.5 inline size-4" />A session you changed was completed or skipped elsewhere. Keep its saved details before saving your other changes.</p>
           <Button size="sm" variant="outline" onClick={restoreResolvedSessions}>Keep saved session details</Button>
         </div>}
-        <PlanSchedule validationAttempt={validationAttempt} start={start} target={end} today={today} cadence={cadence} sessions={sessions}
+        <PlanSchedule validationAttempt={validationAttempt} volumePlan={volumePlan} today={today} cadence={cadence} sessions={sessions}
           savedPlan={initial} editedNames={editedNames}
           onNameEdit={id => {
             if (!editedNames.has(id)) setEditedNames(previous => new Set(previous).add(id))

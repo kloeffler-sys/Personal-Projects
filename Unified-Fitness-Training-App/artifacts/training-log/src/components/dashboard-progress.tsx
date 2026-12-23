@@ -9,18 +9,12 @@ import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { sportColor } from "@/lib/calendar-categories"
 import { chartLabels, type DashboardModality } from "@/lib/dashboard-settings"
 import { activityRange, dashboardProgress } from "@/lib/dashboard-activities"
 import { localDateInput, trainingDate } from "@/lib/training"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { sports } from "@/workout/shared"
-
-const colors: Record<DashboardModality, string> = {
-  running: "hsl(var(--primary))", strength: "var(--plot-lift)",
-  cycling: "light-dark(#487020, #a3e635)", swimming: "light-dark(#0e7490, #22d3ee)",
-  elliptical: "light-dark(#6d28d9, #a78bfa)", stairmaster: "light-dark(#92400e, #fbbf24)",
-  sauna: "light-dark(#be123c, #fb7185)",
-}
 
 // Share the same three bounded queries between the charts and every summary
 // card, including the all-activity count when only one sport is displayed.
@@ -73,8 +67,9 @@ const fullDay = (day: string) => trainingDate(day).toLocaleDateString(undefined,
 const sessionCount = (count: number) => count + (count === 1 ? " session" : " sessions")
 
 function ProgressCard({ modality, progress }: { modality: DashboardModality; progress: Progress }) {
-  const color = colors[modality]
-  const Icon = sports[modality === "running" ? "run" : modality].icon
+  const sport = modality === "running" ? "run" : modality
+  const color = sportColor(sport)
+  const Icon = sports[sport].icon
   const label = chartLabels[modality]
   const unit = modality === "running" ? "mi" : modality === "strength" ? "lbs" : "min"
   const title = `${label} ${unit === "min" ? "time" : "volume"}`
@@ -91,8 +86,8 @@ function ProgressCard({ modality, progress }: { modality: DashboardModality; pro
         <CardTitle className="flex items-center gap-2 text-sm font-semibold">
           <Icon className="size-4" style={{ color }} aria-hidden />{title}
         </CardTitle>
-        {query.isSuccess && <p className="text-xs text-muted-foreground">
-          <span className="font-semibold tabular-nums text-foreground">{formatValue(summary.total / scale, unit)}</span>
+        {query.isSuccess && <p className="font-mono text-xs tabular-nums text-muted-foreground">
+          <span className="font-semibold text-foreground">{formatValue(summary.total / scale, unit)}</span>
           {" · "}{sessionCount(summary.sessions)}
         </p>}
       </CardHeader>
@@ -103,7 +98,7 @@ function ProgressCard({ modality, progress }: { modality: DashboardModality; pro
           <div className="relative h-48 w-full" data-testid={testId} role="img"
             aria-label={`${title} by day for the last 7 days. ${description}`}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={days} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <BarChart className="font-mono tabular-nums" data={days} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis dataKey="date" tickFormatter={weekday} interval={0} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false}
@@ -111,7 +106,7 @@ function ProgressCard({ modality, progress }: { modality: DashboardModality; pro
                 <Tooltip cursor={{ fill: "hsl(var(--muted))" }} content={({ active, payload }) => {
                   const day = payload?.[0]?.payload
                   if (!active || !day) return null
-                  return <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg">
+                  return <div className="rounded-lg border border-border bg-popover px-3 py-2 font-mono text-xs tabular-nums shadow-lg">
                     <p className="mb-1 font-semibold">{fullDay(day.date)}</p>
                     <p>{formatValue(day.value, unit)} · {sessionCount(day.sessions)}</p>
                   </div>
@@ -202,7 +197,7 @@ export function DashboardProgress({ modalities, settings, progress }: {
     <section className="space-y-3" aria-labelledby="dashboard-progress-title">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">At a glance</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">At a glance</p>
           <h2 id="dashboard-progress-title" className="text-xl font-bold tracking-tight">Last 7 days</h2>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

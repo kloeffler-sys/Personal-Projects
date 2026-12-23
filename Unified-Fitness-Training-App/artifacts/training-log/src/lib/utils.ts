@@ -34,15 +34,3 @@ export function formatDistance(miles: number | null | undefined): string {
   if (miles == null) return "0.00"
   return miles.toFixed(2)
 }
-
-export function getRunTypeColor(type: string): string {
-  switch (type.toLowerCase()) {
-    case 'easy': return 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
-    case 'tempo': return 'bg-amber-500/10 text-amber-500 border-amber-500/20'
-    case 'interval': return 'bg-red-500/10 text-red-500 border-red-500/20'
-    case 'long run': return 'bg-blue-500/10 text-blue-500 border-blue-500/20'
-    case 'race': return 'bg-purple-500/10 text-purple-500 border-purple-500/20'
-    case 'trail': return 'bg-teal-500/10 text-teal-500 border-teal-500/20'
-    default: return 'bg-gray-500/10 text-gray-500 border-gray-500/20'
-  }
-}

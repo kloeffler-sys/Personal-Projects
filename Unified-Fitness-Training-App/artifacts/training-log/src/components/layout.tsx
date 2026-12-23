@@ -35,7 +35,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="p-4 flex flex-col gap-6">
           {/* Logo */}
           <div className="flex items-center gap-3 px-2 pt-1">
-            <div className="size-8 bg-primary rounded-md flex items-center justify-center text-primary-foreground font-bold font-mono text-xs tracking-tight shrink-0">
+            <div className="size-8 bg-muted rounded-md flex items-center justify-center text-foreground font-bold font-mono text-xs tracking-tight shrink-0">
               UFT
             </div>
             <span className="font-bold text-lg hidden md:block tracking-tight leading-tight">
@@ -53,7 +53,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 aria-current={isActive(item.href) ? "page" : undefined}
                 className={`flex items-center gap-3 px-2 py-2 rounded-md transition-colors ${
                   isActive(item.href)
-                    ? "bg-primary/10 text-primary"
+                    ? "bg-primary/10 text-action-selected"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
@@ -66,7 +66,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         <div className="p-4 flex flex-col gap-2">
           <Link href="/activities/new" title="Log Activity" aria-label="Log Activity" aria-current={logging ? "page" : undefined}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-2 font-semibold text-primary-foreground transition-colors hover:bg-primary/90">
+            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-primary-button px-2 font-semibold text-primary-foreground hover:bg-primary hover:text-primary-hover-foreground">
             <Plus className="size-5 shrink-0" />
             <span className="hidden md:block">Log Activity</span>
           </Link>
@@ -119,10 +119,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           </div>}
-          {workout && !onWorkout && <Link href="/workout" className="mb-5 flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-400/[.07] px-4 py-3 text-emerald-300">
+          {workout && !onWorkout && <Link href="/workout" className="mb-5 flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-action-selected">
             <Timer className="size-5 shrink-0" />
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">Return to {workout.name.trim() || "workout"}</span>
-            <span className="text-xs font-medium">{workout.startedAt === null && "Paused "}<Stopwatch workout={workout} /></span>
+            <span className="text-xs font-medium tabular-nums">{workout.startedAt === null && "Paused "}<Stopwatch workout={workout} /></span>
             <ArrowRight className="size-4 shrink-0" />
           </Link>}
           {children}

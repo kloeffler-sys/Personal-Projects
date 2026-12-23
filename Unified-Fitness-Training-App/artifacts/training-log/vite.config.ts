@@ -33,7 +33,7 @@ function installableApp(): Plugin {
   return {
     name: 'uft-installable-app',
     configResolved(config) { base = config.base; },
-    async writeBundle({ dir }) {
+    async writeBundle({ dir }, bundle) {
       if (!dir) return;
       const sw = path.join(dir, 'sw.js');
       const manifestPath = path.join(dir, 'manifest.webmanifest');
@@ -42,7 +42,12 @@ function installableApp(): Plugin {
       manifest.id = new URL(base, 'https://localhost/').pathname;
       await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
       const source = await readFile(sw, 'utf8');
-      await writeFile(sw, source.replace('__UFT_BUILD_ID__', randomUUID()));
+      // Fonts are referenced by the CSS rather than the HTML shell. Include
+      // even the weights that aren't used on the first screen online.
+      const fonts = Object.keys(bundle).filter(file => /\.woff2?$/.test(file));
+      await writeFile(sw, source
+        .replace('__UFT_BUILD_ID__', randomUUID())
+        .replace('"__UFT_FONTS__"', JSON.stringify(fonts)));
     },
   };
 }

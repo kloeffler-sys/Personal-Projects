@@ -166,7 +166,7 @@ export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; 
                       <FormItem>
                         <FormLabel>Distance (miles)</FormLabel>
                         <FormControl>
-                          <Input type="number" step="0.001" min="0" placeholder="0.00" {...field} value={field.value ?? ""} className="font-mono text-lg" />
+                          <Input type="number" step="0.001" min="0" placeholder="0.00" {...field} value={field.value ?? ""} className="font-mono tabular-nums text-lg" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -181,7 +181,7 @@ export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; 
                       <FormItem>
                         <FormLabel>Duration (min)</FormLabel>
                         <FormControl>
-                          <Input type="number" min="0" placeholder="MM" {...field} className="font-mono text-lg" />
+                          <Input type="number" min="0" placeholder="MM" {...field} className="font-mono tabular-nums text-lg" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -194,7 +194,7 @@ export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; 
                       <FormItem>
                         <FormLabel>Seconds</FormLabel>
                         <FormControl>
-                          <Input type="number" min="0" max="59" placeholder="SS" {...field} className="font-mono text-lg" />
+                          <Input type="number" min="0" max="59" placeholder="SS" {...field} className="font-mono tabular-nums text-lg" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -203,7 +203,7 @@ export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; 
                 </div>
                 <div className="lg:col-span-3 flex flex-col justify-center">
                   <FormLabel className="mb-2">Avg Pace</FormLabel>
-                  <div className="flex items-center gap-2 h-10 px-3 rounded-md bg-primary/10 text-primary border border-primary/20 font-mono font-bold">
+                  <div className="flex items-center gap-2 h-10 px-3 rounded-md bg-muted text-foreground border font-mono tabular-nums font-bold">
                     <Activity className="size-4 shrink-0" />
                     {pace ? formatPace(pace) : "-- /mi"}
                   </div>

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  activePlanForSport, chartMetrics, loggedWeeks, planWeekForChartWeek, scheduledWeeks, volumeSeries, weeklyTarget,
+  activePlanForSport, chartMetrics, draftWeekRow, draftWeekRows, loggedWeeks, planWeekForChartWeek,
+  scheduledWeeks, targetForWeek, volumeSeries, weeklyTarget, weekTotals,
 } from "../src/lib/plan-volume.ts"
 
 const goal = (sport, metric, value) => ({ sport, metric, value })
@@ -85,6 +86,89 @@ test("run and strength logs count each session, sum exact durations and omit fut
 
 const scheduled = (date, fields = {}) => ({ date, sport: "run", status: "planned", ...fields })
 const withSessions = (...sessions) => ({ ...plan, programming: { sessions } })
+
+test("draft targets follow saved Thursday rules, including a Wednesday start and unsaved edits", () => {
+  const draft = { start: plan.startDate, target: plan.targetDate, phases: plan.phases }
+  for (const week of ["2026-02-23", "2026-03-02", "2026-03-09", "2026-03-16", "2026-03-30", "2026-04-06"]) {
+    for (const sport of ["run", "cycling", "strength"]) {
+      assert.deepEqual(targetForWeek(draft, sport, week), weeklyTarget(plan, sport, week))
+    }
+  }
+  const edited = { ...draft, phases: [phase(1, 8, goal("run", "miles", 32))] }
+  assert.deepEqual(targetForWeek(edited, "run", "2026-03-02"), { metric: "miles", value: 32 })
+  assert.equal(weeklyTarget(plan, "run", "2026-03-02").value, 15)
+  assert.equal(targetForWeek(edited, "run", "2026-04-06"), null)
+})
+
+test("the draft totals every unskipped day at planned values, including days before the editable window", () => {
+  const monday = "2026-03-09"
+  const sessions = [
+    scheduled("2026-03-08", { distanceMiles: 100 }),
+    scheduled(monday, { status: "completed", distanceMiles: 3.1, durationMinutes: 25,
+      workout: { distanceMiles: 4, durationSeconds: 2000 } }),
+    scheduled("2026-03-10", { distanceMiles: 6.2 }),
+    scheduled("2026-03-11", { status: "skipped", durationMinutes: 90, distanceMiles: 7 }),
+    { id: "a", date: "2026-03-12", sport: "run", durationMinutes: 35 },
+    { id: "b", date: "2026-03-13", sport: "run", durationMinutes: 60, distanceMiles: 9 },
+    { id: "c", date: "2026-03-15", sport: "run", durationMinutes: 40, distanceMiles: 5 },
+    scheduled("2026-03-15", { sport: "cycling", distanceMiles: 20 }),
+    scheduled("2026-03-16", { distanceMiles: 12 }),
+  ]
+  const statuses = new Map([["a", { status: "completed" }], ["b", { status: "skipped" }]])
+  for (const [metric, total, missing] of [["miles", 14.3, 1], ["minutes", 100, 1], ["sessions", 4, 0]]) {
+    assert.deepEqual(weekTotals(sessions, "run", metric, monday, { statuses }), { total, missing })
+  }
+  assert.deepEqual(weekTotals(sessions, null, "miles", monday, { statuses }), { total: 34.3, missing: 1 })
+  assert.deepEqual(weekTotals([], "run", "miles", monday), { total: 0, missing: 0 })
+})
+
+test("draft rows order runs, target sports and other sessions, with zero goals and missing dates", () => {
+  const monday = "2026-03-09"
+  const draft = {
+    start: monday, target: "2026-03-29", sports: ["strength", "swimming", "run", "sauna"],
+    phases: [
+      phase(1, 1, goal("swimming", "minutes", 45), goal("strength", "sessions", 0), goal("run", "miles", 30)),
+      phase(2, 3, goal("run", "minutes", 90)),
+    ],
+  }
+  const sessions = [
+    scheduled("2026-03-15", { sport: "cycling", distanceMiles: 20, durationMinutes: 85 }),
+    scheduled("2026-03-15"),
+    scheduled("2026-03-14", { sport: "sauna", id: "skipped" }),
+    scheduled("2026-03-13", { distanceMiles: 5 }),
+    scheduled("2026-03-11"),
+    scheduled("2026-03-10", { sport: "swimming", durationMinutes: 60 }),
+  ]
+  const statuses = new Map([["skipped", { status: "skipped" }]])
+  const rows = draftWeekRows(draft, sessions, monday, statuses)
+  assert.deepEqual(rows.map(r => [r.sport, r.metric, r.total, r.target, r.missing, r.missingDate]), [
+    ["run", "miles", 5, 30, 2, "2026-03-11"],
+    ["strength", "sessions", 0, 0, 0, undefined],
+    ["swimming", "minutes", 60, 45, 0, undefined],
+    ["cycling", "miles", 20, null, 0, undefined],
+  ])
+  for (const row of rows) assert.deepEqual(draftWeekRow(draft, sessions, row.sport, monday, statuses), row)
+  assert.deepEqual(draftWeekRows({ ...draft, phases: [] }, [], monday), [])
+  assert.equal(draftWeekRow(draft, [], "run", monday).total, 0)
+  assert.equal(draftWeekRow(draft, [], "run", "2026-03-16").metric, "minutes")
+})
+
+test("Progress and the draft agree on future weeks, but Progress excludes past and completed sessions", () => {
+  const today = "2026-03-11", monday = "2026-03-09", next = "2026-03-16"
+  const saved = withSessions(
+    scheduled(monday, { distanceMiles: 4 }),
+    scheduled(today, { status: "completed", distanceMiles: 7 }),
+    scheduled("2026-03-15", { distanceMiles: 5 }),
+    scheduled(next, { distanceMiles: 6, durationMinutes: 55 }),
+    scheduled("2026-03-19", { distanceMiles: 4 }),
+  )
+  const draft = { start: plan.startDate, target: plan.targetDate, sports: ["run"], phases: plan.phases }
+  const row = day => draftWeekRow(draft, saved.programming.sessions, "run", day)
+  assert.equal(row(monday).total, 16)
+  assert.equal(scheduledWeeks(saved, "run", "miles", today).get(monday).value, 5)
+  const { metric, total, missing } = row(next)
+  assert.deepEqual(scheduledWeeks(saved, "run", metric, today).get(next), { value: total, missing })
+})
 
 test("scheduled volume includes only uncompleted plans starting today, separated by sport and metric", () => {
   const today = "2026-03-10"
