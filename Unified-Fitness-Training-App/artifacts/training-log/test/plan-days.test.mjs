@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { programmingWindow, sessionSchema } from "../../../lib/planning/src/index.ts"
 import {
   addSessionToDay, changeRunType, changeSessionSport, copyWeek, duplicateSession, firstInvalidSession, plannedDetails,
-  scheduleCells, selectedDay, sessionErrors, sessionsForDay,
+  nextUnscheduledDay, scheduleCells, selectedDay, sessionErrors, sessionsForDay,
 } from "../src/lib/plan-days.ts"
 
 const windowFor = (today, interval = "weeks", weeks = 1) =>
@@ -18,6 +18,37 @@ test("Schedule opens on the later of the start and today, retaining the choice o
   assert.equal(selectedDay(progress, progress.to), progress.to)
   assert.equal(selectedDay(windowFor("2026-03-09", "month"), progress.to), progress.to)
   assert.equal(selectedDay(windowFor("2026-03-09", "day"), progress.to), progress.from)
+})
+
+test("Save day skips every occupied date, including completed and skipped sessions, without wrapping", () => {
+  const range = windowFor("2026-03-04")
+  const sessions = [
+    { date: "2026-03-08", status: "skipped" },
+    { date: "2026-03-06", status: "planned" },
+    { date: "2026-03-07", status: "completed" },
+    { date: "2026-03-06" },
+    { date: "2026-03-10" },
+  ]
+  assert.equal(nextUnscheduledDay(range, sessions, "2026-03-04"), "2026-03-05")
+  assert.equal(nextUnscheduledDay(range, sessions, "2026-03-05"), "2026-03-09")
+  assert.equal(nextUnscheduledDay(range, sessions, "2026-03-09"), undefined)
+  assert.equal(nextUnscheduledDay(range, [], "2026-03-09"), range.to)
+  assert.equal(nextUnscheduledDay(range, [], range.to), undefined)
+})
+
+test("Save day stays within the window even when dates change or the plan has ended", () => {
+  const range = windowFor("2026-03-05", "day")
+  assert.equal(nextUnscheduledDay(range, [], "2026-03-01"), range.from)
+  assert.equal(nextUnscheduledDay(range, [], range.from), undefined)
+  assert.equal(nextUnscheduledDay(range, [], "2026-03-07"), undefined)
+  assert.equal(nextUnscheduledDay(windowFor("2026-06-01"), [], "2026-05-20"), undefined)
+})
+
+test("Save day advances calendar dates across month ends and DST changes", () => {
+  for (const [from, to] of [
+    ["2026-03-31", "2026-04-01"], ["2026-04-05", "2026-04-06"],
+    ["2026-09-27", "2026-09-28"], ["2026-11-01", "2026-11-02"],
+  ]) assert.equal(nextUnscheduledDay({ from, to }, [], from), to)
 })
 
 test("calendar cells start on Monday and align weekday columns across DST, month and year boundaries", () => {

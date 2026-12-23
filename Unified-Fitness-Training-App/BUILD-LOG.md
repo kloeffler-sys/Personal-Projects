@@ -336,3 +336,18 @@ Apply [0009](lib/db/migrations/0009_sports_activities.sql) before starting the n
 | Log Activity | ![Log a game in dark mode](docs/screenshots/sports/log-dark.png) | ![Log a game in light mode](docs/screenshots/sports/log-light.png) |
 | Calendar | ![Dark calendar and legend](docs/screenshots/sports/calendar-dark.png) | ![Light calendar and legend](docs/screenshots/sports/calendar-light.png) |
 | Quick start | ![Dark quick start](docs/screenshots/sports/quick-dark.png) | ![Light quick start](docs/screenshots/sports/quick-light.png) |
+
+## December 23, 2026 · Save one day at a time
+
+**Add session** now sits below the day's sessions and focuses the new name field. **Save day** saves the whole plan, including goals, targets and copied weeks. The first save creates the plan and updates its address. The builder stays open and selects the next empty day in the window. If none remains, the current day stays selected.
+
+**Finish Scheduling** saves outstanding edits and returns to Plans. Leaving early prompts only when there are unsaved changes. Previously saved days stay in the plan. Progress now labels this week's work **Completed** and **Remaining** in the chart popup and the summary below it.
+
+### Verification
+
+- Frozen install, type checks and production build passed. All 147 tests passed in America/Chicago, UTC and Pacific/Auckland. All 66 isolated PostgreSQL API tests passed. No API or database change was needed.
+- Ran `scripts/check-today.cjs` against a disposable database at 390×844 and 375×812. Confirmed today's workout actions, next-day focus, dashboard rollover and one saved plan after finishing.
+- Used synthetic accounts in Chrome at 390 and 1280 px and WebKit at 390 px, in dark and light mode. Checked first save and refresh, repeat saves, double taps, three sessions on a day, skipped dates, the end of the window, cross-day validation, Copy week, narrower windows, offline retry and finishing with edits on two days.
+- Checked unsaved changes through the close button, Cancel, links, Back, Trends, refresh and tab close. A clean plan closed without a prompt. Confirmed conflict handling, ended plans, pre-built plans, and the weekly chart on hover and tap.
+
+![390 px view of the next empty day after saving a five-mile run](docs/screenshots/save-day-390.png)

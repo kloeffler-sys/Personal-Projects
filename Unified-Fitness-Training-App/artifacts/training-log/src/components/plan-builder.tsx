@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, X } from "lucide-react"
 import { useGetTrainingProfile } from "@workspace/api-client-react"
@@ -11,6 +11,8 @@ import { PlanScan, type PlanScanSuggestion } from "@/components/plan-scan"
 import { PlanOutline, alignPhases, newPhase, type Phase } from "@/components/plan-outline"
 import { PlanSchedule } from "@/components/plan-schedule"
 import { useToast } from "@/hooks/use-toast"
+import { useDiscardGuard } from "@/hooks/use-discard-guard"
+import { draftKey, hasEditsOutsideWindow, planRevision } from "@/lib/plan-draft"
 import { savePlan, type PrebuiltTemplate, type TrainingPlan } from "@/lib/plans"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -28,38 +30,33 @@ function phaseValues(phase: Phase, sports: Sport[]) {
   return { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions, volumeTargets }
 }
 
-export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: {
+export function PlanBuilder({ plan: initial, templates, onClose, onCreated, initialStep }: {
   plan?: TrainingPlan; initialStep?: string | null; templates: PrebuiltTemplate[]; onClose: () => void
+  onCreated: (id: number) => void
 }) {
-  // Keep the same revision while editing, even if a background refetch
-  // finds a newer plan. The API will flag the conflict on save.
-  const [plan] = useState(initial)
   const { toast } = useToast()
   const client = useQueryClient()
   const { data: profile } = useGetTrainingProfile()
   const today = localDateInput()
-  const [step, setStep] = useState(!plan || initialStep === "goal" ? 0 : initialStep === "volume" ? 1 : 2)
+  const [step, setStep] = useState(!initial || initialStep === "goal" ? 0 : initialStep === "volume" ? 1 : 2)
   const [validationAttempt, setValidationAttempt] = useState(0)
   const [custom, setCustom] = useState(true)
   const [key, setKey] = useState("")
-  const [name, setName] = useState(plan?.name ?? "")
-  const [event, setEvent] = useState(plan?.eventName ?? "")
-  const [start, setStart] = useState(plan?.startDate || plan?.createdAt.slice(0, 10) || today)
-  const [target, setTarget] = useState(plan?.targetDate ?? "")
-  const [manualWeeks, setManualWeeks] = useState(plan?.totalWeeks ?? 12)
-  const [focus, setFocus] = useState(plan?.focusAreas ?? [])
-  const [notes, setNotes] = useState(plan?.notes ?? "")
-  const [phases, setPhases] = useState<Phase[]>(plan?.phases ?? [])
-  // Keep the editable schedule separate from read-only workout outcomes.
-  const [original] = useState(() => plan?.programming ? programmingSchema.parse(plan.programming).sessions : [])
-  const [selection, setSelection] = useState<Sport[] | null>(() => plan
-    ? Array.from(new Set(plan.phases.flatMap(p => p.volumeTargets.map(t => t.sport)))) : null)
+  const [name, setName] = useState(initial?.name ?? "")
+  const [event, setEvent] = useState(initial?.eventName ?? "")
+  const [start, setStart] = useState(initial?.startDate || initial?.createdAt.slice(0, 10) || today)
+  const [target, setTarget] = useState(initial?.targetDate ?? "")
+  const [manualWeeks, setManualWeeks] = useState(initial?.totalWeeks ?? 12)
+  const [focus, setFocus] = useState(initial?.focusAreas ?? [])
+  const [notes, setNotes] = useState(initial?.notes ?? "")
+  const [phases, setPhases] = useState<Phase[]>(initial?.phases ?? [])
+  const [selection, setSelection] = useState<Sport[] | null>(() => initial
+    ? Array.from(new Set(initial.phases.flatMap(p => p.volumeTargets.map(t => t.sport)))) : null)
   const sports = useMemo(() => selection ?? suggestedSports(focus, profile?.primarySport), [selection, focus, profile?.primarySport])
-  const [sessions, setSessions] = useState<PlanSession[]>(original)
   // Remember an explicit name even if it happens to match an automatic one.
   const [editedNames, setEditedNames] = useState(() => new Set<string>())
   const [cadence, setCadence] = useState<Cadence>({
-    interval: plan?.programming?.interval ?? "weeks", weeks: plan?.programming?.weeks ?? 1,
+    interval: initial?.programming?.interval ?? "weeks", weeks: initial?.programming?.weeks ?? 1,
   })
   const [scanned, setScanned] = useState<PlanSession[]>([])
   const [skipped, setSkipped] = useState(0)
@@ -73,14 +70,25 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
     start, target: end, sports,
     phases: outline.map(phase => phaseValues(phase, sports)),
   }), [start, end, sports, outline])
-  // Action links leave the builder. Compare the whole draft, including earlier
-  // steps, so starting a workout never drops unsaved goals or targets.
-  const draft = plan && JSON.stringify([name, event, start, target, manualWeeks, focus, notes, phases, selection, cadence, sessions])
-  const [loadedDraft] = useState(draft)
+  const fields = { name, event, start, target, manualWeeks, focus, notes, phases, selection, cadence, key, scanned }
+  // Only our own saves advance the revision used for optimistic concurrency.
+  const [revision, setRevision] = useState(() => planRevision(initial, fields))
+  const { plan, original, loadedDraft } = revision
+  const [sessions, setSessions] = useState(original)
+  const unsaved = draftKey(fields, sessions) !== loadedDraft
+  const { dirty, confirmLeave } = useDiscardGuard(plan
+    ? "Leave without saving your latest changes? Days you already saved will stay in your plan."
+    : "Leave without saving this plan?")
+  useLayoutEffect(() => { dirty.current = unsaved }, [dirty, unsaved])
+  function close() {
+    if (confirmLeave()) onClose()
+  }
+  const saving = useRef(false)
   const changingOutcome = useIsMutating({ mutationKey: ["plan-result", plan?.id] }) > 0
   // Plan edits keep their original revision, but link/skip results are stored
   // separately. Respect fresh outcomes even when a refetch leaves that revision unchanged.
-  const locked = new Set(initial?.programming.sessions.filter(s => s.status !== "planned").map(s => s.id))
+  const latest = plan && (!initial || plan.updatedAt > initial.updatedAt) ? plan : initial
+  const locked = new Set(latest?.programming.sessions.filter(s => s.status !== "planned").map(s => s.id))
   const conflicts = original.filter(s => locked.has(s.id) && !sessions.includes(s))
   function restoreResolvedSessions() {
     const byId = new Map(conflicts.map(s => [s.id, s]))
@@ -89,6 +97,8 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
     setError("")
   }
   const save = useMutation({
+    // Surface a failed offline save immediately so the athlete can retry.
+    networkMode: "always",
     mutationFn: () => savePlan({
       name: name.trim(), eventName: event.trim() || null, startDate: start, targetDate: target || null,
       totalWeeks: weeks, focusAreas: focus, notes: notes.trim() || null, updatedAt: plan?.updatedAt,
@@ -97,17 +107,39 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
       phases: custom ? volumePlan.phases : undefined,
       programming: custom ? { ...cadence, sessions } : undefined,
     }, plan?.id),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["plans"] })
-      toast({ title: plan ? "Plan updated" : "Plan created" })
-      onClose()
+    onSuccess: async saved => {
+      await client.cancelQueries({ queryKey: ["plans"] })
+      client.setQueryData<TrainingPlan[]>(["plans"], (current = []) => current.some(p => p.id === saved.id)
+        ? current.map(p => p.id === saved.id ? saved : p) : [saved, ...current])
+      void client.invalidateQueries({ queryKey: ["plans"] })
     },
+    onSettled: () => { saving.current = false },
     onError: (reason: Error) => {
-      setError(reason.message)
+      setError(reason instanceof TypeError ? "Couldn’t save the plan. Check your connection and try again." : reason.message)
       // A workout may have been linked in another tab during a week replacement.
       if (plan) void client.invalidateQueries({ queryKey: ["plans"] })
     },
   })
+
+  function persist(afterSave?: () => void) {
+    setError("")
+    if (plan && !unsaved) return afterSave ? afterSave() : onClose()
+    saving.current = true
+    save.mutate(undefined, {
+      onSuccess: saved => {
+        dirty.current = false
+        if (!afterSave) {
+          toast({ title: plan ? "Plan updated" : "Plan created" })
+          return onClose()
+        }
+        const next = planRevision(saved, fields)
+        setRevision(next)
+        setSessions(next.original)
+        if (!plan) onCreated(saved.id)
+        afterSave()
+      },
+    })
+  }
 
   function selectTemplate(value: string) {
     setKey(value)
@@ -133,8 +165,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
     const { contains } = programmingWindow(start, end, today, next)
     if (sessions.some(s => !s.date || s.date < start || s.date > end)) return "Keep every scheduled session within your plan dates."
     // Outside the current window, only immutable sessions loaded from the server may remain.
-    if (sessions.some(s => !contains(s.date) && !original.includes(s)) ||
-        original.some(s => !contains(s.date) && !sessions.includes(s))) {
+    if (hasEditsOutsideWindow(original, sessions, contains)) {
       return "You have unsaved edits outside this window. Save them first or choose a wider window."
     }
     return ""
@@ -146,15 +177,15 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
     document.getElementById("plan-builder")?.scrollIntoView({ block: "start" })
   }
 
-  function advance(next = step + 1) {
-    if (save.isPending || changingOutcome || next === step) return
+  function advance(next = step + 1, afterSave?: () => void) {
+    if (saving.current || save.isPending || changingOutcome || next === step) return
     if (next < step) return move(next)
     if (!custom && !key) return setError("Choose a template.")
     if (!name.trim()) return setError("Give your plan a name.")
     if (!validDate(start)) return setError("Choose a start date.")
     if (!validWeeks) return setError("Choose a duration of 1–104 weeks, with the target on or after the start.")
     if (!focus.length) return setError("Choose at least one focus.")
-    if (!custom) return save.mutate()
+    if (!custom) return persist()
     const issue = windowError(cadence)
     if (issue) {
       if (step === 2) setValidationAttempt(i => i + 1)
@@ -189,7 +220,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
       setValidationAttempt(i => i + 1)
       return setError("Check the highlighted session before saving.")
     }
-    save.mutate()
+    persist(afterSave)
   }
   const score = (template: PrebuiltTemplate) => {
     const preferred = profile?.primarySport
@@ -199,11 +230,12 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
   }
   const recommended = [...templates].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))
   const last = !custom || step === 2
-  return <Card id="plan-builder" className="mx-auto max-w-3xl scroll-mt-16 border-primary/30">
+  return <Card id="plan-builder" aria-busy={save.isPending} className="mx-auto max-w-3xl scroll-mt-16 border-primary/30">
+    <fieldset className="contents" disabled={save.isPending}>
     <CardHeader className="space-y-3 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-4">
         <CardTitle className="min-w-0 truncate text-lg">{plan ? "Edit " + name : "Create a plan"}</CardTitle>
-        <Button variant="ghost" size="icon" aria-label="Close plan builder" disabled={save.isPending} onClick={onClose}><X className="size-4" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Close plan builder" disabled={save.isPending} onClick={close}><X className="size-4" /></Button>
       </div>
       {custom && <ol aria-label="Plan steps" className="flex gap-2 text-xs font-semibold">
         {steps.map((label, i) => <li key={label} className={i === 1 ? "flex-[1.65]" : "flex-1"}>
@@ -263,12 +295,14 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
           <Button size="sm" variant="outline" onClick={restoreResolvedSessions}>Keep saved session details</Button>
         </div>}
         <PlanSchedule validationAttempt={validationAttempt} volumePlan={volumePlan} today={today} cadence={cadence} sessions={sessions}
-          savedPlan={initial} editedNames={editedNames}
+          savedPlan={latest} editedNames={editedNames}
+          saving={save.isPending} saveBlocked={changingOutcome || conflicts.length > 0}
+          onSaveDay={afterSave => advance(3, afterSave)}
           onNameEdit={id => {
             if (!editedNames.has(id)) setEditedNames(previous => new Set(previous).add(id))
           }}
-          actionHint={initial?.updatedAt !== plan?.updatedAt ? "This plan changed. Reopen it to use workout actions."
-            : save.isPending ? "Saving your plan…" : draft !== loadedDraft ? "Save your plan changes before using workout actions." : undefined}
+          actionHint={save.isPending ? "Saving your plan…" : latest?.updatedAt !== plan?.updatedAt ? "This plan changed. Reopen it to use workout actions."
+            : unsaved ? "Save this day to use workout actions." : undefined}
           defaultSport={focus.includes("Strength") && !focus.includes("Endurance") ? "strength" : "run"}
           onCadence={next => {
             const problem = windowError(next)
@@ -279,14 +313,15 @@ export function PlanBuilder({ plan: initial, templates, onClose, initialStep }: 
       </>}
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       <div className="flex items-center justify-between gap-3 border-t pt-4">
-        <Button variant="ghost" className="gap-2" disabled={save.isPending} onClick={() => step ? move(step - 1) : onClose()}>
+        <Button variant="ghost" className="gap-2" disabled={save.isPending} onClick={() => step ? move(step - 1) : close()}>
           {step ? <><ArrowLeft className="size-4" /> Back</> : "Cancel"}
         </Button>
-        <Button className="gap-2" disabled={save.isPending || changingOutcome || (last && conflicts.length > 0)} onClick={() => advance()}>
-          {save.isPending ? "Saving…" : last ? (plan ? "Save changes" : "Create plan") : step ? "Schedule sessions" : "Phases & volume"}
+        <Button className="gap-2" variant={step === 2 ? "outline" : "default"} disabled={save.isPending || changingOutcome || (last && conflicts.length > 0)} onClick={() => advance()}>
+          {save.isPending ? "Saving…" : step === 2 ? "Finish Scheduling" : !custom ? "Create plan" : step ? "Schedule sessions" : "Phases & volume"}
           {!last && <ArrowRight className="size-4" />}
         </Button>
       </div>
     </CardContent>
+    </fieldset>
   </Card>
 }

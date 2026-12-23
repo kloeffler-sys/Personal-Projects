@@ -71,7 +71,7 @@ export function PlanWeekTotals({ plan, monday, sessions, saved, onInspect }: Pro
             <div className="h-full rounded-full bg-primary" style={{ width: fill + "%" }} />
           </div>}
           {missing > 0 && missingDate && <button type="button" onClick={() => onInspect(missingDate)}
-            className="mt-1 min-h-7 text-left text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            className="mt-1 min-h-11 text-left text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground sm:min-h-7">
             {missingLabel(sport, missing, metric)} · {shortDay(missingDate)}
           </button>}
         </div>

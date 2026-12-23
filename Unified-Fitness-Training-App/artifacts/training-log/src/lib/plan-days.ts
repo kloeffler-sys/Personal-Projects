@@ -15,6 +15,17 @@ export function selectedDay({ from, to }: WindowDates, date?: string) {
   return date && date >= from && date <= to ? date : from
 }
 
+export function nextUnscheduledDay({ from, to }: WindowDates, sessions: readonly PlanSession[], day: string): string | undefined {
+  if (from > to || day >= to) return undefined
+  const scheduled = new Set(sessions.map(session => session.date))
+  let date = day < from ? from : addDays(day, 1)
+  while (scheduled.has(date)) {
+    if (date === to) return undefined
+    date = addDays(date, 1)
+  }
+  return date
+}
+
 // Date-only arithmetic keeps weekday columns aligned across DST changes.
 export function scheduleCells({ from, to }: WindowDates) {
   if (from > to) return []

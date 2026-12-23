@@ -2,6 +2,8 @@ import { sessionFetch } from "@workspace/api-client-react"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useLocation, useSearch } from "wouter"
+import { useHistoryState } from "wouter/use-browser-location"
+import { confirmEditNavigation } from "@/lib/edit-navigation"
 import { PlanBuilder } from "@/components/plan-builder"
 import { fetchPlans, fetchPrebuiltTemplates, type TrainingPlan, type PlanPhase } from "@/lib/plans"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
@@ -249,16 +251,21 @@ function PlansTab() {
   const editId = Number(params.get("edit"))
   const step = params.get("step")
   const creating = params.get("new") === "1"
+  const historyState = useHistoryState<{ createdPlan?: number } | null>()
+  const client = useQueryClient()
   const create = () => navigate("/progress?tab=plans&new=1")
   const { data: plans, isLoading, isError, refetch } = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000 })
   const { data: prebuiltTemplates = [] } = useQuery({ queryKey: ["plansPrebuilt"], queryFn: fetchPrebuiltTemplates, staleTime: Infinity })
 
-  const editing = plans?.find(p => p.id === editId)
+  // URL replacement can render before the query observer has seen the new plan.
+  const editing = plans?.find(p => p.id === editId) ?? client.getQueryData<TrainingPlan[]>(["plans"])?.find(p => p.id === editId)
   const edit = (id: number, volume?: boolean) => {
     navigate("/progress?tab=plans&edit=" + id + (volume ? "&step=volume" : ""))
     window.scrollTo(0, 0)
   }
-  if (creating || editing) return <PlanBuilder key={(editing?.id ?? "new") + "-" + step} initialStep={step} plan={editing} templates={prebuiltTemplates}
+  const builderKey = creating || historyState?.createdPlan === editId ? "new" : editId + "-" + step
+  if (creating || editing) return <PlanBuilder key={builderKey} initialStep={step} plan={editing} templates={prebuiltTemplates}
+    onCreated={id => navigate("/progress?tab=plans&edit=" + id, { replace: true, state: { createdPlan: id } })}
     onClose={() => navigate("/progress?tab=plans", { replace: true })} />
 
   const activePlans = plans?.filter((p) => p.currentWeek <= p.totalWeeks) ?? []
@@ -354,8 +361,10 @@ export default function Progress() {
         </div>
       </div>
 
-      <Tabs value={showingPlans ? "plans" : "trends"} className="w-full"
-        onValueChange={value => navigate(value === "plans" ? "/progress?tab=plans" : "/progress")}>
+      <Tabs value={showingPlans ? "plans" : "trends"} activationMode="manual" className="w-full"
+        onValueChange={value => {
+          if (confirmEditNavigation()) navigate(value === "plans" ? "/progress?tab=plans" : "/progress")
+        }}>
         <TabsList aria-label="Progress" className="grid w-full max-w-sm grid-cols-2 bg-muted/50 p-1">
           <TabsTrigger value="trends" className="font-bold">
             <ChartIcon className="mr-1.5 size-4" /> Trends
