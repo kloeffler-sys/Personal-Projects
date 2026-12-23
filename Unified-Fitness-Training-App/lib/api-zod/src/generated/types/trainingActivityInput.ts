@@ -5,6 +5,8 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { SportSession } from './sportSession';
+import type { SportType } from './sportType';
 import type { TrainingActivityInputActivityType } from './trainingActivityInputActivityType';
 
 export interface TrainingActivityInput {
@@ -19,6 +21,14 @@ export interface TrainingActivityInput {
   competition?: boolean;
   date: string;
   activityType: TrainingActivityInputActivityType;
+  sportType?: SportType | null;
+  /**
+     * Optional trimmed name for Other.
+     * @maxLength 40
+     * @nullable
+     */
+  sportName?: string | null;
+  sportSession?: SportSession | null;
   /**
      * @minimum 1
      * @maximum 2147483647

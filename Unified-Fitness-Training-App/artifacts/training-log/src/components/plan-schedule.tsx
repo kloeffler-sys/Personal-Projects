@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { CalendarDays, Copy, Plus, Trash2 } from "lucide-react"
-import { addDays, allowsDistance, plannedRunTypes, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
+import { addDays, allowsDistance, plannedRunTypes, programmingWindow, sportsLabel, type Cadence, type PlanSession } from "@workspace/planning"
+import { SportsFields } from "@/components/sports-fields"
 import { Button } from "@/components/ui/button"
 import { CompetitionField } from "@/components/competition-field"
 import { CopyWeekDialog } from "@/components/copy-week-dialog"
@@ -13,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { sportNames, types, type Sport } from "@/workout/model"
 import {
-  addSessionToDay, changeRunType, changeSessionSport, duplicateSession, firstInvalidSession, scheduleCells,
+  addSessionToDay, changeRunType, changeSessionSport, changeSportsDetails, duplicateSession, firstInvalidSession, scheduleCells,
   selectedDay, sessionErrors, sessionsForDay,
 } from "@/lib/plan-days"
 import { trainingDate } from "@/lib/training"
@@ -205,7 +206,7 @@ export function PlanSchedule({
         {outside.map((session, index) => <li key={session.id} className="flex items-center justify-between gap-2 py-1">
           <div className="min-w-0">
             <p className="break-words font-medium">{session.title}</p>
-            <p className="text-xs text-muted-foreground">{shortDay(session.date)} · {sportNames[session.sport]} · {saved.get(session.id)?.status}</p>
+            <p className="text-xs text-muted-foreground">{shortDay(session.date)} · {session.sport === "sports" ? sportsLabel(session) : sportNames[session.sport]} · {saved.get(session.id)?.status}</p>
           </div>
           <DuplicateButton number={onDay.length + index + 1} onClick={() => copySession(session)} />
         </li>)}
@@ -319,6 +320,9 @@ function SessionEditor({ session, number, from, to, onChange, onRemove, onDuplic
           {types.map(type => <option key={type} value={type}>{sportNames[type]}</option>)}
         </select>
       </label>
+      {session.sport === "sports" && <div className="col-span-full">
+        <SportsFields optional value={session} onChange={details => onChange(changeSportsDetails(session, details, nameEdited))} />
+      </div>}
       {session.sport === "run" && <label className="min-w-0 space-y-1 text-xs">Run type
         <select aria-label="Run type" className="block h-11 w-full rounded-md border border-input bg-background px-2 text-sm sm:h-10"
           value={session.runType ?? "Easy"} onChange={e => onChange(changeRunType(session,

@@ -25,9 +25,40 @@ test("weekly trends respect the selected sport, local Mondays, timeframe, and su
       { week: "2026-10-26", seconds: 26, sessions: 1, distanceMiles: 0.1 },
       { week: "2026-11-02", seconds: 73, sessions: 2, distanceMiles: 0.25 },
     ],
-    totalSeconds: 1359, sessionCount: 4, distanceMiles: 0.35, distanceCount: 2,
+    totalSeconds: 1359, sessionCount: 4, distanceMiles: 0.35, distanceCount: 2, bySport: [],
   })
   assert.equal(weeklyStats(data, "cycling", 52, today).sessionCount, 5)
+})
+
+test("Sports trends group games, practices and case-insensitive custom names inside the selected weeks", () => {
+  const today = "2026-12-23"
+  const data = [
+    { ...entry("sports", today, 5400, 4), sportType: "soccer", sportSession: "game" },
+    { ...entry("sports", "2026-12-22", 600, 1), sportType: "other", sportName: "Spikeball" },
+    { ...entry("sports", "2026-12-21", 720, null), sportType: "other", sportName: "spikeBALL", sportSession: "game" },
+    { ...entry("sports", "2026-12-16", 123, null), sportType: "other", sportName: "Bouldering" },
+    { ...entry("sports", "2026-12-13", 4500, 3), sportType: "soccer", sportSession: "practice" },
+    { ...entry("sports", "2026-12-10", null, null, 30), sportType: "soccer" },
+    { ...entry("sports", "2026-11-29", 3600, 3), sportType: "rugby" },
+    { ...entry("sports", "2026-12-24", 3600, 3), sportType: "rugby" },
+    entry("cycling", today, 7200, 22),
+  ]
+  const stats = weeklyStats(data, "sports", 4, today)
+  assert.deepEqual(stats.bySport, [
+    { label: "Soccer", sessions: 3, seconds: 11700 },
+    { label: "Spikeball", sessions: 2, seconds: 1320 },
+    { label: "Bouldering", sessions: 1, seconds: 123 },
+  ])
+  assert.equal(stats.sessionCount, 6)
+  assert.equal(stats.totalSeconds, 13143)
+  assert.equal(stats.distanceCount, 3)
+  assert.equal(stats.distanceMiles, 8)
+  assert.equal(weeklyStats(data, "sports", 1, today).bySport[0].label, "Spikeball")
+  assert.equal(weeklyStats(data, "sports", 8, today).bySport.find(s => s.label === "Rugby").sessions, 1)
+  assert.ok(!recordSports.includes("sports"))
+  assert.deepEqual(activityRecords(data, "sports", today), {
+    sessionCount: 0, duration: null, distance: null, speed: null,
+  })
 })
 
 test("all-time records use the first achievement, distinct efforts for each metric, and completed dates", () => {

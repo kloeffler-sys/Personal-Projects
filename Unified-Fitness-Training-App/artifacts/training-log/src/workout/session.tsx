@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { createLiftSession, createRun, createTrainingActivity } from "@workspace/api-client-react"
 import { AlertTriangle, Check, Pause, Play, Trash2 } from "lucide-react"
 import { CompetitionField } from "@/components/competition-field"
+import { SportsFields } from "@/components/sports-fields"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -13,7 +14,7 @@ import { linkAfterSave } from "@/lib/plans"
 import { sportColor } from "@/lib/calendar-categories"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { cn, formatTonnage } from "@/lib/utils"
-import { finishIssue, finishPayload, sportNames, toggleTimer, totals, type Workout } from "./model"
+import { changeWorkoutSportDetails, finishIssue, finishPayload, sportNames, toggleTimer, totals, type Workout } from "./model"
 import { caption, dialogStyle, panel, selectStyle, SportIcon } from "./shared"
 import { Stopwatch, useElapsed } from "./store"
 import { useWorkout } from "./context"
@@ -42,6 +43,7 @@ function Endurance({ workout, update }: Props) {
         {workout.reference && <p className="text-sm text-muted-foreground">{!workout.planId && "Last time · "}<span className="font-mono tabular-nums">{workout.reference}</span></p>}
       </div>
     </div>
+    {workout.sport === "sports" && <SportsFields value={workout} onChange={next => update(changeWorkoutSportDetails(workout, next))} />}
     {workout.sport !== "sauna" && <div className="flex items-end gap-4">
       <div className="flex-1"><Distance workout={workout} update={update} /></div>
       {(run || workout.sport === "cycling") && <div className="min-w-28 pb-1">
@@ -172,7 +174,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
       </button>
     </div>
     {dialog !== null && <Dialog open onOpenChange={open => { if (!open) cancel() }}>
-      <DialogContent className={dialogStyle}>
+      <DialogContent className={cn(dialogStyle, "[&_button]:min-h-11")}>
         {dialog === "discard" ? <>
           <DialogTitle>Discard this session?</DialogTitle>
           <DialogDescription>This clears your timer and current entries. Saved workouts and templates will stay in your history.</DialogDescription>
@@ -194,7 +196,10 @@ export function ActiveSession({ workout }: { workout: Workout }) {
             <AlertTriangle aria-hidden className="mr-2 inline size-4 align-text-bottom" />
             Only checked sets will be saved. <span className="font-mono tabular-nums">{remaining}</span> unchecked {remaining === 1 ? "set will" : "sets will"} be left out.
           </p>}
-          {!strength && workout.sport !== "sauna" && <fieldset disabled={saving}><Distance workout={workout} update={update} /></fieldset>}
+          {!strength && workout.sport !== "sauna" && <fieldset className="min-w-0 space-y-4" disabled={saving}>
+            {workout.sport === "sports" && <SportsFields value={workout} onChange={next => update(changeWorkoutSportDetails(workout, next))} />}
+            <Distance workout={workout} update={update} />
+          </fieldset>}
           {workout.sport !== "run" && <CompetitionField checked={workout.competition} disabled={saving}
             onChange={event => update({ ...workout, competition: event.target.checked })} />}
           {issue ? <p role="alert" className="rounded-lg border p-3 text-sm text-foreground"><AlertTriangle aria-hidden className="mr-2 inline size-4 align-text-bottom" />{issue}</p>

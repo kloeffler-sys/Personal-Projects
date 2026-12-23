@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { activityRange, type ActivityType } from "@/lib/dashboard-activities"
 import { chartLabels } from "@/lib/dashboard-settings"
-import { activityRecords, swimPaceSeconds, weeklyStats } from "@/lib/activity-stats"
+import { activityRecords, swimPaceSeconds, weeklyStats, type RecordActivity } from "@/lib/activity-stats"
 import { localDateInput, trainingDate } from "@/lib/training"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { SportIcon } from "@/workout/shared"
@@ -56,13 +56,28 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
         : <Metric label="Total distance" value={stats.distanceCount ? `${stats.distanceMiles.toFixed(2)} mi` : "—"}
             note={stats.distanceCount ? `Distance in ${stats.distanceCount} of ${stats.sessionCount} sessions` : "No distances logged"} />}
     </div>
+    {stats.bySport.length > 1 && <Card>
+      <CardContent className="p-4">
+        <h3 id="by-sport" className="mb-2 font-semibold">By sport</h3>
+        <ul aria-labelledby="by-sport" className="divide-y text-sm">
+          {stats.bySport.map(({ label, sessions, seconds }) =>
+            <li key={label} className="flex items-center justify-between gap-3 py-2 last:pb-0">
+              <span className="min-w-0 break-words font-medium">{label}</span>
+              <span className="shrink-0 text-muted-foreground">
+                <span className="font-mono tabular-nums">{sessions}</span> {sessions === 1 ? "session" : "sessions"} ·{" "}
+                <span className="font-mono tabular-nums text-foreground">{formatWorkoutDuration(seconds)}</span>
+              </span>
+            </li>)}
+        </ul>
+      </CardContent>
+    </Card>}
     <WeeklyVolume sport={sport} actuals={stats.weeks.map(w => ({
       week: w.week, minutes: w.seconds / 60, sessions: w.sessions, miles: w.distanceMiles,
     }))} />
   </>
 }
 
-export function ActivityRecords({ sport }: { sport: Exclude<ActivityType, "sauna"> }) {
+export function ActivityRecords({ sport }: { sport: RecordActivity }) {
   const query = useListTrainingActivities(undefined, {
     query: { queryKey: getListTrainingActivitiesQueryKey(), staleTime: 60_000 },
   })

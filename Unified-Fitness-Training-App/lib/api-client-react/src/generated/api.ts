@@ -2126,7 +2126,7 @@ export const getListTrainingActivitiesUrl = (params?: ListTrainingActivitiesPara
 }
 
 /**
- * @summary List cross-training and heat sessions
+ * @summary List timed activities including sports
  */
 export const listTrainingActivities = async (params?: ListTrainingActivitiesParams, options?: RequestInit): Promise<TrainingActivity[]> => {
 
@@ -2173,7 +2173,7 @@ export type ListTrainingActivitiesQueryError = ErrorType<unknown>
 
 
 /**
- * @summary List cross-training and heat sessions
+ * @summary List timed activities including sports
  */
 
 export function useListTrainingActivities<TData = Awaited<ReturnType<typeof listTrainingActivities>>, TError = ErrorType<unknown>>(
@@ -2203,7 +2203,8 @@ export const getCreateTrainingActivityUrl = () => {
 }
 
 /**
- * @summary Log a cross-training or heat session
+ * Sports requires a sportType. Only Other can have a sportName. Game and competition are independent.
+ * @summary Log a timed activity
  */
 export const createTrainingActivity = async (trainingActivityInput: TrainingActivityInput, options?: RequestInit): Promise<TrainingActivity> => {
 
@@ -2220,7 +2221,7 @@ export const createTrainingActivity = async (trainingActivityInput: TrainingActi
 
 
 
-export const getCreateTrainingActivityMutationOptions = <TError = ErrorType<unknown>,
+export const getCreateTrainingActivityMutationOptions = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTrainingActivity>>, TError,{data: BodyType<TrainingActivityInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createTrainingActivity>>, TError,{data: BodyType<TrainingActivityInput>}, TContext> => {
 
@@ -2249,12 +2250,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateTrainingActivityMutationResult = NonNullable<Awaited<ReturnType<typeof createTrainingActivity>>>
     export type CreateTrainingActivityMutationBody = BodyType<TrainingActivityInput>
-    export type CreateTrainingActivityMutationError = ErrorType<unknown>
+    export type CreateTrainingActivityMutationError = ErrorType<ErrorResponse>
 
     /**
- * @summary Log a cross-training or heat session
+ * @summary Log a timed activity
  */
-export const useCreateTrainingActivity = <TError = ErrorType<unknown>,
+export const useCreateTrainingActivity = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTrainingActivity>>, TError,{data: BodyType<TrainingActivityInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createTrainingActivity>>,
@@ -2351,6 +2352,7 @@ export const getUpdateTrainingActivityUrl = (id: number,) => {
 }
 
 /**
+ * Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession.
  * @summary Update a timed activity
  */
 export const updateTrainingActivity = async (id: number,

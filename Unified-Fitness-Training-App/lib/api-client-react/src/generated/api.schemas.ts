@@ -143,6 +143,36 @@ export interface RunUpdate {
   rpe?: number | null;
 }
 
+export type SportType = typeof SportType[keyof typeof SportType];
+
+
+export const SportType = {
+  soccer: 'soccer',
+  football: 'football',
+  rugby: 'rugby',
+  basketball: 'basketball',
+  baseball: 'baseball',
+  softball: 'softball',
+  volleyball: 'volleyball',
+  lacrosse: 'lacrosse',
+  'ice-hockey': 'ice-hockey',
+  'field-hockey': 'field-hockey',
+  ultimate: 'ultimate',
+  tennis: 'tennis',
+  pickleball: 'pickleball',
+  golf: 'golf',
+  'martial-arts': 'martial-arts',
+  other: 'other',
+} as const;
+
+export type SportSession = typeof SportSession[keyof typeof SportSession];
+
+
+export const SportSession = {
+  practice: 'practice',
+  game: 'game',
+} as const;
+
 export type TrainingActivityActivityType = typeof TrainingActivityActivityType[keyof typeof TrainingActivityActivityType];
 
 
@@ -151,6 +181,7 @@ export const TrainingActivityActivityType = {
   cycling: 'cycling',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  sports: 'sports',
   sauna: 'sauna',
 } as const;
 
@@ -164,6 +195,14 @@ export interface TrainingActivity {
   /** YYYY-MM-DD */
   date: string;
   activityType: TrainingActivityActivityType;
+  sportType?: SportType | null;
+  /**
+     * Optional trimmed name for Other.
+     * @maxLength 40
+     * @nullable
+     */
+  sportName?: string | null;
+  sportSession?: SportSession | null;
   durationMinutes: number;
   /** @nullable */
   distanceMiles?: number | null;
@@ -183,6 +222,7 @@ export const TrainingActivityInputActivityType = {
   cycling: 'cycling',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  sports: 'sports',
   sauna: 'sauna',
 } as const;
 
@@ -198,6 +238,14 @@ export interface TrainingActivityInput {
   competition?: boolean;
   date: string;
   activityType: TrainingActivityInputActivityType;
+  sportType?: SportType | null;
+  /**
+     * Optional trimmed name for Other.
+     * @maxLength 40
+     * @nullable
+     */
+  sportName?: string | null;
+  sportSession?: SportSession | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -227,6 +275,7 @@ export const TrainingActivityUpdateActivityType = {
   cycling: 'cycling',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  sports: 'sports',
   sauna: 'sauna',
 } as const;
 
@@ -242,6 +291,14 @@ export interface TrainingActivityUpdate {
   competition?: boolean;
   date?: string;
   activityType?: TrainingActivityUpdateActivityType;
+  sportType?: SportType | null;
+  /**
+     * Optional trimmed name for Other.
+     * @maxLength 40
+     * @nullable
+     */
+  sportName?: string | null;
+  sportSession?: SportSession | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -295,6 +352,14 @@ export interface CalendarLift {
 export interface CalendarActivity {
   id: number;
   activityType: string;
+  sportType?: SportType | null;
+  /**
+     * Optional trimmed name for Other.
+     * @maxLength 40
+     * @nullable
+     */
+  sportName?: string | null;
+  sportSession?: SportSession | null;
   competition: boolean;
   durationMinutes: number;
   /** @nullable */
@@ -338,13 +403,14 @@ export const DashboardModality = {
   swimming: 'swimming',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  sports: 'sports',
   sauna: 'sauna',
 } as const;
 
 /**
  * Ordered dashboard selection. New profiles start with running and strength.
  * @minItems 1
- * @maxItems 7
+ * @maxItems 8
  */
 export type DashboardModalities = DashboardModality[];
 
@@ -392,6 +458,7 @@ export const TrainingProfileFavoriteModalitiesItem = {
   cycling: 'cycling',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  sports: 'sports',
   sauna: 'sauna',
 } as const;
 
@@ -448,6 +515,7 @@ export const TrainingProfileInputFavoriteModalitiesItem = {
   cycling: 'cycling',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  sports: 'sports',
   sauna: 'sauna',
 } as const;
 

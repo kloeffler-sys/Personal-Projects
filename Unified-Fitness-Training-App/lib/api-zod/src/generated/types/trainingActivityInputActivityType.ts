@@ -14,5 +14,6 @@ export const TrainingActivityInputActivityType = {
   cycling: 'cycling',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  sports: 'sports',
   sauna: 'sauna',
 } as const;

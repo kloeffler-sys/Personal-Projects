@@ -1,5 +1,6 @@
 import type { LiftSessionInput, RunInput, TrainingActivityInput } from "@workspace/api-client-react"
 import { deviceNames, metersPerMile, type DeviceProvider, type DeviceSession } from "./device-import.ts"
+import { sportsPayload } from "./edit-session.ts"
 import { formatUuid } from "./uuid.ts"
 
 export type ReviewRow = DeviceSession & {
@@ -43,7 +44,8 @@ export function storedMiles(session: DeviceSession) {
 }
 
 export function canImport(row: ReviewRow) {
-  return !row.duplicate && !row.saved && !!row.sport && (row.sport !== "run" || !!storedMiles(row))
+  return !row.duplicate && !row.saved && !!row.sport &&
+    (row.sport !== "run" || !!storedMiles(row)) && (row.sport !== "sports" || !!row.sportType)
 }
 
 // Older and Strava records have no device timestamp. Treat a matching summary
@@ -100,6 +102,7 @@ export function logEntry(provider: DeviceProvider, row: ReviewRow): ImportEntry 
   }
   return { kind: "activity", body: {
     ...common, activityType: sport, durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
+    ...(sport === "sports" && sportsPayload(row)),
     distanceMiles: storedMiles(row),
   } }
 }

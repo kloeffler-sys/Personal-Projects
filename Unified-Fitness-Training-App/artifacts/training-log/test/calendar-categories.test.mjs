@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { sportTypes } from "@workspace/planning"
 import {
-  CATEGORIES, activityCategory, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
+  CATEGORIES, activityCategory, calendarActivityLabel, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
   sportColor, sportStyle,
 } from "../src/lib/calendar-categories.ts"
 
@@ -17,13 +18,29 @@ test("competitions override sport colors for lifts, timed activities and plans",
     assert.equal(categoryFor({ exerciseNames: [], competition }), competition ? "competition" : "lift")
     assert.equal(categoryFor({ sport: "strength", competition }), competition ? "competition" : "lift")
     assert.equal(categoryFor({ sport: "run", competition }), competition ? "competition" : "run")
-    for (const sport of ["swimming", "cycling", "elliptical", "stairmaster", "sauna"]) {
+    for (const sport of ["swimming", "cycling", "elliptical", "stairmaster", "sports", "sauna"]) {
       assert.equal(categoryFor({ activityType: sport, competition }), competition ? "competition" : sport)
       assert.equal(categoryFor({ sport, competition }), competition ? "competition" : sport)
     }
   }
   assert.equal(categoryFor({ sport: "cycling" }), "cycling")
   assert.equal(activityCategory("cycling").label, "Bike")
+})
+
+test("all Sports games share one color and only an explicit competition changes it", () => {
+  assert.equal(categoryDetails("sports").color, "#C257A8")
+  for (const { value, label } of sportTypes) {
+    const details = { sportType: value, sportSession: "game", sportName: value === "other" ? "Spikeball" : null }
+    const logged = { activityType: "sports", ...details }
+    const planned = { sport: "sports", ...details }
+    for (const entry of [logged, planned]) {
+      assert.equal(categoryFor(entry), "sports")
+      assert.equal(categoryFor({ ...entry, competition: true }), "competition")
+    }
+    const name = (details.sportName ?? label) + " game"
+    assert.equal(calendarActivityLabel(logged), name)
+    assert.equal(calendarActivityLabel({ ...logged, competition: true }), name)
+  }
 })
 
 test("unknown timed activities keep their names and gray fallback", () => {
@@ -34,7 +51,7 @@ test("unknown timed activities keep their names and gray fallback", () => {
 
 test("legend lists only the ordered calendar categories with distinct colors", () => {
   assert.deepEqual(CATEGORIES.map(c => c.label), [
-    "Run", "Race/Competition", "Lift", "Swim", "Bike", "Elliptical", "StairMaster", "Sauna",
+    "Run", "Race/Competition", "Lift", "Swim", "Bike", "Elliptical", "StairMaster", "Sports", "Sauna",
   ])
   for (const item of CATEGORIES) assert.equal(categoryDetails(item.key), item)
 })

@@ -1,6 +1,7 @@
 import type {
   LiftSessionDetail, LiftSessionReplacement, Run, RunInput, TrainingActivity, TrainingActivityInput,
 } from "@workspace/api-client-react"
+import type { SportsDetails } from "@workspace/planning"
 
 export type EditKind = "run" | "lift" | "activity"
 export type EditMode<Record, Payload> = {
@@ -89,20 +90,31 @@ export function liftPayload(values: {
   }
 }
 
+// PATCH keeps omitted fields, so explicitly clear an empty name or toggle.
+export function sportsPayload({ sportType, sportName, sportSession }: SportsDetails = {}) {
+  return {
+    sportType: sportType ?? null,
+    sportName: sportType === "other" ? sportName?.trim() || null : null,
+    sportSession: sportSession ?? null,
+  }
+}
+
 export function activityValues(activity: TrainingActivity) {
   return {
+    ...sportsPayload(activity),
     date: activity.date, distance: activity.distanceMiles ?? "" as const, rpe: activity.rpe ?? "" as const,
     competition: activity.competition ?? false,
     ...splitDuration(activity.durationSeconds, activity.durationMinutes), notes: importInfo(activity).notes,
   }
 }
 
-export function activityPayload(type: TrainingActivityInput["activityType"], values: {
+export function activityPayload(type: TrainingActivityInput["activityType"], values: SportsDetails & {
   date: string; minutes: number | ""; seconds: number | ""; distance: OptionalNumber; rpe: OptionalNumber; notes: string
   competition: boolean
 }): TrainingActivityInput {
   return {
     activityType: type, date: values.date, ...timedDuration(values.minutes || 0, values.seconds || 0),
+    ...(type === "sports" && sportsPayload(values)),
     competition: values.competition,
     distanceMiles: nullable(values.distance), rpe: nullable(values.rpe), notes: values.notes || null,
   }

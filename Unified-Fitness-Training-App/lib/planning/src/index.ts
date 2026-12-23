@@ -29,11 +29,49 @@ function lastDayOfWindow(start: string) {
 
 export const dateSchema = z.string().refine(validDate, "Use a valid calendar date.")
 export const plannedRunTypes = ["Easy", "Tempo", "Interval", "Long Run", "Trail", "Other"] as const
+export const sportTypes = [
+  { value: "soccer", label: "Soccer" },
+  { value: "football", label: "Football" },
+  { value: "rugby", label: "Rugby" },
+  { value: "basketball", label: "Basketball" },
+  { value: "baseball", label: "Baseball" },
+  { value: "softball", label: "Softball" },
+  { value: "volleyball", label: "Volleyball" },
+  { value: "lacrosse", label: "Lacrosse" },
+  { value: "ice-hockey", label: "Ice hockey" },
+  { value: "field-hockey", label: "Field hockey" },
+  { value: "ultimate", label: "Ultimate" },
+  { value: "tennis", label: "Tennis" },
+  { value: "pickleball", label: "Pickleball" },
+  { value: "golf", label: "Golf" },
+  { value: "martial-arts", label: "Martial arts" },
+  { value: "other", label: "Other" },
+] as const
+export const sportSessions = ["practice", "game"] as const
+export type SportType = typeof sportTypes[number]["value"]
+export const sportTypeSchema = z.enum(sportTypes.map(s => s.value) as [SportType, ...SportType[]])
+export type SportSession = typeof sportSessions[number]
+export type SportsDetails = {
+  sportType?: SportType | null
+  sportName?: string | null
+  sportSession?: SportSession | null
+}
+
+export function sportsLabel({ sportType, sportName, sportSession }: SportsDetails) {
+  const name = sportType === "other" ? sportName?.trim() || "Other sport"
+    : sportTypes.find(s => s.value === sportType)?.label
+  if (!name) return "Sports"
+  return sportSession ? name + " " + sportSession : name
+}
+
 export const sessionFields = z.object({
   id: z.string().uuid(),
   date: dateSchema,
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
-  sport: z.enum(["run", "strength", "cycling", "swimming", "elliptical", "stairmaster", "sauna"]),
+  sport: z.enum(["run", "strength", "cycling", "swimming", "elliptical", "stairmaster", "sports", "sauna"]),
+  sportType: sportTypeSchema.optional(),
+  sportName: z.string().trim().min(1).max(40).optional(),
+  sportSession: z.enum(sportSessions).optional(),
   title: z.string().trim().min(1, "Name each session.").max(150),
   durationMinutes: z.number().int().min(1).max(1440).optional(),
   competition: z.boolean().optional(),
@@ -64,6 +102,11 @@ export const sessionSchema = sessionFields
       delete session.treadmill
       delete session.inclinePercent
     }
+    if (session.sport !== "sports") {
+      delete session.sportType
+      delete session.sportSession
+    }
+    if (session.sportType !== "other") delete session.sportName
     return session
   })
 export const programmingSchema = z.object({
@@ -130,6 +173,7 @@ const metricsBySport = {
   swimming: ["minutes", "miles", "sessions"],
   elliptical: ["minutes", "miles", "sessions"],
   stairmaster: ["minutes", "miles", "sessions"],
+  sports: ["sessions", "minutes"],
   sauna: ["sessions", "minutes"],
 } as const satisfies Record<PlanSession["sport"], readonly VolumeMetric[]>
 

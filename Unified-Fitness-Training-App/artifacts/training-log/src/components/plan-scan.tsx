@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { FileUp, LoaderCircle, ScanLine } from "lucide-react"
 import { useGetTrainingProfile } from "@workspace/api-client-react"
+import { sportsLabel } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -156,7 +157,7 @@ function ScanReview({ onApply }: PlanScanProps) {
                       <span className="min-w-0">
                         <span className="block break-words text-sm">{session.title}</span>
                         <span className="block text-xs text-muted-foreground">
-                          {session.date}{session.time && " · " + session.time} · {sportNames[session.sport]} · {session.durationMinutes ? session.durationMinutes + " min" : "Duration open"}
+                          {session.date}{session.time && " · " + session.time} · {session.sport === "sports" ? sportsLabel(session) : sportNames[session.sport]} · {session.durationMinutes ? session.durationMinutes + " min" : "Duration open"}
                         </span>
                       </span>
                     </label>

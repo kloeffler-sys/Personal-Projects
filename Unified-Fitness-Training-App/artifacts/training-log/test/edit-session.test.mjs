@@ -33,6 +33,24 @@ test("all timed sports preserve date, distance, effort and notes and can clear o
   }
 })
 
+test("editing Sports preserves the sport and explicitly clears optional fields on PATCH", () => {
+  const session = {
+    date, activityType: "sports", sportType: "other", sportName: "Spikeball", sportSession: "practice",
+    durationSeconds: 5400, durationMinutes: 90, competition: false, distanceMiles: 1.5, notes: null, rpe: 6,
+  }
+  const values = activityValues(session)
+  assert.deepEqual(activityPayload("sports", values), session)
+  assert.equal(activityPayload("sports", { ...values, sportName: "   Spikeball   " }).sportName, "Spikeball")
+  assert.deepEqual(activityPayload("sports", { ...values, sportType: "rugby", sportSession: undefined }), {
+    ...session, sportType: "rugby", sportName: null, sportSession: null,
+  })
+  const ride = activityPayload("cycling", values)
+  assert.ok(!("sportName" in ride || "sportType" in ride || "sportSession" in ride))
+  assert.deepEqual(activityPayload("sports", { ...activityValues(ride), sportType: "soccer", sportSession: "game" }), {
+    ...session, sportType: "soccer", sportName: null, sportSession: "game",
+  })
+})
+
 test("running preserves three-decimal distances, incline, exact seconds, heart rates and zero elevation", () => {
   const session = {
     date, type: "Trail", distanceMiles: 4.521, durationSeconds: 1827, avgHr: 141, maxHr: 167,

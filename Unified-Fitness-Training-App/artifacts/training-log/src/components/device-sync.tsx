@@ -41,8 +41,10 @@ export function DeviceSync({ provider, onPreview }: {
         if (response.status === 409) await status.refetch()
         setMessage(data.error || "Connection failed. Try again.")
       } else if (action === "preview") {
-        const activities: Omit<DeviceSession, "sport">[] = data.activities
-        if (activities.length) onPreview(activities.map(row => ({ ...row, sport: deviceSport(row.sportLabel) })))
+        const activities: (Omit<DeviceSession, "sport"> & { parentSport?: string })[] = data.activities
+        if (activities.length) onPreview(activities.map(({ parentSport, ...row }) => ({
+          ...row, ...deviceSport(parentSport ?? row.sportLabel, parentSport && row.sportLabel),
+        })))
         else setMessage("No activities found in the last seven days.")
       } else if (action === "connect" && provider === "coros") {
         location.assign(data.url)

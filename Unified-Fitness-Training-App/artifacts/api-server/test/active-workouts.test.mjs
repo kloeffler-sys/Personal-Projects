@@ -253,7 +253,7 @@ test("workout and profile API", { skip }, async (t) => {
   };
   const preferences = {
     primarySport: "hybrid", focusAreas: ["Endurance", "Power"], trainingDaysPerWeek: 4,
-    favoriteModalities: ["running", "sauna"], goalDescription: "A summer trail race",
+    favoriteModalities: ["running", "sports", "sauna"], goalDescription: "A summer trail race",
   };
 
   await t.test("profile edits and dashboard changes preserve each other's fields", async () => {
@@ -263,8 +263,9 @@ test("workout and profile API", { skip }, async (t) => {
     const name = "A".repeat(60);
     const saved = await writeProfile("PUT", { ...preferences, displayName: "  " + name + " ", dashboardModalities: ["sauna"] });
     assert.equal(saved.displayName, name);
+    assert.deepEqual(saved.favoriteModalities, preferences.favoriteModalities);
     assert.deepEqual(saved.dashboardModalities, ["sauna"]);
-    const selection = ["cycling", "swimming", "elliptical", "stairmaster", "strength", "sauna", "running"];
+    const selection = ["cycling", "swimming", "elliptical", "stairmaster", "strength", "running", "sports", "sauna"];
     const patched = await writeProfile("PATCH", { dashboardModalities: selection });
     assert.deepEqual(patched, { ...saved, dashboardModalities: selection, updatedAt: patched.updatedAt });
     const legacy = await writeProfile("PUT", { ...preferences, trainingDaysPerWeek: 5 });

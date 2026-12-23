@@ -1,9 +1,10 @@
+import { sportTypes, type SportType, type SportsDetails } from "@workspace/planning"
 import type { Sport } from "../workout/model.ts"
 import { localDateInput } from "./training.ts"
 
 export type DeviceProvider = "garmin" | "coros"
 export type DeviceSport = Exclude<Sport, "sauna">
-export type DeviceSession = {
+export type DeviceSession = SportsDetails & {
   sourceId?: string
   startTime: string
   date: string
@@ -21,8 +22,37 @@ export type DeviceSession = {
 export const deviceNames = { garmin: "Garmin", coros: "COROS" }
 export const metersPerMile = 1609.344
 
-export function deviceSport(label: string): DeviceSport | null {
-  switch (label.toLowerCase().replace(/[^a-z0-9]/g, "")) {
+const key = (label: string) => label.toLowerCase().replace(/[^a-z0-9]/g, "")
+// "Other" in a TCX file can mean any activity. Only the athlete may classify
+// it as an unlisted sport.
+const sports = new Map<string, SportType>([
+  ["americanfootball", "football"], ["boxing", "martial-arts"], ["mixedmartialarts", "martial-arts"],
+  ["hockeyice", "ice-hockey"], ["hockeyfield", "field-hockey"], ["ultimatefrisbee", "ultimate"],
+])
+for (const { value } of sportTypes) if (value !== "other") sports.set(key(value), value)
+
+export function deviceSport(label: string, subSport = ""): Pick<DeviceSession, "sport" | "sportType"> {
+  const parent = key(label)
+  const sub = key(subSport)
+  // FIT's ice, field and match modifiers have no meaning by themselves.
+  if (parent === "hockey") {
+    if (sub === "ice" || sub === "field") return { sport: "sports", sportType: sub === "ice" ? "ice-hockey" : "field-hockey" }
+    return { sport: "sports" }
+  }
+  if (parent === "racket" || parent === "teamsport") {
+    const type = sports.get(sub)
+    if (type && (parent === "teamsport" || type === "tennis" || type === "pickleball")) {
+      return { sport: "sports", sportType: type }
+    }
+    return { sport: "sports" }
+  }
+  const sportType = sports.get(parent)
+  if (sportType) return { sport: "sports", sportType }
+  return { sport: activity(sub) ?? activity(parent) }
+}
+
+function activity(label: string): DeviceSport | null {
+  switch (label) {
     case "run": case "running": case "trailrun": case "trailrunning": case "trackrun":
     case "treadmill": case "treadmillrunning": case "indoorrun": case "indoorrunning": case "virtualrun":
     case "roadrunning": case "roadrun": case "outdoorrun": case "trackrunning":
@@ -65,7 +95,7 @@ async function parseFit(file: File): Promise<DeviceSession[]> {
       startTime: start.toISOString(),
       date: Math.abs(offset) <= 14 * 3600_000
         ? new Date(start.getTime() + offset).toISOString().slice(0, 10) : localDateInput(start),
-      sport: deviceSport(sub) ?? deviceSport(sportLabel),
+      ...deviceSport(sportLabel, sub),
       sportLabel: sub === "generic" ? sportLabel : sub,
       durationSeconds: Math.round(session.totalTimerTime || session.totalElapsedTime || 0),
       distanceMeters: session.totalDistance,
@@ -121,7 +151,7 @@ function parseTcx(activity: Element): DeviceSession {
   }
   return {
     ...startInfo(laps[0].getAttribute("StartTime") || value(activity, "Id")),
-    sport: deviceSport(sportLabel), sportLabel, durationSeconds: Math.round(seconds),
+    ...deviceSport(sportLabel), sportLabel, durationSeconds: Math.round(seconds),
     distanceMeters: meters || undefined, avgHr: hrSeconds ? Math.round(weightedHr / hrSeconds) : undefined,
     maxHr: maxHr || undefined,
   }
@@ -156,7 +186,7 @@ function parseGpx(track: Element): DeviceSession {
   }
   return {
     ...startInfo(start), name: value(track, "name").slice(0, 120) || undefined,
-    sport: deviceSport(sportLabel), sportLabel, distanceMeters: meters || undefined,
+    ...deviceSport(sportLabel), sportLabel, distanceMeters: meters || undefined,
     durationSeconds: Math.round((lastTime - Date.parse(start)) / 1000),
   }
 }

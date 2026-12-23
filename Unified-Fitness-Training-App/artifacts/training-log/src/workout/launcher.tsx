@@ -16,7 +16,7 @@ import { historySelection, historyUrl, shortDate } from "./history"
 import { HistoryList } from "./history-list"
 import { fetchTemplates } from "@/pages/templates"
 import { sportNames, startWorkout, types, type Start } from "./model"
-import { caption, dialogStyle, panel, SportIcon } from "./shared"
+import { caption, dialogStyle, panel, SportIcon, sportsHint } from "./shared"
 import { useWorkout } from "./context"
 
 async function selection(query: string): Promise<Start> {
@@ -146,9 +146,10 @@ export function Launcher() {
     {warning && <p role="alert" className="rounded-lg border p-3 text-sm text-foreground"><AlertTriangle aria-hidden className="mr-2 inline size-4 align-text-bottom" />{warning}</p>}
     {!inHistory && <section aria-label="Quick start">
       <h2 className="mb-3 text-lg font-semibold">Quick start</h2>
-      <div className="grid grid-cols-12 gap-2 lg:grid-cols-7">
-        {types.map((sport, index) => <button key={sport} onClick={() => start({ sport })}
-          className={cn(panel, index < 4 ? "col-span-3" : "col-span-4", "group flex flex-col items-center justify-center gap-2 py-3 text-sm font-semibold transition lg:col-span-1 sm:py-4 hover:border-primary/70 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary")}>
+      <div className="grid grid-cols-4 gap-2 lg:grid-cols-8">
+        {types.map(sport => <button key={sport} onClick={() => start({ sport })}
+          title={sport === "sports" ? sportsHint : undefined}
+          className={cn(panel, "group flex min-w-0 flex-col items-center justify-center gap-2 py-3 text-xs font-semibold transition max-[360px]:text-[11px] sm:py-4 sm:text-sm lg:max-xl:text-xs hover:border-primary/70 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary")}>
           <SportIcon sport={sport} className="transition-transform group-hover:scale-110" />
           <span>{sportNames[sport]}</span>
         </button>)}

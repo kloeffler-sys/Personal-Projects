@@ -5,6 +5,8 @@ import {
   createLiftSession, createRun, createTrainingActivity, listLiftSessions, listRuns, listTrainingActivities,
 } from "@workspace/api-client-react"
 import { DeviceSync } from "@/components/device-sync"
+import { SportsFields } from "@/components/sports-fields"
+import { sportsLabel } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -96,7 +98,9 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
     if (!review) return
     const rows = review.rows.slice()
     const row = { ...rows[index], ...changes }
-    if (changes.selected === undefined) row.selected = canImport(row) && !possibleMatch(row, review.history)
+    if (row.sport !== rows[index].sport || row.sportType !== rows[index].sportType) {
+      row.selected = canImport(row) && !possibleMatch(row, review.history)
+    }
     rows[index] = row
     setReview({ ...review, rows })
   }
@@ -178,10 +182,10 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
           {review.rows.map((row, index) => {
             const disabled = saving || !!row.duplicate || row.saved
             const needsDistance = row.sport === "run" && !storedMiles(row)
-            const title = row.name || row.sportLabel
+            const title = row.name || (row.sport === "sports" && row.sportType ? sportsLabel(row) : row.sportLabel)
             return <div key={index} className="space-y-2 rounded-xl border p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+                <label className="flex min-h-11 min-w-0 flex-1 basis-48 items-center gap-3">
                   <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={row.selected}
                     disabled={saving || !canImport(row)} onChange={event => update(index, { selected: event.target.checked })} />
                   <span className="min-w-0">
@@ -193,8 +197,9 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
                   </span>
                 </label>
                 <select value={row.sport ?? ""} aria-label={"Activity type for " + title} disabled={disabled}
-                  className="h-10 min-w-0 rounded-lg border border-input bg-background px-2 text-sm text-foreground"
-                  onChange={event => update(index, { sport: event.target.value as DeviceSport || null })}>
+                  className="h-11 min-w-0 rounded-lg border border-input bg-background px-2 text-sm text-foreground"
+                  onChange={event => update(index, { sport: event.target.value as DeviceSport || null,
+                    sportType: null, sportName: null, sportSession: null })}>
                   <option value="">Choose activity</option>
                   {types.filter(type => type !== "sauna").map(type => <option key={type} value={type}>{sportNames[type]}</option>)}
                 </select>
@@ -202,6 +207,9 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
               {row.saved || row.duplicate ? <p className="text-xs text-muted-foreground">{row.saved ? "Saved" : row.duplicate}</p> :
                 <>
                   {!row.sport && <p className="text-xs text-muted-foreground">Choose the correct activity to include this workout.</p>}
+                  {row.sport === "sports" && <fieldset disabled={saving} className="min-w-0" aria-label={"Sport details for " + title}>
+                    <SportsFields value={row} onChange={details => update(index, details)} />
+                  </fieldset>}
                   {row.sport === "strength" && <p className="text-xs text-muted-foreground">Strength imports include duration only. Sets and weights stay blank.</p>}
                   {needsDistance && <p className="text-xs text-muted-foreground">A run requires a recorded distance of at least 0.001 mi.</p>}
                   {possibleMatch(row, review.history) && <p className="rounded-lg border p-2 text-xs text-foreground"><AlertTriangle aria-hidden className="mr-1.5 inline size-4" />A matching workout is already logged. Check this box only if it’s a separate activity.</p>}

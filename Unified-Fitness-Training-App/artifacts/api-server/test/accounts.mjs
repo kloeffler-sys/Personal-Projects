@@ -63,6 +63,19 @@ export async function testUpgrade(t, pool) {
     await pool.query(sql);
     assert.equal((await pool.query("SELECT competition FROM lift_sessions")).rows[0].competition, true);
   });
+
+  await t.test("0009 adds nullable sport details without rewriting existing activities on either run", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0009_sports_activities.sql", import.meta.url), "utf8");
+    await pool.query("ALTER TABLE training_activities DROP COLUMN sport_type, DROP COLUMN sport_name, DROP COLUMN sport_session");
+    const read = async () => (await pool.query("SELECT * FROM training_activities ORDER BY id")).rows;
+    const original = await read();
+    assert.equal(original[0].activity_type, "swimming");
+    const expected = original.map(row => ({ ...row, sport_type: null, sport_name: null, sport_session: null }));
+    await pool.query(sql);
+    assert.deepEqual(await read(), expected);
+    await pool.query(sql);
+    assert.deepEqual(await read(), expected);
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {

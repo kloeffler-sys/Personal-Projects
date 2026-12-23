@@ -1,18 +1,22 @@
 import { z } from "zod"
+import { sportSessions, sportsLabel, sportTypeSchema, type SportsDetails } from "@workspace/planning"
 import type { PlannedStart } from "../lib/plans.ts"
 import { plannedTargets } from "../lib/plan-links.ts"
+import { sportsPayload } from "../lib/edit-session.ts"
 import type { LiftSessionDetail, PreviousLiftExercise, Run, TrainingActivity } from "@workspace/api-client-react"
 import type { WorkoutTemplate } from "../pages/templates"
 import { localDateInput } from "../lib/training.ts"
 import { randomUuid } from "../lib/uuid.ts"
 
-export const types = ["strength", "run", "cycling", "swimming", "elliptical", "stairmaster", "sauna"] as const
+export const types = ["strength", "run", "cycling", "swimming", "elliptical", "stairmaster", "sports", "sauna"] as const
 export type Sport = typeof types[number]
 
 export const sportNames: Record<Sport, string> = {
   strength: "Strength", run: "Run", cycling: "Bike", swimming: "Swim",
-  elliptical: "Elliptical", stairmaster: "StairMaster", sauna: "Sauna",
+  elliptical: "Elliptical", stairmaster: "StairMaster", sports: "Sports", sauna: "Sauna",
 }
+
+export const missingSport = "Choose which sport you played."
 
 const rowSchema = z.object({
   id: z.string(), weight: z.string(), reps: z.string(), rpe: z.string(), done: z.boolean(),
@@ -26,6 +30,9 @@ export const draftSchema = z.object({
   startedAt: z.number().nullable(), accumulatedMs: z.number().nonnegative(),
   notes: z.string(), exercises: z.array(exerciseSchema),
   competition: z.boolean().default(false),
+  sportType: sportTypeSchema.nullable().default(null),
+  sportName: z.string().max(40).nullable().default(null),
+  sportSession: z.enum(sportSessions).nullable().default(null),
   distance: z.string(), runType: z.string(), treadmill: z.boolean(), incline: z.string(),
   rpe: z.string(), reference: z.string(),
 }).refine(draft => (draft.planId === undefined) === (draft.sessionId === undefined))
@@ -58,9 +65,11 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
   const sport = "sport" in source ? source.sport : "run" in source ? "run"
     : "activity" in source ? source.activity.activityType : "strength"
   const run = source.plan && sport === "run" ? plannedRunSettings(source.plan) : "run" in source ? source.run : undefined
+  const details = sportsPayload(sport === "sports" ? source.plan ?? ("activity" in source ? source.activity : undefined) : undefined)
   const result: Workout = {
-    id: randomUuid(), date: localDateInput(new Date(now)), sport,
-    name: sportNames[sport], startedAt: now, accumulatedMs: 0, exercises: [],
+    id: randomUuid(), date: localDateInput(new Date(now)), sport, ...details,
+    name: sport === "sports" ? sportsLabel(details) : sportNames[sport],
+    startedAt: now, accumulatedMs: 0, exercises: [],
     competition: sport !== "run" && !!source.plan?.competition,
     distance: "", rpe: "", notes: "", reference: "",
     runType: run?.type ?? "Easy", treadmill: run?.treadmill ?? false, incline: String(run?.inclinePercent ?? ""),
@@ -88,6 +97,16 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
     result.reference = target ? "Planned " + target : ""
   }
   return result
+}
+
+export function changeWorkoutSportDetails(workout: Workout, details: SportsDetails): Workout {
+  return {
+    ...workout,
+    name: workout.name === sportsLabel(workout) ? sportsLabel(details) : workout.name,
+    sportType: details.sportType ?? null,
+    sportName: details.sportType === "other" ? details.sportName ?? null : null,
+    sportSession: details.sportSession ?? null,
+  }
 }
 
 export function elapsedMs(workout: Workout, now = Date.now()) {
@@ -143,6 +162,7 @@ export function finishIssue(w: Workout): string | null {
       for (const set of ex.sets) if (set.done && setIssue(set)) return setIssue(set)
     }
   } else {
+    if (w.sport === "sports" && !w.sportType) return missingSport
     if (w.rpe && !/^(?:[1-9]|10)$/.test(w.rpe)) return "Use a whole effort rating from 1 to 10."
     if (w.sport === "run" && !w.distance) return "Enter your run distance in miles."
     const miles = Number(w.distance)
@@ -177,6 +197,7 @@ export function finishPayload(w: Workout, now = Date.now()) {
       inclinePercent: w.treadmill && w.incline ? Number(w.incline) : null } }
   }
   return { kind: "activity" as const, body: { ...fields, rpe, activityType: w.sport,
+    ...(w.sport === "sports" && sportsPayload(w)),
     competition: w.competition,
     durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
     distanceMiles: w.sport !== "sauna" && w.distance ? Number(w.distance) : null } }

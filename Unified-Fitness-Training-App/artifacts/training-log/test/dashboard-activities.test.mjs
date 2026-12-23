@@ -7,13 +7,13 @@ const entry = (date, activityType, durationSeconds, durationMinutes = 1) =>
 const run = (date, distanceMiles, durationSeconds) => ({ date, distanceMiles, durationSeconds })
 const lift = (date, totalTonnage) => ({ date, totalTonnage })
 
-test("all seven charts show the past seven local dates with zeroes on rest days", () => {
+test("all eight charts show the past seven local dates with zeroes on rest days", () => {
   const today = "2026-12-16"
   const oldest = "2026-12-10"
   const earlier = "2026-12-09"
   const future = "2026-12-17"
   assert.deepEqual(activityRange(today), { dateFrom: oldest, dateTo: today })
-  const sports = ["cycling", "swimming", "elliptical", "stairmaster", "sauna"]
+  const sports = ["cycling", "swimming", "elliptical", "stairmaster", "sports", "sauna"]
   const { byType, workouts } = dashboardProgress({
     runs: [run(earlier, 50, 15000), run(oldest, 3, 1440), run(today, 1, 510), run(future, 30, 14400)],
     lifts: [lift(earlier, 30000), lift(oldest, 1234), lift(today, 5600), lift(future, 13000)],
@@ -21,7 +21,7 @@ test("all seven charts show the past seven local dates with zeroes on rest days"
       entry(earlier, type, 1200), entry(oldest, type, 75), entry(today, type, null, 32), entry(future, type, 1800),
     ]),
   }, today)
-  assert.equal(workouts, 14)
+  assert.equal(workouts, 16)
   assert.deepEqual(Object.keys(byType), ["running", "strength", ...sports])
   for (const [sport, summary] of Object.entries(byType)) {
     assert.equal(summary.sessions, 2)
@@ -32,6 +32,20 @@ test("all seven charts show the past seven local dates with zeroes on rest days"
     assert.deepEqual(summary.days.map(day => day.value), [first, 0, 0, 0, 0, 0, last])
     assert.equal(summary.total, first + last)
   }
+})
+
+test("a GPS-tracked game counts as a workout without contributing run miles or strength tonnage", () => {
+  const day = "2026-12-15"
+  const game = { ...entry(day, "sports", 5400), sportType: "soccer", sportSession: "game", distanceMiles: 6 }
+  const { workouts, byType, longestRun, avgPace } = dashboardProgress({
+    runs: [run(day, 3, 1440)], lifts: [lift(day, 1240)], activities: [game],
+  }, day)
+  assert.equal(workouts, 3)
+  assert.equal(byType.sports.total, 5400)
+  assert.equal(byType.running.total, 3)
+  assert.equal(byType.strength.total, 1240)
+  assert.equal(longestRun, 3)
+  assert.equal(avgPace, 8)
 })
 
 test("same-day sessions add to the daily bars without combining individual longest runs", () => {

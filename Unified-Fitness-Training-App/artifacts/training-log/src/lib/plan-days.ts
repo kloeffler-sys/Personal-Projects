@@ -1,12 +1,12 @@
-import { addDays, allowsDistance, sessionFields, type PlanSession, type ScheduledWorkout } from "@workspace/planning"
+import { addDays, allowsDistance, sessionFields, sportsLabel, type PlanSession, type ScheduledWorkout, type SportsDetails } from "@workspace/planning"
 import { plannedTargets } from "./plan-links.ts"
 import { sportNames, type Sport } from "../workout/model.ts"
 
 type WindowDates = { from: string; to: string }
 
-export function plannedDetails(session: Pick<PlanSession, "sport" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" | "durationMinutes">, includeTargets = true) {
+export function plannedDetails(session: SportsDetails & Pick<PlanSession, "sport" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" | "durationMinutes">, includeTargets = true) {
   const { sport, runType, treadmill, inclinePercent } = session
-  return [sportNames[sport], sport === "run" && runType,
+  return [sport === "sports" ? sportsLabel(session) : sportNames[sport], sport === "run" && runType,
     sport === "run" && treadmill && (inclinePercent == null ? "Treadmill" : "Treadmill " + inclinePercent + "%"),
     includeTargets && plannedTargets(session)].filter(Boolean).join(" · ")
 }
@@ -96,7 +96,16 @@ function runTitle(type: NonNullable<PlanSession["runType"]>) {
 
 function defaultTitle(session: PlanSession) {
   return session.title === sportNames[session.sport] ||
+    (session.sport === "sports" && session.title === sportsLabel(session)) ||
     (session.sport === "run" && session.runType && session.title === runTitle(session.runType))
+}
+
+export function changeSportsDetails(session: PlanSession, details: SportsDetails, nameEdited = false): PlanSession {
+  const title = !nameEdited && defaultTitle(session) ? sportsLabel(details) : session.title
+  return {
+    ...session, title, sportType: details.sportType ?? undefined, sportSession: details.sportSession ?? undefined,
+    sportName: details.sportType === "other" ? details.sportName ?? undefined : undefined,
+  }
 }
 
 export function changeRunType(session: PlanSession, runType: NonNullable<PlanSession["runType"]>, nameEdited = false) {
@@ -114,6 +123,11 @@ export function changeSessionSport(session: PlanSession, sport: Sport, nameEdite
     delete next.inclinePercent
   }
   if (!allowsDistance(sport)) delete next.distanceMiles
+  if (sport !== "sports") {
+    delete next.sportType
+    delete next.sportName
+    delete next.sportSession
+  }
   return next
 }
 

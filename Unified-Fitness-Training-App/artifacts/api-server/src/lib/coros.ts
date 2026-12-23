@@ -35,6 +35,7 @@ export interface CorosActivity {
   startTime: string;
   date: string;
   sportLabel: string;
+  parentSport?: string;
   durationSeconds: number;
   distanceMeters?: number;
   avgHr?: number;
@@ -205,6 +206,9 @@ function fitSessions(content: Content, date: string): CorosActivity[] {
         startTime: start.toISOString(), durationSeconds,
         date: Math.abs(offset) <= 14 * 3600_000 ? new Date(+start + offset).toISOString().slice(0, 10) : date,
         sportLabel,
+        // Preserve the device's parent when the label only says "ice",
+        // "field", "match" or another FIT modifier.
+        parentSport: sport && sub && sub !== "generic" ? String(sport) : undefined,
         distanceMeters: session.totalDistance, avgHr: session.avgHeartRate, maxHr: session.maxHeartRate,
         elevationMeters: session.totalAscent, treadmill: sub === "treadmill",
       });

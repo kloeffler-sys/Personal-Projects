@@ -315,3 +315,24 @@ These captures use synthetic workouts from a separate database.
 ## December 23, 2026 · Track lanes icon
 
 Replaced the pulse icon with the supplied Track lanes SVG and four PNGs. Verified the rounded corners, opaque Apple and Android edges, Android safe zone, and readability at 16 and 32 px. The production build and all 126 tests passed. Chrome DevTools reported no manifest or installability errors, and the built icons matched the source files.
+
+## December 23, 2026 · Sports logging
+
+Sports is one activity immediately before Sauna. The shared picker offers 15 named sports and Other, with optional Practice or Game. Only **Race / competition** changes a magenta Sports entry to a red trophy. The log remembers the previous sport. Repeat and scheduled starts carry the sport details into a fresh workout.
+
+Plans use sessions or minutes. Optional logged distance stays out of running totals. Progress groups sessions and time by sport, including matching custom names regardless of case. Sports can be a dashboard chart or profile favorite and has no PR category. Garmin and COROS previews let the athlete resolve ambiguous sports before import.
+
+Apply [0009](lib/db/migrations/0009_sports_activities.sql) before starting the new version. See the [upgrade steps](README.md#upgrading-an-existing-log).
+
+### Verification
+
+- Frozen install, type checks and production build passed. All 141 tests passed in America/Chicago, UTC and Pacific/Auckland. All 66 isolated PostgreSQL API tests passed, including applying 0009 twice to an existing log, account isolation, editing linked workouts and saving eight charts.
+- Used synthetic data at 390 and 1280 px in Chrome, plus 390 px WebKit, in both themes. Logged a 90-minute Soccer game, toggled the competition trophy and checked Spikeball in History, Calendar and Progress. Verified the last-sport default, repeat, timer recovery, the required sport in Finish, and changing between Sports and Bike.
+- Planned Soccer practice against a two-session weekly target. Checked the builder and Progress totals, manual log prefill, a timed start from Today, and completion. Linked basketball to planned soccer and edited the linked game to rugby. The activity category stayed locked until unlinking.
+- Tested device mappings and import review with fixtures, including FIT parent and sub-sport pairs and mocked COROS responses. No live device account was used.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Log Activity | ![Log a game in dark mode](docs/screenshots/sports/log-dark.png) | ![Log a game in light mode](docs/screenshots/sports/log-light.png) |
+| Calendar | ![Dark calendar and legend](docs/screenshots/sports/calendar-dark.png) | ![Light calendar and legend](docs/screenshots/sports/calendar-light.png) |
+| Quick start | ![Dark quick start](docs/screenshots/sports/quick-dark.png) | ![Light quick start](docs/screenshots/sports/quick-light.png) |

@@ -1,4 +1,4 @@
-import { Activity, Bike, Dumbbell, Flame, Footprints, Mountain, Waves } from "lucide-react"
+import { Activity, Bike, Dumbbell, Flame, Footprints, Mountain, Volleyball, Waves } from "lucide-react"
 import { sportStyle } from "@/lib/calendar-categories"
 import { cn } from "@/lib/utils"
 import type { Sport } from "./model"
@@ -10,8 +10,11 @@ export const sports = {
   swimming: { icon: Waves },
   elliptical: { icon: Activity },
   stairmaster: { icon: Mountain },
+  sports: { icon: Volleyball },
   sauna: { icon: Flame },
 }
+
+export const sportsHint = "Soccer, football, rugby and more"
 
 export function SportIcon({ sport, className }: { sport: Sport; className?: string }) {
   const { icon: Icon } = sports[sport]
@@ -23,4 +26,4 @@ export function SportIcon({ sport, className }: { sport: Sport; className?: stri
 export const panel = "rounded-2xl border border-border/85 bg-card"
 export const caption = "font-semibold text-[11px] uppercase tracking-[.12em] text-muted-foreground"
 export const selectStyle = "h-11 rounded-lg border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-primary"
-export const dialogStyle = "w-[calc(100%-2rem)] rounded-2xl border-border bg-card p-5 sm:rounded-2xl sm:p-6"
+export const dialogStyle = "w-[calc(100%-2rem)] rounded-2xl border-border bg-card p-5 sm:rounded-2xl sm:p-6 [&>button.absolute]:min-h-11 [&>button.absolute]:min-w-11"

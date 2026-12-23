@@ -16,5 +16,6 @@ export const DashboardModality = {
   swimming: 'swimming',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  sports: 'sports',
   sauna: 'sauna',
 } as const;

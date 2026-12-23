@@ -1,7 +1,7 @@
 import { EditSessionLink } from "@/components/edit-session-link"
 import { getCalendar, type CalendarDay, type CalendarRun, type CalendarActivity, type CalendarLift } from "@workspace/api-client-react"
 import {
-  CATEGORIES, activityCategory, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
+  CATEGORIES, calendarActivityLabel, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
 } from "@/lib/calendar-categories"
 import { useState, useCallback, useMemo } from "react"
 import FullCalendar from "@fullcalendar/react"
@@ -49,15 +49,16 @@ function loggedEvent(date: string, entry: CalendarWorkout) {
     title: workoutTitle(entry),
     ...eventColors(key),
     borderColor: "transparent",
-    extendedProps: { kind, date, category: key },
+    extendedProps: { kind, date, category: key, sports: "activityType" in entry && entry.activityType === "sports" },
   }
 }
 
 function workoutTitle(entry: CalendarWorkout) {
   if ("type" in entry) return entry.distanceMiles.toFixed(1) + " mi • " + entry.type
   if ("activityType" in entry) {
-    const duration = entry.durationSeconds != null ? formatWorkoutDuration(entry.durationSeconds) : entry.durationMinutes + "m"
-    return activityCategory(entry.activityType).label + " · " + duration
+    const duration = entry.durationSeconds != null || entry.activityType === "sports"
+      ? formatWorkoutDuration(entry.durationSeconds ?? entry.durationMinutes * 60) : entry.durationMinutes + "m"
+    return calendarActivityLabel(entry) + " · " + duration
   }
   const [first, ...others] = entry.exerciseNames
   return entry.name?.trim() || (first ? first + (others.length ? " +" + others.length : "") : categoryDetails("lift").label)
@@ -249,7 +250,7 @@ function renderEventContent(arg: EventContentArg) {
       </div>
     )
   }
-  const { category, kind } = arg.event.extendedProps
+  const { category, kind, sports } = arg.event.extendedProps
   const competition = category === "competition"
   const label = competition ? competitionCategory.label + " · " + arg.event.title : arg.event.title
   return (
@@ -258,7 +259,7 @@ function renderEventContent(arg: EventContentArg) {
       <span className="min-w-0 max-w-full max-sm:text-center max-sm:text-[10px] max-sm:tracking-tight">
         {kind === "lift"
           ? <span className="line-clamp-2 whitespace-normal break-words">{arg.event.title}</span>
-          : <EventMetrics text={arg.event.title} separator={kind === "run" ? " • " : " · "} compact />}
+          : <EventMetrics text={arg.event.title} separator={kind === "run" ? " • " : " · "} compact={!sports} />}
       </span>
     </div>
   )
@@ -282,9 +283,9 @@ function EventMetrics({ text, separator = " · ", compact = false }: { text: str
 function CategoryChip({ entry }: { entry: CalendarWorkout }) {
   const { key, label } = categoryDetails(categoryFor(entry))
   const competition = key === "competition"
-  const sport = "activityType" in entry ? activityCategory(entry.activityType).label : null
+  const sport = "activityType" in entry ? calendarActivityLabel(entry) : null
   return (
-    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs font-semibold [overflow-wrap:anywhere]">
       <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5" style={categoryStyle(key)}>
         {competition && <Trophy className="size-3" aria-hidden />}
         {"type" in entry ? entry.type : competition ? label : sport ?? label}
@@ -344,7 +345,7 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             </Badge>
           )}
           {activitySeconds > 0 && (
-            <Badge variant="outline">
+            <Badge variant="outline" className="gap-1">
               <span className="font-mono tabular-nums">{formatWorkoutDuration(activitySeconds)}</span> cross-training / recovery
             </Badge>
           )}
