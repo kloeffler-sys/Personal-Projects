@@ -2,9 +2,20 @@ import { Router, type IRouter } from "express";
 import { desc, eq, gte, lte, and } from "drizzle-orm";
 import { db, runsTable, liftSessionsTable, exercisesTable, liftSetsTable, trainingActivitiesTable } from "@workspace/db";
 import { GetRunStatsQueryParams, GetLiftStatsQueryParams } from "@workspace/api-zod";
-import { sportsLabel } from "@workspace/planning";
+import { sportsLabel, stairStats, timedActivityNames } from "@workspace/planning";
 
 const router: IRouter = Router();
+
+function recentActivityLabel(activity: typeof trainingActivitiesTable.$inferSelect) {
+  const { activityType, distanceMiles } = activity;
+  if (activityType === "sports") return sportsLabel(activity);
+  const name = timedActivityNames[activityType as keyof typeof timedActivityNames] ?? activityType;
+  const stats = activityType === "stairmaster" ? stairStats(activity) : [];
+  if (!stats.length && Number(distanceMiles) > 0 && activityType !== "sauna") {
+    stats.push(Number(distanceMiles) + " mi");
+  }
+  return [name, ...stats].join(" · ");
+}
 
 function startOfWeek(d: Date): Date {
   const day = d.getDay(); // 0=Sun
@@ -145,10 +156,8 @@ router.get("/dashboard", async (req, res): Promise<void> => {
     type: "activity" as const,
     date: activity.date,
     createdAt: activity.createdAt,
-    durationSeconds: activity.durationSeconds ?? (activity.activityType === "sports" ? activity.durationMinutes * 60 : null),
-    summary: activity.activityType === "sports" ? sportsLabel(activity)
-      : activity.activityType.charAt(0).toUpperCase() + activity.activityType.slice(1)
-        + (activity.durationSeconds == null ? ` — ${activity.durationMinutes} min` : ""),
+    durationSeconds: activity.durationSeconds ?? activity.durationMinutes * 60,
+    summary: recentActivityLabel(activity),
     detail: activity.notes ?? null,
   }));
 

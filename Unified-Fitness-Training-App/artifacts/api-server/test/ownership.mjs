@@ -365,4 +365,74 @@ export async function testOwnership(t, { a, b }) {
     assert.deepEqual(details(converted), details(game));
     assert.deepEqual(details(await patch(converted, { ...other, activityType: "cycling" })), [null, null, null]);
   });
+
+  const stairs = { activityType: "stairmaster", date, durationMinutes: 25, distanceMiles: 1.25 };
+  const counts = ({ floorsClimbed, stepsClimbed }) => [floorsClimbed, stepsClimbed];
+  await t.test("StairMaster counts stay independent, appear on the calendar and are private to the athlete", async () => {
+    const climb = await post(b, "training-activities", { ...stairs, floorsClimbed: 64 });
+    assert.deepEqual(counts(climb), [64, null]);
+    const path = "training-activities/" + climb.id;
+    const both = await patch(climb, { stepsClimbed: 1024 });
+    assert.deepEqual(counts(both), [64, 1024]);
+    assert.equal(both.distanceMiles, 1.25);
+    const inList = async client => (await request(client, "training-activities")).find(row => row.id === climb.id);
+    const inCalendar = async client => (await request(client, month)).days[date].activities.find(row => row.id === climb.id);
+    assert.deepEqual(await inList(b), both);
+    assert.deepEqual(counts(await inCalendar(b)), counts(both));
+    await request(a, path, "GET", undefined, 404);
+    await request(a, path, "PATCH", { updatedAt: both.updatedAt, stepsClimbed: 1 }, 404);
+    assert.equal(await inList(a), undefined);
+    assert.equal(await inCalendar(a), undefined);
+    assert.deepEqual(await request(b, path), both);
+
+    const unchanged = await patch(both, { notes: "Steady" });
+    assert.deepEqual(counts(unchanged), counts(both));
+    const stepsOnly = await patch(unchanged, { floorsClimbed: null });
+    assert.deepEqual(counts(stepsOnly), [null, 1024]);
+    const cleared = await patch(stepsOnly, { stepsClimbed: null });
+    assert.deepEqual(counts(cleared), [null, null]);
+    assert.deepEqual(counts(await inCalendar(b)), [null, null]);
+  });
+
+  await t.test("StairMaster accepts only whole counts within each field's limits on create and edit", async () => {
+    const minimum = await post(b, "training-activities", { ...stairs, floorsClimbed: 1, stepsClimbed: 1 });
+    assert.deepEqual(counts(minimum), [1, 1]);
+    for (const [field, max] of [["floorsClimbed", 9999], ["stepsClimbed", 200000]]) {
+      for (const value of [-1, 0, 1.5, max + 1, "12"]) {
+        await request(b, "training-activities", "POST", { ...stairs, [field]: value }, 400);
+        await patch(minimum, { [field]: value }, 400);
+      }
+    }
+    const maximum = await patch(minimum, { floorsClimbed: 9999, stepsClimbed: 200000 });
+    assert.deepEqual(counts(maximum), [9999, 200000]);
+  });
+
+  await t.test("the merged activity type determines whether to keep or clear climbing counts", async () => {
+    const readings = { floorsClimbed: 64, stepsClimbed: 1024 };
+    for (const activityType of ["cycling", "swimming", "elliptical", "sauna", "sports"]) {
+      const row = await post(b, "training-activities", { ...stairs, activityType, sportType: "soccer", ...readings });
+      assert.deepEqual(counts(row), [null, null]);
+      assert.deepEqual(counts(await patch(row, readings)), [null, null]);
+    }
+    const climb = await post(b, "training-activities", { ...stairs, ...readings });
+    assert.deepEqual(counts(climb), [64, 1024]);
+    const recent = async () => (await request(b, "dashboard")).recentActivity
+      .find(row => row.type === "activity" && row.id === climb.id);
+    const summary = await recent();
+    assert.equal(summary.summary, "StairMaster · 64 floors · 1,024 steps");
+    assert.equal(summary.durationSeconds, stairs.durationMinutes * 60);
+    const bike = await patch(climb, { activityType: "cycling" });
+    assert.deepEqual(counts(bike), [null, null]);
+    assert.equal((await recent()).summary, "Bike · 1.25 mi");
+    const again = await patch(bike, { activityType: "stairmaster" });
+    assert.deepEqual(counts(again), [null, null]);
+    assert.equal(again.distanceMiles, stairs.distanceMiles);
+    const restored = await patch(again, readings);
+    const changed = await patch(restored, { activityType: "sports", sportType: "tennis", ...readings });
+    assert.deepEqual(counts(changed), [null, null]);
+    assert.deepEqual(details(changed), ["tennis", null, null]);
+    const converted = await patch(changed, { activityType: "stairmaster", ...readings });
+    assert.deepEqual(counts(converted), counts(climb));
+    assert.deepEqual(details(converted), [null, null, null]);
+  });
 }

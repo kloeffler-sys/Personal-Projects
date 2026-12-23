@@ -931,6 +931,12 @@ export const ListTrainingActivitiesQueryParams = zod.object({
 
 export const listTrainingActivitiesResponseSportNameMax = 40;
 
+export const listTrainingActivitiesResponseFloorsClimbedMax = 9999;
+export const listTrainingActivitiesResponseFloorsClimbedMultipleOf = 1;
+
+export const listTrainingActivitiesResponseStepsClimbedMax = 200000;
+export const listTrainingActivitiesResponseStepsClimbedMultipleOf = 1;
+
 
 
 export const ListTrainingActivitiesResponseItem = zod.object({
@@ -943,6 +949,8 @@ export const ListTrainingActivitiesResponseItem = zod.object({
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(listTrainingActivitiesResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
+  "floorsClimbed": zod.number().min(1).max(listTrainingActivitiesResponseFloorsClimbedMax).multipleOf(listTrainingActivitiesResponseFloorsClimbedMultipleOf).nullish(),
+  "stepsClimbed": zod.number().min(1).max(listTrainingActivitiesResponseStepsClimbedMax).multipleOf(listTrainingActivitiesResponseStepsClimbedMultipleOf).nullish(),
   "durationMinutes": zod.number(),
   "distanceMiles": zod.number().nullish(),
   "rpe": zod.number().nullish(),
@@ -954,13 +962,19 @@ export const ListTrainingActivitiesResponse = zod.array(ListTrainingActivitiesRe
 
 
 /**
- * Sports requires a sportType. Only Other can have a sportName. Game and competition are independent.
+ * Sports requires a sportType. Only Other can have a sportName. Game and competition are independent. Only StairMaster stores floorsClimbed and stepsClimbed.
  * @summary Log a timed activity
  */
 export const createTrainingActivityBodyDurationSecondsMax = 2147483647;
 export const createTrainingActivityBodyDurationSecondsMultipleOf = 1;
 
 export const createTrainingActivityBodySportNameMax = 40;
+
+export const createTrainingActivityBodyFloorsClimbedMax = 9999;
+export const createTrainingActivityBodyFloorsClimbedMultipleOf = 1;
+
+export const createTrainingActivityBodyStepsClimbedMax = 200000;
+export const createTrainingActivityBodyStepsClimbedMultipleOf = 1;
 
 export const createTrainingActivityBodyDurationMinutesMax = 2147483647;
 export const createTrainingActivityBodyDurationMinutesMultipleOf = 1;
@@ -982,6 +996,8 @@ export const CreateTrainingActivityBody = zod.object({
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(createTrainingActivityBodySportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
+  "floorsClimbed": zod.number().min(1).max(createTrainingActivityBodyFloorsClimbedMax).multipleOf(createTrainingActivityBodyFloorsClimbedMultipleOf).nullish(),
+  "stepsClimbed": zod.number().min(1).max(createTrainingActivityBodyStepsClimbedMax).multipleOf(createTrainingActivityBodyStepsClimbedMultipleOf).nullish(),
   "durationMinutes": zod.number().min(1).max(createTrainingActivityBodyDurationMinutesMax).multipleOf(createTrainingActivityBodyDurationMinutesMultipleOf),
   "distanceMiles": zod.number().min(createTrainingActivityBodyDistanceMilesMin).max(createTrainingActivityBodyDistanceMilesMax).nullish(),
   "rpe": zod.number().min(1).max(createTrainingActivityBodyRpeMax).multipleOf(createTrainingActivityBodyRpeMultipleOf).nullish(),
@@ -989,6 +1005,12 @@ export const CreateTrainingActivityBody = zod.object({
 })
 
 export const createTrainingActivityResponseSportNameMax = 40;
+
+export const createTrainingActivityResponseFloorsClimbedMax = 9999;
+export const createTrainingActivityResponseFloorsClimbedMultipleOf = 1;
+
+export const createTrainingActivityResponseStepsClimbedMax = 200000;
+export const createTrainingActivityResponseStepsClimbedMultipleOf = 1;
 
 
 
@@ -1002,6 +1024,8 @@ export const CreateTrainingActivityResponse = zod.object({
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(createTrainingActivityResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
+  "floorsClimbed": zod.number().min(1).max(createTrainingActivityResponseFloorsClimbedMax).multipleOf(createTrainingActivityResponseFloorsClimbedMultipleOf).nullish(),
+  "stepsClimbed": zod.number().min(1).max(createTrainingActivityResponseStepsClimbedMax).multipleOf(createTrainingActivityResponseStepsClimbedMultipleOf).nullish(),
   "durationMinutes": zod.number(),
   "distanceMiles": zod.number().nullish(),
   "rpe": zod.number().nullish(),
@@ -1020,6 +1044,12 @@ export const GetTrainingActivityParams = zod.object({
 
 export const getTrainingActivityResponseSportNameMax = 40;
 
+export const getTrainingActivityResponseFloorsClimbedMax = 9999;
+export const getTrainingActivityResponseFloorsClimbedMultipleOf = 1;
+
+export const getTrainingActivityResponseStepsClimbedMax = 200000;
+export const getTrainingActivityResponseStepsClimbedMultipleOf = 1;
+
 
 
 export const GetTrainingActivityResponse = zod.object({
@@ -1032,6 +1062,8 @@ export const GetTrainingActivityResponse = zod.object({
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(getTrainingActivityResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
+  "floorsClimbed": zod.number().min(1).max(getTrainingActivityResponseFloorsClimbedMax).multipleOf(getTrainingActivityResponseFloorsClimbedMultipleOf).nullish(),
+  "stepsClimbed": zod.number().min(1).max(getTrainingActivityResponseStepsClimbedMax).multipleOf(getTrainingActivityResponseStepsClimbedMultipleOf).nullish(),
   "durationMinutes": zod.number(),
   "distanceMiles": zod.number().nullish(),
   "rpe": zod.number().nullish(),
@@ -1042,7 +1074,7 @@ export const GetTrainingActivityResponse = zod.object({
 
 
 /**
- * Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession.
+ * Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession. Switching away from StairMaster clears floorsClimbed and stepsClimbed.
  * @summary Update a timed activity
  */
 export const UpdateTrainingActivityParams = zod.object({
@@ -1053,6 +1085,12 @@ export const updateTrainingActivityBodyDurationSecondsMax = 2147483647;
 export const updateTrainingActivityBodyDurationSecondsMultipleOf = 1;
 
 export const updateTrainingActivityBodySportNameMax = 40;
+
+export const updateTrainingActivityBodyFloorsClimbedMax = 9999;
+export const updateTrainingActivityBodyFloorsClimbedMultipleOf = 1;
+
+export const updateTrainingActivityBodyStepsClimbedMax = 200000;
+export const updateTrainingActivityBodyStepsClimbedMultipleOf = 1;
 
 export const updateTrainingActivityBodyDurationMinutesMax = 2147483647;
 export const updateTrainingActivityBodyDurationMinutesMultipleOf = 1;
@@ -1074,6 +1112,8 @@ export const UpdateTrainingActivityBody = zod.object({
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(updateTrainingActivityBodySportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
+  "floorsClimbed": zod.number().min(1).max(updateTrainingActivityBodyFloorsClimbedMax).multipleOf(updateTrainingActivityBodyFloorsClimbedMultipleOf).nullish(),
+  "stepsClimbed": zod.number().min(1).max(updateTrainingActivityBodyStepsClimbedMax).multipleOf(updateTrainingActivityBodyStepsClimbedMultipleOf).nullish(),
   "durationMinutes": zod.number().min(1).max(updateTrainingActivityBodyDurationMinutesMax).multipleOf(updateTrainingActivityBodyDurationMinutesMultipleOf).optional(),
   "distanceMiles": zod.number().min(updateTrainingActivityBodyDistanceMilesMin).max(updateTrainingActivityBodyDistanceMilesMax).nullish(),
   "rpe": zod.number().min(1).max(updateTrainingActivityBodyRpeMax).multipleOf(updateTrainingActivityBodyRpeMultipleOf).nullish(),
@@ -1081,6 +1121,12 @@ export const UpdateTrainingActivityBody = zod.object({
 })
 
 export const updateTrainingActivityResponseSportNameMax = 40;
+
+export const updateTrainingActivityResponseFloorsClimbedMax = 9999;
+export const updateTrainingActivityResponseFloorsClimbedMultipleOf = 1;
+
+export const updateTrainingActivityResponseStepsClimbedMax = 200000;
+export const updateTrainingActivityResponseStepsClimbedMultipleOf = 1;
 
 
 
@@ -1094,6 +1140,8 @@ export const UpdateTrainingActivityResponse = zod.object({
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(updateTrainingActivityResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
+  "floorsClimbed": zod.number().min(1).max(updateTrainingActivityResponseFloorsClimbedMax).multipleOf(updateTrainingActivityResponseFloorsClimbedMultipleOf).nullish(),
+  "stepsClimbed": zod.number().min(1).max(updateTrainingActivityResponseStepsClimbedMax).multipleOf(updateTrainingActivityResponseStepsClimbedMultipleOf).nullish(),
   "durationMinutes": zod.number(),
   "distanceMiles": zod.number().nullish(),
   "rpe": zod.number().nullish(),
@@ -1127,6 +1175,12 @@ export const GetCalendarQueryParams = zod.object({
 
 export const getCalendarResponseDaysActivitiesItemSportNameMax = 40;
 
+export const getCalendarResponseDaysActivitiesItemFloorsClimbedMax = 9999;
+export const getCalendarResponseDaysActivitiesItemFloorsClimbedMultipleOf = 1;
+
+export const getCalendarResponseDaysActivitiesItemStepsClimbedMax = 200000;
+export const getCalendarResponseDaysActivitiesItemStepsClimbedMultipleOf = 1;
+
 
 
 export const GetCalendarResponse = zod.object({
@@ -1159,6 +1213,8 @@ export const GetCalendarResponse = zod.object({
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(getCalendarResponseDaysActivitiesItemSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
+  "floorsClimbed": zod.number().min(1).max(getCalendarResponseDaysActivitiesItemFloorsClimbedMax).multipleOf(getCalendarResponseDaysActivitiesItemFloorsClimbedMultipleOf).nullish(),
+  "stepsClimbed": zod.number().min(1).max(getCalendarResponseDaysActivitiesItemStepsClimbedMax).multipleOf(getCalendarResponseDaysActivitiesItemStepsClimbedMultipleOf).nullish(),
   "competition": zod.boolean(),
   "durationMinutes": zod.number(),
   "durationSeconds": zod.number().nullable(),

@@ -25,7 +25,8 @@ test("weekly trends respect the selected sport, local Mondays, timeframe, and su
       { week: "2026-10-26", seconds: 26, sessions: 1, distanceMiles: 0.1 },
       { week: "2026-11-02", seconds: 73, sessions: 2, distanceMiles: 0.25 },
     ],
-    totalSeconds: 1359, sessionCount: 4, distanceMiles: 0.35, distanceCount: 2, bySport: [],
+    totalSeconds: 1359, sessionCount: 4, distanceMiles: 0.35, distanceCount: 2,
+    floors: 0, floorCount: 0, steps: 0, stepCount: 0, bySport: [],
   })
   assert.equal(weeklyStats(data, "cycling", 52, today).sessionCount, 5)
 })
@@ -57,7 +58,7 @@ test("Sports trends group games, practices and case-insensitive custom names ins
   assert.equal(weeklyStats(data, "sports", 8, today).bySport.find(s => s.label === "Rugby").sessions, 1)
   assert.ok(!recordSports.includes("sports"))
   assert.deepEqual(activityRecords(data, "sports", today), {
-    sessionCount: 0, duration: null, distance: null, speed: null,
+    sessionCount: 0, duration: null, distance: null, speed: null, floors: null, steps: null,
   })
 })
 
@@ -80,12 +81,42 @@ test("all-time records use the first achievement, distinct efforts for each metr
   assert.deepEqual(tie.duration, { date: "2026-07-31", value: 3600 })
 })
 
-test("time-only sessions work without inventing distance or speed records", () => {
+test("StairMaster totals count recorded sessions separately and records keep the earliest tied date", () => {
+  const today = "2026-12-23"
+  const climb = (date, floorsClimbed, stepsClimbed, miles) =>
+    ({ ...entry("stairmaster", date, 1500, miles), floorsClimbed, stepsClimbed })
+  const data = [
+    climb(today, 64, 1024, 1.2),
+    climb(today, null, 825),
+    climb("2026-12-22", 64, null),
+    climb("2026-12-22", 15),
+    climb("2026-12-21"),
+    climb("2026-12-20", 60, 1240),
+    climb("2026-12-24", 90, 1450),
+    { ...climb(today, 110, 1800), activityType: "cycling" },
+  ]
+  const stats = weeklyStats(data, "stairmaster", 1, today)
+  assert.equal(stats.sessionCount, 5)
+  assert.equal(stats.floors, 143)
+  assert.equal(stats.floorCount, 3)
+  assert.equal(stats.steps, 1849)
+  assert.equal(stats.stepCount, 2)
+  assert.equal(stats.distanceMiles, 1.2)
+  const records = activityRecords(data, "stairmaster", today)
+  assert.deepEqual(records.floors, { date: "2026-12-22", value: 64 })
+  assert.deepEqual(records.steps, { date: "2026-12-20", value: 1240 })
+  assert.equal(weeklyStats(data, "cycling", 1, today).stepCount, 0)
+  assert.equal(activityRecords(data, "cycling", today).floors, null)
+})
+
+test("time-only sessions work without inventing distance, speed or climbing records", () => {
   for (const sport of ["stairmaster", "elliptical"]) {
     const records = activityRecords([entry(sport, "2026-01-02", 35, 0)], sport, "2026-01-02")
     assert.deepEqual(records.duration, { date: "2026-01-02", value: 35 })
     assert.equal(records.distance, null)
     assert.equal(records.speed, null)
+    assert.equal(records.floors, null)
+    assert.equal(records.steps, null)
     assert.equal(activityRecords([], sport).sessionCount, 0)
   }
 })
@@ -103,6 +134,6 @@ test("sauna stays in progress trends but is excluded from the PR picker and all 
   assert.equal(trends.distanceCount, 0)
   assert.ok(trends.weeks.every(week => week.distanceMiles === 0))
   assert.deepEqual(activityRecords(data, "sauna", "2026-01-05"), {
-    sessionCount: 0, duration: null, distance: null, speed: null,
+    sessionCount: 0, duration: null, distance: null, speed: null, floors: null, steps: null,
   })
 })

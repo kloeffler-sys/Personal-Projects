@@ -5,6 +5,7 @@ import { createLiftSession, createRun, createTrainingActivity } from "@workspace
 import { AlertTriangle, Check, Pause, Play, Trash2 } from "lucide-react"
 import { CompetitionField } from "@/components/competition-field"
 import { SportsFields } from "@/components/sports-fields"
+import { StairFields } from "@/components/stair-fields"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -21,6 +22,12 @@ import { useWorkout } from "./context"
 import { StrengthLog } from "./strength"
 
 type Props = { workout: Workout; update: (next: Workout) => void }
+
+function ActivityFields({ workout, update }: Props) {
+  if (workout.sport === "stairmaster") return <StairFields value={workout} onChange={next => update({ ...workout, ...next })} />
+  if (workout.sport === "sports") return <SportsFields value={workout} onChange={next => update(changeWorkoutSportDetails(workout, next))} />
+  return null
+}
 
 function Distance({ workout, update }: Props) {
   return <label className="block space-y-2 text-sm font-medium">
@@ -43,7 +50,7 @@ function Endurance({ workout, update }: Props) {
         {workout.reference && <p className="text-sm text-muted-foreground">{!workout.planId && "Last time · "}<span className="font-mono tabular-nums">{workout.reference}</span></p>}
       </div>
     </div>
-    {workout.sport === "sports" && <SportsFields value={workout} onChange={next => update(changeWorkoutSportDetails(workout, next))} />}
+    <ActivityFields workout={workout} update={update} />
     {workout.sport !== "sauna" && <div className="flex items-end gap-4">
       <div className="flex-1"><Distance workout={workout} update={update} /></div>
       {(run || workout.sport === "cycling") && <div className="min-w-28 pb-1">
@@ -197,7 +204,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
             Only checked sets will be saved. <span className="font-mono tabular-nums">{remaining}</span> unchecked {remaining === 1 ? "set will" : "sets will"} be left out.
           </p>}
           {!strength && workout.sport !== "sauna" && <fieldset className="min-w-0 space-y-4" disabled={saving}>
-            {workout.sport === "sports" && <SportsFields value={workout} onChange={next => update(changeWorkoutSportDetails(workout, next))} />}
+            <ActivityFields workout={workout} update={update} />
             <Distance workout={workout} update={update} />
           </fieldset>}
           {workout.sport !== "run" && <CompetitionField checked={workout.competition} disabled={saving}

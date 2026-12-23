@@ -1,5 +1,5 @@
 import type { LiftSession, Run, TrainingActivity } from "@workspace/api-client-react"
-import { sportsLabel } from "@workspace/planning"
+import { sportsLabel, stairStats } from "@workspace/planning"
 import { trainingDate } from "../lib/training.ts"
 import { formatPace, formatTonnage } from "../lib/utils.ts"
 import { formatWorkoutDuration } from "../lib/workout-duration.ts"
@@ -69,7 +69,8 @@ export function historyItems(lifts: LiftSession[], runs: Run[], activities: Trai
     ...activities.map(activity => ({
       ...activity, kind: "activity" as const, sport: activity.activityType,
       name: activity.activityType === "sports" ? sportsLabel(activity) : sportNames[activity.activityType],
-      summary: parts(activity.distanceMiles != null && `${activity.distanceMiles} mi`,
+      summary: parts(...(activity.activityType === "stairmaster" ? stairStats(activity) : []),
+        activity.distanceMiles != null && `${activity.distanceMiles} mi`,
         formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60),
         activity.rpe != null && `RPE ${activity.rpe}/10`),
       details: "",

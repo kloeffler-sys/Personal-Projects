@@ -1,12 +1,12 @@
 import type { LiftSession, Run, TrainingActivity } from "@workspace/api-client-react"
-import type { DashboardModality } from "./dashboard-settings.ts"
+import { glanceStats, type DashboardModality } from "./dashboard-settings.ts"
 import { localDateInput, trainingDate } from "./training.ts"
 
 export type ActivityType = TrainingActivity["activityType"]
 type Logs = {
   runs: Pick<Run, "date" | "distanceMiles" | "durationSeconds">[]
-  lifts: Pick<LiftSession, "date" | "totalTonnage">[]
-  activities: Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes">[]
+  lifts: Pick<LiftSession, "date" | "totalTonnage" | "durationSeconds">[]
+  activities: Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles" | "floorsClimbed" | "stepsClimbed">[]
 }
 
 function shiftDay(day: string, offset: number) {
@@ -25,40 +25,67 @@ export function activityRange(today = localDateInput(), weeks?: number) {
   return { dateFrom: weeks == null ? shiftDay(today, -6) : mondayOf(today, weeks - 1), dateTo: today }
 }
 
+function emptyTotals() {
+  return { sessions: 0, seconds: 0, volume: 0, miles: 0, floors: 0, steps: 0, recorded: { miles: 0, floors: 0, steps: 0 } }
+}
+
+export type GlanceTotals = ReturnType<typeof emptyTotals>
+
+type Readings = {
+  seconds: number
+  volume?: number
+  miles?: number | null
+  floors?: number | null
+  steps?: number | null
+}
+
+function accumulate(total: GlanceTotals, readings: Readings) {
+  total.sessions++
+  total.seconds += readings.seconds
+  total.volume += readings.volume ?? 0
+  for (const stat of ["miles", "floors", "steps"] as const) {
+    const value = readings[stat]
+    if (value == null || value <= 0) continue
+    total[stat] += value
+    total.recorded[stat]++
+  }
+}
+
 export function dashboardProgress({ runs, lifts, activities }: Logs, today = localDateInput()) {
   const dates = Array.from({ length: 7 }, (_, i) => shiftDay(today, i - 6))
   const indices = new Map(dates.map((date, index) => [date, index]))
-  // Keep durations in seconds until display, including short sessions.
-  const empty = () => ({ days: dates.map(date => ({ date, value: 0, sessions: 0 })), total: 0, sessions: 0 })
-  const byType = {
-    running: empty(), strength: empty(), cycling: empty(), swimming: empty(),
-    elliptical: empty(), stairmaster: empty(), sports: empty(), sauna: empty(),
-  } satisfies Record<DashboardModality, ReturnType<typeof empty>>
+  const empty = () => ({ days: dates.map(date => ({ date, ...emptyTotals() })), total: emptyTotals() })
+  const byType = Object.fromEntries(Object.keys(glanceStats).map(type => [type, empty()])) as Record<DashboardModality, ReturnType<typeof empty>>
   let workouts = 0
   let longestRun: number | null = null
-  let runningSeconds = 0
 
-  function record(sport: DashboardModality, date: string, value: number) {
+  function record(sport: DashboardModality, date: string, readings: Readings) {
     const index = indices.get(date)
     if (index === undefined) return false
     const summary = byType[sport]
-    summary.days[index].value += value
-    summary.days[index].sessions++
-    summary.total += value
-    summary.sessions++
+    accumulate(summary.days[index], readings)
+    accumulate(summary.total, readings)
     workouts++
     return true
   }
 
   for (const run of runs) {
-    if (!record("running", run.date, run.distanceMiles)) continue
-    runningSeconds += run.durationSeconds
-    longestRun = Math.max(longestRun ?? 0, run.distanceMiles)
+    if (record("running", run.date, { seconds: run.durationSeconds, miles: run.distanceMiles })) {
+      longestRun = Math.max(longestRun ?? 0, run.distanceMiles)
+    }
   }
-  for (const lift of lifts) record("strength", lift.date, lift.totalTonnage)
+  for (const lift of lifts) {
+    record("strength", lift.date, { seconds: lift.durationSeconds ?? 0, volume: lift.totalTonnage })
+  }
   for (const activity of activities) {
-    record(activity.activityType, activity.date, activity.durationSeconds ?? activity.durationMinutes * 60)
+    record(activity.activityType, activity.date, {
+      seconds: activity.durationSeconds ?? activity.durationMinutes * 60,
+      miles: activity.distanceMiles,
+      floors: activity.floorsClimbed,
+      steps: activity.stepsClimbed,
+    })
   }
-  const avgPace = byType.running.total > 0 ? runningSeconds / 60 / byType.running.total : null
+  const { seconds, miles } = byType.running.total
+  const avgPace = miles > 0 ? seconds / 60 / miles : null
   return { byType, workouts, longestRun, avgPace }
 }

@@ -103,6 +103,8 @@ router.get("/calendar", async (req, res): Promise<void> => {
       sportType: activity.sportType,
       sportName: activity.sportName,
       sportSession: activity.sportSession,
+      floorsClimbed: activity.floorsClimbed,
+      stepsClimbed: activity.stepsClimbed,
       competition: activity.competition,
       durationMinutes: activity.durationMinutes,
       distanceMiles: activity.distanceMiles != null ? parseFloat(String(activity.distanceMiles)) : null,

@@ -3,7 +3,6 @@ import { nextRevision, preserveImport, revision, staleEdit } from "../lib/sessio
 import { workoutDate } from "../lib/workout-date";
 import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { db, trainingActivitiesTable, planSessionLinksTable } from "@workspace/db";
-import type { SportsDetails } from "@workspace/planning";
 import {
   CreateTrainingActivityBody,
   CreateTrainingActivityResponse,
@@ -21,27 +20,35 @@ function ownedActivity(userId: number, id: number) {
 }
 
 // Validate these fields after resolving the activity type. A partial edit may
-// omit the type, and switching away from Sports must discard even stale inputs.
-const sportFields = { sportType: true, sportName: true, sportSession: true } as const;
-const sportBody = CreateTrainingActivityBody.pick(sportFields);
-const createBody = CreateTrainingActivityBody.omit(sportFields).extend({ date: workoutDate });
-const editBody = UpdateTrainingActivityBody.omit(sportFields).extend({ updatedAt: revision, date: workoutDate.optional() })
+// omit the type, and switching activities must discard even stale inputs.
+const detailFields = {
+  sportType: true, sportName: true, sportSession: true, floorsClimbed: true, stepsClimbed: true,
+} as const;
+const detailBody = CreateTrainingActivityBody.pick(detailFields);
+const createBody = CreateTrainingActivityBody.omit(detailFields).extend({ date: workoutDate });
+const editBody = UpdateTrainingActivityBody.omit(detailFields).extend({ updatedAt: revision, date: workoutDate.optional() })
   .refine(({ durationMinutes, durationSeconds }) => {
     if (durationSeconds != null) return true;
     if (durationMinutes != null) return durationMinutes * 60 <= 2147483647;
     return durationSeconds === undefined;
   }, "Provide a positive duration within the supported range.");
 
-function sportDetails(activityType: string, input: Record<string, unknown>, saved?: SportsDetails) {
-  if (activityType !== "sports") return { data: { sportType: null, sportName: null, sportSession: null } };
+function activityDetails(activityType: string, input: Record<string, unknown>, saved?: typeof trainingActivitiesTable.$inferSelect) {
   // Undefined keeps the stored value on PATCH. Explicit null clears it.
-  const { sportType = saved?.sportType, sportName = saved?.sportName, sportSession = saved?.sportSession } = input;
-  if (!sportType) return { error: "Choose which sport you played." };
+  const {
+    sportType = saved?.sportType, sportName = saved?.sportName, sportSession = saved?.sportSession,
+    floorsClimbed = saved?.floorsClimbed, stepsClimbed = saved?.stepsClimbed,
+  } = input;
+  const sports = activityType === "sports";
+  const stairs = activityType === "stairmaster";
+  if (sports && !sportType) return { error: "Choose which sport you played." };
   const name = typeof sportName === "string" ? sportName.trim() || null : sportName;
-  const result = sportBody.safeParse({
-    sportType,
-    sportName: sportType === "other" ? name ?? null : null,
-    sportSession: sportSession === "" ? null : sportSession ?? null,
+  const result = detailBody.safeParse({
+    sportType: sports ? sportType : null,
+    sportName: sports && sportType === "other" ? name ?? null : null,
+    sportSession: sports && sportSession !== "" ? sportSession ?? null : null,
+    floorsClimbed: stairs ? floorsClimbed ?? null : null,
+    stepsClimbed: stairs ? stepsClimbed ?? null : null,
   });
   return result.success ? { data: result.data } : { error: result.error.message };
 }
@@ -56,6 +63,8 @@ function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect
     sportType: activity.sportType,
     sportName: activity.sportName,
     sportSession: activity.sportSession,
+    floorsClimbed: activity.floorsClimbed,
+    stepsClimbed: activity.stepsClimbed,
     competition: activity.competition,
     durationMinutes: activity.durationMinutes,
     distanceMiles: activity.distanceMiles != null ? parseFloat(String(activity.distanceMiles)) : null,
@@ -92,7 +101,7 @@ router.post("/training-activities", async (req, res): Promise<void> => {
     return;
   }
 
-  const details = sportDetails(parsed.data.activityType, req.body);
+  const details = activityDetails(parsed.data.activityType, req.body);
   if (details.error) { res.status(400).json({ error: details.error }); return; }
   const [activity] = await db
     .insert(trainingActivitiesTable)
@@ -147,7 +156,7 @@ router.patch("/training-activities/:id", async (req, res): Promise<void> => {
         .where(eq(planSessionLinksTable.trainingActivityId, current.id));
       if (link) return "linked";
     }
-    const details = sportDetails(rest.activityType ?? current.activityType, req.body, current);
+    const details = activityDetails(rest.activityType ?? current.activityType, req.body, current);
     if (details.error) return { error: details.error };
     const [saved] = await tx.update(trainingActivitiesTable).set({
       ...rest,

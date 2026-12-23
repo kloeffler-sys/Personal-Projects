@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
-import { chartLabels, dashboardCharts, defaultCharts, initials, type DashboardModality } from "@/lib/dashboard-settings"
+import { chartLabels, dashboardCharts, defaultCharts, initials, statHint, type DashboardModality } from "@/lib/dashboard-settings"
 import { SportIcon } from "@/workout/shared"
 
 export function ProfileIcon({ name, className }: { name?: string | null; className?: string }) {
@@ -25,7 +25,7 @@ export function DashboardSettings() {
         <SlidersHorizontal className="size-4" />Customize
       </button>
     </DialogTrigger>
-    <DialogContent className="w-[calc(100%-2rem)] max-w-md gap-4 rounded-2xl bg-card p-4 sm:rounded-2xl sm:p-6">
+    <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md gap-4 rounded-2xl bg-card p-4 sm:rounded-2xl sm:p-6">
       <div className="space-y-1 pr-6">
         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Dashboard settings</p>
         <DialogTitle className="text-2xl">At a glance</DialogTitle>
@@ -79,7 +79,7 @@ export function DashboardPreferences({ close }: { close?: () => void }) {
             !close && "lg:p-3", active ? "border-primary/55 bg-primary/[.07]" : "border-border hover:bg-muted/40")}>
           <SportIcon sport={value === "running" ? "run" : value} className="size-8 rounded-lg" />
           <span className="flex-1 text-sm font-semibold">{chartLabels[value]}</span>
-          <span className="text-xs text-muted-foreground">{value === "running" ? "Miles" : value === "strength" ? "Volume" : "Time"}</span>
+          <span className="text-right text-xs text-muted-foreground">{statHint(value)}</span>
           <span className={cn("grid size-5 place-items-center rounded-md border", active ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground")}>
             {active && <Check className="size-4" />}
           </span>

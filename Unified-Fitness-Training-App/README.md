@@ -20,7 +20,7 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Running | Record time, distance, pace, run type, heart rate, elevation, treadmill incline, effort and notes. Review mileage and personal records. | Strava import is manual and run-focused. Live authorization and import still need testing. |
 | Sports | Select a sport or name your own with **Other**. Add Practice or Game, duration, optional distance, effort and notes. **By sport** compares sessions and time in Progress when you log more than one sport. | Plan by sessions or minutes. A logged distance stays with Sports. A game uses the magenta Sports color unless you select **Race / competition**. |
 | Cross-training | Record cycling, swimming, elliptical, StairMaster and sauna sessions with duration, optional effort and notes. | Optional distances use miles. No automatic GPS, lap or stair counts. |
-| Review | **Dashboard** shows a swipeable seven-day view and five recent activities. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
+| Review | **Dashboard → At a glance** shows seven days of totals and swipeable charts. Tap a stat to change the bars. Recent activity lists five workouts. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
 | Calendar and competitions | Regular runs share a teal swatch. A red trophy identifies a race or competition in any sport. Choose **Race** as the logged run type or check **Race / competition** on a lift, timed activity or planned session. | A planned competition has a dashed red border until you complete or skip it. Run types remain visible in event titles and day details. |
 | Appearance | Choose graphite dark mode, light mode or your system setting. IBM Plex Sans and tabular Plex Mono come with the app. Blue marks actions, green marks completed work and gold or silver marks achievements. | Theme choice is local to the browser. Installed production builds cache the fonts for offline use. |
 | Plans | Choose sports, estimate weekly volume by phase and schedule individual days. Scan a plan or use a preset. | Schedule up to a month ahead. Set rough targets for the full plan. |
@@ -39,6 +39,14 @@ For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) 
 - [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by exercise, workout, date or notes. Open a row for details, **Edit** or a confirmed delete. **View sets** opens a strength session. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
 - [Progress → Trends](http://127.0.0.1:5173/progress) has an activity dropdown and a timeframe. Running and strength show all-time totals above weekly mileage and volume. The strength exercise filter changes the tonnage chart. Weekly targets count every strength workout, including unweighted sessions. Other activities show totals for the selected weeks. **Plans** stays separate.
 - [PRs](http://127.0.0.1:5173/prs) offers six activities. Running keeps its distance benchmarks and strength shows records by exercise. Other endurance sessions show longest duration, farthest recorded distance and best full-session average speed, or pace per 100 yards for swimming. Speed and pace need a recorded distance. Sports and Sauna are available in logging, history and trends and have no PR categories.
+
+### At a glance
+
+Use **Customize** to choose the dashboard cards and charts for today and the previous six local dates. Running starts on Distance. Bike, Swim and Elliptical start on Time. Tap **Distance** or **Time** to switch the bars until you leave the page. The summary shows distance above time when available. A ride without distance still counts toward time and sessions. If only two of three rides include mileage, the chart reports **Distance in 2 of 3 sessions**. With no recorded distance, the summary shows time and the chart disables Distance.
+
+For StairMaster, enter **Floors climbed** (1–9,999), **Steps climbed** (1–200,000), both or neither. These are independent readings. The summary prioritizes floors, then steps, then time. Tap any recorded stat to chart it. Optional distance still counts toward mileage targets. Progress and PRs show separate totals and records for the readings you enter. Repeats show the previous readings for reference and start blank. You can edit imported workouts to add the counts.
+
+Lifting shows volume. Sports and Sauna show time. Only runs contribute to running mileage, longest run and average pace.
 
 ### Correct a saved workout
 
@@ -173,13 +181,15 @@ Regular `pnpm dev` stays on the computer. Both phone modes forward `/api` to Exp
 
 ### Upgrading an existing log
 
-**Upgrading from 0008** — Stop the app and back up the database first. From the app directory with `DATABASE_URL` set to the existing database, apply [0009](lib/db/migrations/0009_sports_activities.sql) before starting this version. It adds three nullable Sports fields and preserves existing activities.
+Stop the app, back up the database and set `DATABASE_URL` to the existing log. Run only the missing migrations in order from the app directory.
+
+- At 0007, run [0008](lib/db/migrations/0008_competition_flag.sql) first.
+- At 0008, apply [0009](lib/db/migrations/0009_sports_activities.sql) to add the three optional Sports fields.
+- At 0009, apply **[0010](lib/db/migrations/0010_stair_climbing.sql) before starting this version**. It adds optional floors and steps without changing existing workouts.
 
 ```sh
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0009_sports_activities.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0010_stair_climbing.sql
 ```
-
-If your database is at 0007, run `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0008_competition_flag.sql` before the command above.
 
 For older logs, follow the account upgrade below.
 
@@ -202,6 +212,7 @@ For older logs, follow the account upgrade below.
   PGOPTIONS="-c uft.bootstrap_email=$UFT_BOOTSTRAP_EMAIL" psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0007_accounts.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0008_competition_flag.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0009_sports_activities.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0010_stair_climbing.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

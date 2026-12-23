@@ -15,7 +15,7 @@ import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, 
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { compareSessions, validDate, type ScheduledWorkout } from "@workspace/planning"
+import { compareSessions, stairStats, validDate, type ScheduledWorkout } from "@workspace/planning"
 import { fetchPlans } from "@/lib/plans"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import { planComparison } from "@/lib/plan-links"
@@ -302,6 +302,10 @@ function DayDetailPanel({ date, day, planned, onClose }: {
 }) {
   const d = new Date(date + "T12:00:00")
   const linked = sameDayResults(planned)
+  // A linked activity appears only on its scheduled card, but its climbing
+  // stats still come from the day's activity log.
+  const climbs = new Map(day.activities.filter(a => a.activityType === "stairmaster")
+    .map(a => [a.id, stairStats(a).join(" · ")]))
   const other = {
     runs: day.runs.filter(run => !linked.has("run-" + run.id)),
     lifts: day.lifts.filter(lift => !linked.has("lift-" + lift.id)),
@@ -359,7 +363,9 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             {planned.map((session) => (
               <div key={session.planId + "-" + session.id}>
                 <ScheduledWorkoutCard session={session} planId={session.planId} planName={session.planName} />
-                {session.workout && <div className="flex justify-end">
+                {session.workout && <div className="flex flex-wrap items-center justify-end gap-x-2">
+                  {session.workout.kind === "activity" &&
+                    <span className="mr-auto font-mono text-xs tabular-nums empty:hidden">{climbs.get(session.workout.workoutId)}</span>}
                   <EditSessionLink kind={session.workout.kind} id={session.workout.workoutId} from="calendar" />
                 </div>}
               </div>
@@ -457,7 +463,10 @@ function DayDetailPanel({ date, day, planned, onClose }: {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CategoryChip entry={activity} />
                   <span className="text-xs font-mono font-semibold tabular-nums">
-                    {activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes} min`}
+                    {activity.activityType === "stairmaster"
+                      ? [climbs.get(activity.id), formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60)]
+                          .filter(Boolean).join(" · ")
+                      : activity.durationSeconds != null ? formatWorkoutDuration(activity.durationSeconds) : `${activity.durationMinutes} min`}
                   </span>
                 </div>
                 <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3">
