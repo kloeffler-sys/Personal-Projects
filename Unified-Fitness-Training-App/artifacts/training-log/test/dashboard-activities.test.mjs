@@ -14,11 +14,11 @@ test("all dashboard activities have the expected summary priority and initial ch
   assert.deepEqual(Object.keys(glanceStats).sort(), Object.keys(chartLabels).sort())
   assert.deepEqual(glanceStats.running, { stats: ["miles", "seconds"], bars: "miles" })
   assert.deepEqual(glanceStats.strength, { stats: ["volume"], bars: "volume" })
-  for (const type of ["cycling", "swimming", "elliptical"]) {
+  for (const type of ["cycling", "swimming", "rowing", "skiing", "hiking", "elliptical"]) {
     assert.deepEqual(glanceStats[type], { stats: ["miles", "seconds"], bars: "seconds" })
   }
   assert.deepEqual(glanceStats.stairmaster, { stats: ["floors", "steps", "seconds"], bars: "seconds" })
-  for (const type of ["sports", "sauna"]) {
+  for (const type of ["conditioning", "sports", "mobility", "sauna"]) {
     assert.deepEqual(glanceStats[type], { stats: ["seconds"], bars: "seconds" })
   }
   assert.equal(statHint("running"), "Distance + time")
@@ -27,13 +27,13 @@ test("all dashboard activities have the expected summary priority and initial ch
   assert.equal(statHint("sports"), "Time")
 })
 
-test("all eight charts show the past seven local dates with zeroes on rest days", () => {
+test("all thirteen charts show the past seven local dates with zeroes on rest days", () => {
   const today = "2026-12-16"
   const oldest = "2026-12-10"
   const earlier = "2026-12-09"
   const future = "2026-12-17"
   assert.deepEqual(activityRange(today), { dateFrom: oldest, dateTo: today })
-  const sports = ["cycling", "swimming", "elliptical", "stairmaster", "sports", "sauna"]
+  const sports = ["cycling", "swimming", "rowing", "skiing", "hiking", "elliptical", "stairmaster", "conditioning", "sports", "mobility", "sauna"]
   const { byType, workouts } = dashboardProgress({
     runs: [run(earlier, 50, 15000), run(oldest, 3, 1440), run(today, 1, 510), run(future, 30, 14400)],
     lifts: [lift(earlier, 30000), lift(oldest, 1234), lift(today, 5600, 1801), lift(future, 13000)],
@@ -41,8 +41,8 @@ test("all eight charts show the past seven local dates with zeroes on rest days"
       entry(earlier, type, 1200), entry(oldest, type, 75), entry(today, type, null, 32), entry(future, type, 1800),
     ]),
   }, today)
-  assert.equal(workouts, 16)
-  assert.deepEqual(Object.keys(byType), ["running", "strength", ...sports])
+  assert.equal(workouts, 26)
+  assert.deepEqual(Object.keys(byType), ["strength", "running", ...sports])
   for (const [sport, summary] of Object.entries(byType)) {
     assert.equal(summary.total.sessions, 2)
     assert.deepEqual(summary.days.map(day => day.date), [
@@ -165,7 +165,7 @@ test("StairMaster displays the available count or falls back to time if both are
   assert.deepEqual(summaryText("stairmaster", neither), { value: "25:00", detail: "1 session" })
   assert.deepEqual(chartStats("stairmaster", neither), ["floors", "seconds"])
   assert.equal(hasReading("floors", neither), false)
-  assert.equal(statValue("floors", neither), "—")
+  assert.equal(statValue("floors", neither, "stairmaster"), "—")
   assert.equal(coverageNote("floors", neither), "No floors logged")
 })
 
@@ -184,7 +184,7 @@ test("missing or zero distance shows time on the summary and an unavailable dist
     assert.deepEqual(summaryText(type, total), expected)
     assert.deepEqual(chartStats(type, total), ["miles", "seconds"])
     assert.equal(hasReading("miles", total), false)
-    assert.equal(statValue("miles", total), "—")
+    assert.equal(statValue("miles", total, type), "—")
     assert.equal(coverageNote("miles", total), "No distance logged")
   }
 })

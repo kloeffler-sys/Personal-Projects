@@ -3,7 +3,7 @@ import { test } from "node:test"
 import { Encoder, Profile, Utils } from "@garmin/fitsdk"
 import { DOMParser } from "@xmldom/xmldom"
 import { deviceSport, readDeviceFile } from "../src/lib/device-import.ts"
-import { canImport, logEntry, possibleMatch, reviewSessions } from "../src/lib/device-review.ts"
+import { canImport, logEntry, possibleMatch, reviewSessions, storedMiles } from "../src/lib/device-review.ts"
 
 globalThis.DOMParser = DOMParser
 const file = (content, name) => new File([content], name)
@@ -123,12 +123,11 @@ test("exact historical matches such as Strava are unchecked while separate worko
 })
 
 test("unknown activities require classification and strength imports add no made-up sets", async () => {
-  assert.equal(deviceSport("strength_training").sport, "strength")
-  assert.equal(deviceSport("lap_swimming").sport, "swimming")
-  assert.equal(deviceSport("stairClimbing").sport, "stairmaster")
-  assert.equal(deviceSport("cycling").sport, "cycling")
-  assert.equal(deviceSport("walking").sport, null)
-  assert.equal(deviceSport("sauna").sport, null)
+  for (const label of ["sauna", "training", "cardioTraining", "backcountry", "paddling", "jumpRope"]) {
+    assert.deepEqual(deviceSport(label), { sport: null })
+  }
+  assert.deepEqual(deviceSport("training", "cardioTraining"), { sport: null })
+  assert.deepEqual(deviceSport("training", "backcountry"), { sport: null })
   const [row] = await reviewSessions("garmin", [{ ...run, sport: null, distanceMeters: 0 }], [])
   assert.equal(row.selected, false)
   assert.equal(canImport({ ...row, sport: "run" }), false)
@@ -143,13 +142,91 @@ test("provider sports labels map to one activity without assuming competition or
     ["golf", "golf"], ["ultimate", "ultimate"], ["boxing", "martial-arts"], ["mixedMartialArts", "martial-arts"],
     ["ice_hockey", "ice-hockey"], ["field_hockey", "field-hockey"],
   ]) assert.deepEqual(deviceSport(label), { sport: "sports", sportType: type }, label)
-  for (const label of ["ice", "field", "match", "Other", "rowing", "hiking", "yoga", "CrossFit"]) {
+  for (const label of ["ice", "field", "match", "Other"]) {
     assert.equal(deviceSport(label).sport, null, label)
   }
   assert.deepEqual(deviceSport("running", "street"), { sport: "run" })
   assert.deepEqual(deviceSport("training", "strengthTraining"), { sport: "strength" })
   assert.deepEqual(deviceSport("cycling", "road"), { sport: "cycling" })
   assert.deepEqual(deviceSport("swimming", "openWater"), { sport: "swimming" })
+})
+
+test("existing run, bike, swim, strength, elliptical and stair labels keep their original activity", () => {
+  for (const [sport, labels] of Object.entries({
+    run: ["run", "running", "trailRun", "trailRunning", "trackRun", "treadmill", "treadmill_running",
+      "indoorRun", "indoorRunning", "virtualRun", "roadRunning", "roadRun", "outdoorRun", "trackRunning"],
+    cycling: ["cycling", "biking", "bicycling", "bike", "ride", "spin", "indoorCycling", "roadCycling",
+      "mountainBiking", "virtualRide", "indoorBike", "indoorRide", "bikeRide", "gravelCycling", "spinning"],
+    swimming: ["swim", "swimming", "lap_swimming", "poolSwimming", "openWaterSwimming", "poolSwim", "openWaterSwim"],
+    strength: ["weight training", "weightlifting", "strength", "strength_training"],
+    elliptical: ["elliptical", "ellipticalTrainer"],
+    stairmaster: ["stairClimbing", "stairClimber", "stairMaster", "stairStepper"],
+  })) {
+    for (const label of labels) assert.deepEqual(deviceSport(label), { sport }, label)
+  }
+})
+
+test("FIT parent and sub-sport pairs select the corresponding cross-training type", async () => {
+  const cases = [
+    ["rowing", "generic", "rowing"],
+    ["rowing", "indoorRowing", "rowing", "indoor-row"],
+    ["crossCountrySkiing", "generic", "skiing", "cross-country-ski"],
+    ["crossCountrySkiing", "skateSkiing", "skiing", "cross-country-ski"],
+    ["alpineSkiing", "backcountry", "skiing", "downhill-ski"],
+    ["snowboarding", "backcountry", "skiing", "snowboard"],
+    ["training", "indoorSkiing", "skiing", "ski-erg"],
+    ["hiking", "generic", "hiking", "hike"],
+    ["hiking", "rucking", "hiking", "ruck"],
+    ...["generic", "indoorWalking", "casualWalking", "speedWalking"].map(sub => ["walking", sub, "hiking", "walk"]),
+    ["training", "yoga", "mobility", "yoga"],
+    ["training", "pilates", "mobility", "pilates"],
+    ["training", "flexibilityTraining", "mobility", "stretching"],
+    ["mobility", "generic", "mobility", "mobility"],
+    ...["generic", "amrap", "emom", "tabata"].map(sub => ["hiit", sub, "conditioning", "hiit"]),
+  ]
+  const encoder = new Encoder()
+  const start = Utils.convertDateToDateTime(new Date(run.startTime))
+  for (const [i, [sport, subSport]] of cases.entries()) {
+    encoder.writeMesg({ mesgNum: Profile.MesgNum.SESSION, sport, subSport, startTime: start + i * 600,
+      totalTimerTime: 480, totalDistance: 2000 })
+  }
+  const sessions = await readDeviceFile(file(encoder.close(), "cross-training.fit"))
+  const rows = await reviewSessions("garmin", sessions, [])
+  assert.equal(rows.length, cases.length)
+  for (const [i, row] of rows.entries()) {
+    const [sport, subSport, expected, detail] = cases[i]
+    assert.deepEqual([row.sport, row.activityDetail], [expected, detail], sport + "/" + subSport)
+    assert.equal(row.selected, true)
+    assert.equal(canImport(row), true)
+    const { body } = logEntry("garmin", row)
+    assert.equal(body.activityType, expected)
+    assert.equal(body.activityDetail, detail)
+    assert.equal(body.carriedWeightLbs, undefined)
+    if (expected === "conditioning" || expected === "mobility") assert.equal(body.distanceMiles, null)
+    else if (expected === "rowing" || detail === "ski-erg") assert.equal(body.distanceMiles, 1.24274)
+    else assert.equal(body.distanceMiles, 1.24)
+  }
+})
+
+test("plain names from TCX and COROS map without a parent or a required type", async () => {
+  for (const [label, sport, activityDetail] of [
+    ["Indoor Rowing", "rowing", "indoor-row"], ["On-water row", "rowing", "water-row"],
+    ["Cross-country skiing", "skiing", "cross-country-ski"], ["Alpine Skiing", "skiing", "downhill-ski"],
+    ["Snowboarding", "skiing", "snowboard"], ["SkiErg", "skiing", "ski-erg"],
+    ["Hiking", "hiking", "hike"], ["Rucking", "hiking", "ruck"], ["Walking", "hiking", "walk"],
+    ["Yoga", "mobility", "yoga"], ["Pilates", "mobility", "pilates"], ["Stretching", "mobility", "stretching"],
+    ["Mobility", "mobility", "mobility"], ["CrossFit", "conditioning", "crossfit"], ["Hyrox", "conditioning", "hyrox"],
+    ["Circuit", "conditioning", "circuit"], ["HIIT", "conditioning", "hiit"],
+  ]) assert.deepEqual(deviceSport(label), { sport, activityDetail }, label)
+  const tcx = '<TrainingCenterDatabase><Activities><Activity Sport="Indoor Rowing"><Lap StartTime="' + run.startTime +
+    '"><TotalTimeSeconds>480</TotalTimeSeconds><DistanceMeters>2000</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>'
+  const [row] = await reviewSessions("coros", await readDeviceFile(file(tcx, "row.tcx")), [])
+  assert.equal(row.activityDetail, "indoor-row")
+  assert.equal(storedMiles(row), 1.24274)
+  assert.equal(storedMiles({ ...row, sport: "skiing", activityDetail: "ski-erg" }), 1.24274)
+  assert.equal(storedMiles({ ...row, sport: "skiing", activityDetail: null }), 1.24)
+  assert.equal(canImport({ ...row, activityDetail: null }), true)
+  assert.equal(logEntry("coros", { ...row, activityDetail: null }).body.activityDetail, undefined)
 })
 
 test("FIT hockey, racket and team sports keep the parent and block unclassified imports", async () => {

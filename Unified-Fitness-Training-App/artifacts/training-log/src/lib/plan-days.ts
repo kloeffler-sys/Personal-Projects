@@ -1,12 +1,12 @@
-import { addDays, allowsDistance, sessionFields, sportsLabel, type PlanSession, type ScheduledWorkout, type SportsDetails } from "@workspace/planning"
+import { activityLabel, addDays, allowsDistance, sessionFields, type ActivityDetail, type PlanSession, type ScheduledWorkout, type SportsDetails } from "@workspace/planning"
 import { plannedTargets } from "./plan-links.ts"
 import { sportNames, type Sport } from "../workout/model.ts"
 
 type WindowDates = { from: string; to: string }
 
-export function plannedDetails(session: SportsDetails & Pick<PlanSession, "sport" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" | "durationMinutes">, includeTargets = true) {
+export function plannedDetails(session: SportsDetails & Pick<PlanSession, "sport" | "activityDetail" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" | "durationMinutes">, includeTargets = true) {
   const { sport, runType, treadmill, inclinePercent } = session
-  return [sport === "sports" ? sportsLabel(session) : sportNames[sport], sport === "run" && runType,
+  return [activityLabel(sport, session), sport === "run" && runType,
     sport === "run" && treadmill && (inclinePercent == null ? "Treadmill" : "Treadmill " + inclinePercent + "%"),
     includeTargets && plannedTargets(session)].filter(Boolean).join(" · ")
 }
@@ -107,12 +107,21 @@ function runTitle(type: NonNullable<PlanSession["runType"]>) {
 
 function defaultTitle(session: PlanSession) {
   return session.title === sportNames[session.sport] ||
-    (session.sport === "sports" && session.title === sportsLabel(session)) ||
+    session.title === activityLabel(session.sport, session) ||
     (session.sport === "run" && session.runType && session.title === runTitle(session.runType))
 }
 
+export function changeActivityDetail(session: PlanSession, detail: ActivityDetail | null, nameEdited = false) {
+  const next = { ...session }
+  if (detail) next.activityDetail = detail
+  else delete next.activityDetail
+  if (!nameEdited && defaultTitle(session)) next.title = activityLabel(next.sport, next)
+  if (!allowsDistance(next.sport, next.activityDetail)) delete next.distanceMiles
+  return next
+}
+
 export function changeSportsDetails(session: PlanSession, details: SportsDetails, nameEdited = false): PlanSession {
-  const title = !nameEdited && defaultTitle(session) ? sportsLabel(details) : session.title
+  const title = !nameEdited && defaultTitle(session) ? activityLabel("sports", details) : session.title
   return {
     ...session, title, sportType: details.sportType ?? undefined, sportSession: details.sportSession ?? undefined,
     sportName: details.sportType === "other" ? details.sportName ?? undefined : undefined,
@@ -127,6 +136,7 @@ export function changeRunType(session: PlanSession, runType: NonNullable<PlanSes
 export function changeSessionSport(session: PlanSession, sport: Sport, nameEdited = false) {
   const title = !nameEdited && defaultTitle(session) ? sportNames[sport] : session.title
   const next = { ...session, sport, title }
+  if (sport !== session.sport) delete next.activityDetail
   if (sport === "run") next.runType ??= "Easy"
   else {
     delete next.runType

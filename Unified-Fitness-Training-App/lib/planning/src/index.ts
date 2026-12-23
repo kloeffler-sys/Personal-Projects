@@ -29,9 +29,60 @@ function lastDayOfWindow(start: string) {
 
 export const dateSchema = z.string().refine(validDate, "Use a valid calendar date.")
 export const plannedRunTypes = ["Easy", "Tempo", "Interval", "Long Run", "Trail", "Other"] as const
+export const workoutTypes = [
+  "strength", "run", "cycling", "swimming", "rowing", "skiing", "hiking", "elliptical",
+  "stairmaster", "conditioning", "sports", "mobility", "sauna",
+] as const
 export const timedActivityNames = {
-  cycling: "Bike", swimming: "Swim", elliptical: "Elliptical", stairmaster: "StairMaster", sports: "Sports", sauna: "Sauna",
+  cycling: "Bike", swimming: "Swim", rowing: "Rowing", skiing: "Skiing", hiking: "Hike/Ruck",
+  elliptical: "Elliptical", stairmaster: "StairMaster", conditioning: "Conditioning",
+  sports: "Sports", mobility: "Mobility", sauna: "Sauna",
 } as const
+export const sportNames = { strength: "Strength", run: "Run", ...timedActivityNames } as const satisfies Record<typeof workoutTypes[number], string>
+
+export const activityDetails = {
+  rowing: [
+    { value: "indoor-row", label: "Indoor row" }, { value: "water-row", label: "On-water row" },
+  ],
+  skiing: [
+    { value: "cross-country-ski", label: "Cross-country ski" }, { value: "downhill-ski", label: "Downhill ski" },
+    { value: "snowboard", label: "Snowboard" }, { value: "ski-erg", label: "SkiErg" },
+  ],
+  hiking: [
+    { value: "hike", label: "Hike" }, { value: "ruck", label: "Ruck" }, { value: "walk", label: "Walk" },
+  ],
+  conditioning: [
+    { value: "crossfit", label: "CrossFit" }, { value: "hyrox", label: "Hyrox" },
+    { value: "hiit", label: "HIIT" }, { value: "circuit", label: "Circuit" },
+  ],
+  mobility: [
+    { value: "yoga", label: "Yoga" }, { value: "mobility", label: "Mobility" },
+    { value: "pilates", label: "Pilates" }, { value: "stretching", label: "Stretching" },
+  ],
+} as const
+type DetailOption = typeof activityDetails[keyof typeof activityDetails][number]
+export type ActivityDetail = DetailOption["value"]
+export const activityDetailSchema = z.enum(Object.values(activityDetails).flat().map(d => d.value) as [ActivityDetail, ...ActivityDetail[]])
+export function detailOptions(sport: string): readonly DetailOption[] {
+  return Object.hasOwn(activityDetails, sport) ? activityDetails[sport as keyof typeof activityDetails] : []
+}
+
+export function activityLabel(sport: string, details: SportsDetails & { activityDetail?: string | null } = {}) {
+  if (sport === "sports") return sportsLabel(details)
+  return detailOptions(sport).find(d => d.value === details.activityDetail)?.label
+    ?? (Object.hasOwn(sportNames, sport) ? sportNames[sport as keyof typeof sportNames] : "Activity")
+}
+
+export function usesMeters(sport: string, detail?: string | null) {
+  return sport === "rowing" || (sport === "skiing" && detail === "ski-erg")
+}
+const metersPerMile = 1609.344
+export const metersToMiles = (meters: number) => Number((meters / metersPerMile).toFixed(5))
+export const milesToMeters = (miles: number) => Math.round(miles * metersPerMile)
+export function formatActivityDistance(miles: number, sport: string, detail?: string | null, milesText?: string) {
+  if (usesMeters(sport, detail)) return milesToMeters(miles).toLocaleString("en-US") + " m"
+  return (milesText ?? String(Number(miles.toFixed(2)))) + " mi"
+}
 
 // These are independent readings. A device can report either one, both, or neither.
 export function stairStats({ floorsClimbed, stepsClimbed }: { floorsClimbed?: number | null; stepsClimbed?: number | null }) {
@@ -80,7 +131,8 @@ export const sessionFields = z.object({
   id: z.string().uuid(),
   date: dateSchema,
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
-  sport: z.enum(["run", "strength", "cycling", "swimming", "elliptical", "stairmaster", "sports", "sauna"]),
+  sport: z.enum(workoutTypes),
+  activityDetail: activityDetailSchema.optional(),
   sportType: sportTypeSchema.optional(),
   sportName: z.string().trim().min(1).max(40).optional(),
   sportSession: z.enum(sportSessions).optional(),
@@ -96,8 +148,8 @@ export const sessionFields = z.object({
 })
 export type PlanSession = z.infer<typeof sessionFields>
 
-export function allowsDistance(sport: PlanSession["sport"]) {
-  return allowedMetrics(sport).includes("miles")
+export function allowsDistance(sport: PlanSession["sport"], detail?: ActivityDetail) {
+  return allowedMetrics(sport).includes("miles") && !usesMeters(sport, detail)
 }
 
 export const sessionSchema = sessionFields
@@ -119,6 +171,8 @@ export const sessionSchema = sessionFields
       delete session.sportSession
     }
     if (session.sportType !== "other") delete session.sportName
+    if (!detailOptions(session.sport).some(d => d.value === session.activityDetail)) delete session.activityDetail
+    if (session.activityDetail === "ski-erg") delete session.distanceMiles
     return session
   })
 export const programmingSchema = z.object({
@@ -161,6 +215,7 @@ export type PlanTarget = { planId: number; sessionId: string }
 export type WorkoutSummary = {
   kind: WorkoutKind; workoutId: number; date: string
   durationSeconds: number | null; distanceMiles?: number | null; tonnage?: number
+  activityType?: string; activityDetail?: ActivityDetail | null
 }
 export type SessionOutcome =
   | { status: "planned"; workout: null; skipReason: null }
@@ -183,9 +238,14 @@ const metricsBySport = {
   strength: ["sessions", "minutes"],
   cycling: ["minutes", "miles", "sessions"],
   swimming: ["minutes", "miles", "sessions"],
+  rowing: ["minutes", "sessions"],
+  skiing: ["minutes", "miles", "sessions"],
+  hiking: ["miles", "minutes", "sessions"],
   elliptical: ["minutes", "miles", "sessions"],
   stairmaster: ["minutes", "miles", "sessions"],
+  conditioning: ["sessions", "minutes"],
   sports: ["sessions", "minutes"],
+  mobility: ["sessions", "minutes"],
   sauna: ["sessions", "minutes"],
 } as const satisfies Record<PlanSession["sport"], readonly VolumeMetric[]>
 

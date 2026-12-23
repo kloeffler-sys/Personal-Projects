@@ -2,18 +2,19 @@ import { Router, type IRouter } from "express";
 import { desc, eq, gte, lte, and } from "drizzle-orm";
 import { db, runsTable, liftSessionsTable, exercisesTable, liftSetsTable, trainingActivitiesTable } from "@workspace/db";
 import { GetRunStatsQueryParams, GetLiftStatsQueryParams } from "@workspace/api-zod";
-import { sportsLabel, stairStats, timedActivityNames } from "@workspace/planning";
+import { activityLabel, formatActivityDistance, stairStats } from "@workspace/planning";
 
 const router: IRouter = Router();
 
 function recentActivityLabel(activity: typeof trainingActivitiesTable.$inferSelect) {
-  const { activityType, distanceMiles } = activity;
-  if (activityType === "sports") return sportsLabel(activity);
-  const name = timedActivityNames[activityType as keyof typeof timedActivityNames] ?? activityType;
+  const { activityType, activityDetail, distanceMiles, carriedWeightLbs } = activity;
+  const name = activityLabel(activityType, activity);
+  if (["sports", "sauna", "conditioning", "mobility"].includes(activityType)) return name;
   const stats = activityType === "stairmaster" ? stairStats(activity) : [];
-  if (!stats.length && Number(distanceMiles) > 0 && activityType !== "sauna") {
-    stats.push(Number(distanceMiles) + " mi");
+  if (!stats.length && Number(distanceMiles) > 0) {
+    stats.push(formatActivityDistance(Number(distanceMiles), activityType, activityDetail));
   }
+  if (activityDetail === "ruck" && carriedWeightLbs != null) stats.push(carriedWeightLbs + " lb");
   return [name, ...stats].join(" · ");
 }
 

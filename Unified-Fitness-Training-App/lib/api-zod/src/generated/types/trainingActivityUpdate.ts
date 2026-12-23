@@ -5,6 +5,7 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { ActivityDetail } from './activityDetail';
 import type { SportSession } from './sportSession';
 import type { SportType } from './sportType';
 import type { TrainingActivityUpdateActivityType } from './trainingActivityUpdateActivityType';
@@ -21,6 +22,14 @@ export interface TrainingActivityUpdate {
   competition?: boolean;
   date?: string;
   activityType?: TrainingActivityUpdateActivityType;
+  activityDetail?: ActivityDetail | null;
+  /**
+     * Only stored for a ruck.
+     * @minimum 0.1
+     * @maximum 500
+     * @nullable
+     */
+  carriedWeightLbs?: number | null;
   sportType?: SportType | null;
   /**
      * Optional trimmed name for Other.

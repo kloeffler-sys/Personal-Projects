@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { CalendarDays, Copy, Plus, Trash2 } from "lucide-react"
-import { addDays, allowsDistance, plannedRunTypes, programmingWindow, sportsLabel, type Cadence, type PlanSession } from "@workspace/planning"
+import { activityLabel, addDays, allowsDistance, plannedRunTypes, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
+import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { SportsFields } from "@/components/sports-fields"
 import { Button } from "@/components/ui/button"
 import { CompetitionField } from "@/components/competition-field"
@@ -14,7 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { sportNames, types, type Sport } from "@/workout/model"
 import {
-  addSessionToDay, changeRunType, changeSessionSport, changeSportsDetails, duplicateSession, firstInvalidSession, scheduleCells,
+  addSessionToDay, changeActivityDetail, changeRunType, changeSessionSport, changeSportsDetails, duplicateSession, firstInvalidSession, scheduleCells,
   nextUnscheduledDay, selectedDay, sessionErrors, sessionsForDay,
 } from "@/lib/plan-days"
 import { trainingDate } from "@/lib/training"
@@ -223,7 +224,7 @@ export function PlanSchedule({
         {outside.map((session, index) => <li key={session.id} className="flex items-center justify-between gap-2 py-1">
           <div className="min-w-0">
             <p className="break-words font-medium">{session.title}</p>
-            <p className="text-xs text-muted-foreground">{shortDay(session.date)} · {session.sport === "sports" ? sportsLabel(session) : sportNames[session.sport]} · {saved.get(session.id)?.status}</p>
+            <p className="text-xs text-muted-foreground">{shortDay(session.date)} · {activityLabel(session.sport, session)} · {saved.get(session.id)?.status}</p>
           </div>
           <DuplicateButton number={onDay.length + index + 1} onClick={() => copySession(session)} />
         </li>)}
@@ -339,6 +340,8 @@ function SessionEditor({ session, number, from, to, onChange, onRemove, onDuplic
           {types.map(type => <option key={type} value={type}>{sportNames[type]}</option>)}
         </select>
       </label>
+      <ActivityTypePicker sport={session.sport} value={session.activityDetail}
+        onChange={detail => onChange(changeActivityDetail(session, detail, nameEdited))} />
       {session.sport === "sports" && <div className="col-span-full">
         <SportsFields optional value={session} onChange={details => onChange(changeSportsDetails(session, details, nameEdited))} />
       </div>}
@@ -357,7 +360,7 @@ function SessionEditor({ session, number, from, to, onChange, onRemove, onDuplic
           aria-invalid={!!errors.durationMinutes} aria-describedby={errors.durationMinutes ? prefix + "-minutes-error" : undefined}
           onChange={e => onChange({ ...session, durationMinutes: e.target.value ? Number(e.target.value) : undefined })} />
       </label>
-      {allowsDistance(session.sport) && <label className="min-w-0 space-y-1 text-xs">Distance (mi)
+      {allowsDistance(session.sport, session.activityDetail) && <label className="min-w-0 space-y-1 text-xs">Distance (mi)
         <Input id={prefix + "-distanceMiles"} type="number" inputMode="decimal" min="0.01" max="999.99" step="0.01"
           placeholder="Optional" value={session.distanceMiles ?? ""} aria-invalid={!!errors.distanceMiles}
           aria-describedby={errors.distanceMiles ? prefix + "-distance-error" : undefined}

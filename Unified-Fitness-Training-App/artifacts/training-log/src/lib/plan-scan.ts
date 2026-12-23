@@ -1,10 +1,11 @@
-import { sportTypes, type SportType, type SportSession } from "@workspace/planning"
+import { sportTypes, type ActivityDetail, type SportType, type SportSession } from "@workspace/planning"
 import type { Sport } from "../workout/model.ts"
 
 export type ScannedSession = {
   date: string
   time?: string
   sport: Sport
+  activityDetail?: ActivityDetail
   sportType?: SportType
   sportSession?: SportSession
   title: string
@@ -22,15 +23,38 @@ export type PlanScanSuggestion = {
 }
 
 export const maxPlanText = 50_000
-const sports: Record<Exclude<Sport, "sports">, RegExp> = {
+const sports = {
   run: /\b(?:runs?|running|jog(?:ging)?|marathon)\b/i,
   cycling: /\b(?:bike|biking|bicycle|cycling|cycle|ride|spin)\b/i,
   swimming: /\b(?:swim(?:ming)?|freestyle|backstroke)\b/i,
-  strength: /\b(?:strength|weights?|lifts?|lifting|squats?|bench press|deadlifts?|upper body|lower body|resistance training)\b/i,
+  strength: /\b(?:strength|weights?|lifts?|lifting|squats?|bench press|deadlifts?|upper body|lower body|resistance training|barbell rows?|walking lunges?|farmer['’]?s walks?)\b/i,
   elliptical: /\belliptical\b/i,
   stairmaster: /\bstair(?:master| climber| climbing|s)\b/i,
   sauna: /\bsauna\b/i,
 }
+
+// Check these after the existing workout names so "Easy run then yoga" stays a run.
+const crossTraining: [Sport, RegExp, ActivityDetail?][] = [
+  ["rowing", /\bindoor row(?:ing)?\b|\brow(?:er|[- ]?erg)\b/i, "indoor-row"],
+  ["rowing", /\bon[- ]water row(?:ing)?\b/i, "water-row"],
+  ["rowing", /\browing\b/i],
+  ["skiing", /\bski[- ]?erg\b/i, "ski-erg"],
+  ["skiing", /\bcross[- ]country ski(?:ing)?\b/i, "cross-country-ski"],
+  ["skiing", /\bdownhill ski(?:ing)?\b/i, "downhill-ski"],
+  ["skiing", /\bsnowboard(?:ing)?\b/i, "snowboard"],
+  ["skiing", /\bskiing\b/i],
+  ["hiking", /\bhik(?:e|ing)\b/i, "hike"],
+  ["hiking", /\bruck(?:ing)?\b/i, "ruck"],
+  ["hiking", /\bwalk(?:ing)?\b/i, "walk"],
+  ["mobility", /\byoga\b/i, "yoga"],
+  ["mobility", /\bmobility\b/i, "mobility"],
+  ["mobility", /\bpilates\b/i, "pilates"],
+  ["mobility", /\bstretching\b/i, "stretching"],
+  ["conditioning", /\bcrossfit\b/i, "crossfit"],
+  ["conditioning", /\bhyrox\b/i, "hyrox"],
+  ["conditioning", /\bhiit\b/i, "hiit"],
+  ["conditioning", /\bcircuit\b/i, "circuit"],
+]
 
 // Don't interpret "other" on its own as a sport, or override a run, ride or swim.
 const teamSports = sportTypes.filter(s => s.value !== "other").map(({ value }) => ({
@@ -143,7 +167,14 @@ export function parsePlanText(text: string, anchor?: string) {
     if (!found.length && /\b(?:5k|10k)\b/i.test(title)) found.push("run")
     const matches = found.length ? [] : teamSports.filter(({ pattern }) => pattern.test(title))
     const sportType = matches.length === 1 ? matches[0]?.value : undefined
+    const cross = found.length ? [] : crossTraining.filter(([, pattern]) => pattern.test(title))
+    const activityDetail = cross[0]?.[2]
+    if (matches.length > 1 || (matches.length && cross.length)) {
+      skipped++
+      continue
+    }
     if (sportType) found.push("sports")
+    else found.push(...new Set(cross.map(([sport]) => sport)))
     const key = date + "|" + (timed?.time ?? "") + "|" + title.toLowerCase()
     if (!date || found.length !== 1 || datePattern.test(title) || keys.has(key) || title.length > 120) {
       skipped++
@@ -152,7 +183,7 @@ export function parsePlanText(text: string, anchor?: string) {
     keys.add(key)
     const sportSession = /\bpractice\b/i.test(title) ? "practice" : /\bgame\b/i.test(title) ? "game" : undefined
     sessions.push({ date, time: timed?.time, sport: found[0], title, durationMinutes: duration(title),
-      ...(sportType && { sportType, sportSession }) })
+      ...(activityDetail && { activityDetail }), ...(sportType && { sportType, sportSession }) })
   }
   sessions.sort((a, b) => (a.date + (a.time ?? "")).localeCompare(b.date + (b.time ?? "")))
   const startDate = dayOne || sessions[0]?.date

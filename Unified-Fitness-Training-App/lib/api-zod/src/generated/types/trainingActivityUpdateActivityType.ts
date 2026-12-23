@@ -10,10 +10,15 @@ export type TrainingActivityUpdateActivityType = typeof TrainingActivityUpdateAc
 
 
 export const TrainingActivityUpdateActivityType = {
-  swimming: 'swimming',
   cycling: 'cycling',
+  swimming: 'swimming',
+  rowing: 'rowing',
+  skiing: 'skiing',
+  hiking: 'hiking',
   elliptical: 'elliptical',
   stairmaster: 'stairmaster',
+  conditioning: 'conditioning',
   sports: 'sports',
+  mobility: 'mobility',
   sauna: 'sauna',
 } as const;

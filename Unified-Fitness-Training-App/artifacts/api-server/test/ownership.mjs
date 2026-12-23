@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { activityDetails, metersToMiles, milesToMeters } from "../../../lib/planning/src/index.ts";
 
 // Run inside the disposable Postgres suite. A has existing data, B is a fresh
 // account. The callers carry separate session cookies and the trusted origin.
@@ -434,5 +435,112 @@ export async function testOwnership(t, { a, b }) {
     const converted = await patch(changed, { activityType: "stairmaster", ...readings });
     assert.deepEqual(counts(converted), counts(climb));
     assert.deepEqual(details(converted), [null, null, null]);
+  });
+
+  const activity = (activityType, fields = {}) => ({ date, activityType, durationMinutes: 30, ...fields });
+  const create = (activityType, fields) => post(b, "training-activities", activity(activityType, fields));
+  const recent = async id => (await request(b, "dashboard")).recentActivity
+    .find(item => item.type === "activity" && item.id === id);
+  const onCalendar = async id => (await request(b, month)).days[date].activities.find(row => row.id === id);
+  await t.test("each cross-training type belongs to one activity and is optional on create or edit", async () => {
+    for (const [sport, options] of Object.entries(activityDetails)) {
+      let row = await create(sport);
+      assert.equal(row.activityDetail, null);
+      for (const { value, label } of options) {
+        row = await patch(row, { activityDetail: value, carriedWeightLbs: 35 });
+        assert.equal(row.activityDetail, value);
+        assert.equal(row.carriedWeightLbs, value === "ruck" ? 35 : null);
+        assert.ok((await recent(row.id)).summary.startsWith(label));
+      }
+      const cleared = await patch(row, { activityDetail: null });
+      assert.equal(cleared.activityDetail, null);
+      assert.equal(cleared.carriedWeightLbs, null);
+    }
+    for (const [sport, activityDetail] of [["hiking", "indoor-row"], ["skiing", "sled"], ["cycling", "ruck"]]) {
+      await request(b, "training-activities", "POST", activity(sport, { activityDetail }), 400);
+      await patch(await create(sport), { activityDetail }, 400);
+    }
+  });
+
+  await t.test("only rucks retain carried weight, which stays private through edits and activity changes", async () => {
+    const fields = { activityDetail: "ruck", carriedWeightLbs: 35.5, distanceMiles: 5 };
+    const ruck = await create("hiking", fields);
+    const path = "training-activities/" + ruck.id;
+    assert.equal(ruck.carriedWeightLbs, 35.5);
+    assert.equal((await recent(ruck.id)).summary, "Ruck · 5 mi · 35.5 lb");
+    const day = await onCalendar(ruck.id);
+    assert.deepEqual([day.activityDetail, day.carriedWeightLbs, day.distanceMiles], ["ruck", 35.5, 5]);
+    await request(a, path, "GET", undefined, 404);
+    await request(a, path, "PATCH", { updatedAt: ruck.updatedAt, carriedWeightLbs: 20 }, 404);
+    assert.ok(!(await request(a, "training-activities")).some(row => row.id === ruck.id));
+    assert.ok(!(await request(a, month)).days[date].activities.some(row => row.id === ruck.id));
+    for (const carriedWeightLbs of [0, -1, 0.01, 1.25, 500.1, "15"]) {
+      await request(b, "training-activities", "POST", activity("hiking", { ...fields, carriedWeightLbs }), 400);
+      await patch(ruck, { carriedWeightLbs }, 400);
+    }
+    await patch(ruck, { activityType: "skiing", activityDetail: "ruck" }, 400);
+    assert.deepEqual(await request(b, path), ruck);
+    const kept = await patch(ruck, { notes: "Pack" });
+    assert.equal(kept.carriedWeightLbs, 35.5);
+    assert.equal(kept.activityDetail, "ruck");
+    const minimum = await patch(kept, { carriedWeightLbs: 0.1 });
+    assert.equal(minimum.carriedWeightLbs, 0.1);
+    const maximum = await patch(minimum, { carriedWeightLbs: 500 });
+    assert.equal(maximum.carriedWeightLbs, 500);
+    const cleared = await patch(maximum, { carriedWeightLbs: null });
+    assert.equal(cleared.carriedWeightLbs, null);
+    assert.equal(cleared.activityDetail, "ruck");
+    const restored = await patch(cleared, { carriedWeightLbs: 25 });
+    const hike = await patch(restored, { activityDetail: "hike" });
+    assert.equal(hike.carriedWeightLbs, null);
+    const other = await patch(hike, { activityType: "cycling", carriedWeightLbs: 20 });
+    assert.equal(other.activityDetail, null);
+    assert.equal(other.carriedWeightLbs, null);
+    const back = await patch(other, { activityType: "hiking", ...fields });
+    assert.equal(back.activityDetail, "ruck");
+    assert.equal(back.carriedWeightLbs, 35.5);
+    const switched = await patch(back, { activityType: "skiing" });
+    assert.equal(switched.activityDetail, null);
+    assert.equal(switched.carriedWeightLbs, null);
+    assert.equal((await create("hiking", { activityDetail: "walk", carriedWeightLbs: 35 })).carriedWeightLbs, null);
+  });
+
+  await t.test("row and SkiErg distances survive storage and reload at meter precision", async () => {
+    for (const [sport, activityDetail] of [["rowing", "indoor-row"], ["skiing", "ski-erg"]]) {
+      for (const meters of [500, 2000, 5000, 21097]) {
+        const distanceMiles = metersToMiles(meters);
+        const row = await create(sport, { activityDetail, distanceMiles });
+        const saved = await request(b, "training-activities/" + row.id);
+        assert.equal(saved.distanceMiles, distanceMiles);
+        assert.equal(milesToMeters(saved.distanceMiles), meters);
+        assert.equal((await onCalendar(row.id)).distanceMiles, distanceMiles);
+        assert.equal((await recent(row.id)).summary, (sport === "rowing" ? "Indoor row" : "SkiErg") +
+          " · " + meters.toLocaleString("en-US") + " m");
+      }
+    }
+    const dashboard = await request(b, "dashboard");
+    assert.equal(dashboard.runMileageThisWeek, 0);
+    assert.equal(dashboard.tonnageThisWeek, 0);
+  });
+
+  await t.test("a planned hike accepts a ruck and permits type changes while the activity stays linked", async () => {
+    const session = { id: randomUUID(), title: "Hike", sport: "hiking", activityDetail: "hike", date };
+    const plan = await post(b, "plans", {
+      name: "Trails", startDate: date, totalWeeks: 1,
+      phases: [{ phaseName: "Base", weekStart: 1, weekEnd: 1 }],
+      programming: { interval: "day", weeks: 1, sessions: [session] },
+    });
+    const path = "plans/" + plan.id;
+    const link = path + "/sessions/" + session.id + "/link";
+    const ruck = await create("hiking", { activityDetail: "ruck", carriedWeightLbs: 35 });
+    await request(b, link, "PUT", { kind: "activity", workoutId: ruck.id }, 204);
+    const linked = async () => (await request(b, path)).programming.sessions[0].workout;
+    assert.equal((await linked()).activityDetail, "ruck");
+    const walk = await patch(ruck, { activityDetail: "walk" });
+    assert.equal(walk.carriedWeightLbs, null);
+    assert.equal((await linked()).activityDetail, "walk");
+    assert.equal((await patch(walk, { activityType: "rowing" }, 409)).code, "linked_sport");
+    await request(b, link, "DELETE", undefined, 204);
+    assert.equal((await patch(walk, { activityType: "rowing" })).activityDetail, null);
   });
 }

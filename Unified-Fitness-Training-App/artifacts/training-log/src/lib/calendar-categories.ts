@@ -1,16 +1,21 @@
-import type { CalendarActivity, CalendarLift, CalendarRun } from "@workspace/api-client-react"
-import { sportsLabel, type PlanSession } from "@workspace/planning"
+import type { CalendarActivity, CalendarLift, CalendarMonthDays, CalendarRun } from "@workspace/api-client-react"
+import { activityLabel, timedActivityNames, type PlanSession } from "@workspace/planning"
 
 export const CATEGORIES = [
+  { key: "lift", label: "Lift", color: "#9B7BD4" },
   { key: "run", label: "Run", color: "#4FA3A5" },
   { key: "competition", label: "Race/Competition", color: "#D9534F" },
-  { key: "lift", label: "Lift", color: "#9B7BD4" },
-  { key: "swimming", label: "Swim", color: "#5AB4E5" },
-  { key: "cycling", label: "Bike", color: "#A8B060" },
-  { key: "elliptical", label: "Elliptical", color: "#D08BC4" },
-  { key: "stairmaster", label: "StairMaster", color: "#B98A6A" },
-  { key: "sports", label: "Sports", color: "#C257A8" },
-  { key: "sauna", label: "Sauna", color: "#E07B8A" },
+  { key: "cycling", label: timedActivityNames.cycling, color: "#A8B060" },
+  { key: "swimming", label: timedActivityNames.swimming, color: "#5AB4E5" },
+  { key: "rowing", label: timedActivityNames.rowing, color: "#397EAC" },
+  { key: "skiing", label: timedActivityNames.skiing, color: "#858DAD" },
+  { key: "hiking", label: timedActivityNames.hiking, color: "#7B9B4B" },
+  { key: "elliptical", label: timedActivityNames.elliptical, color: "#D08BC4" },
+  { key: "stairmaster", label: timedActivityNames.stairmaster, color: "#B98A6A" },
+  { key: "conditioning", label: timedActivityNames.conditioning, color: "#AF6B5A" },
+  { key: "sports", label: timedActivityNames.sports, color: "#C257A8" },
+  { key: "mobility", label: timedActivityNames.mobility, color: "#EAA29A" },
+  { key: "sauna", label: timedActivityNames.sauna, color: "#E07B8A" },
 ] as const
 
 const unknown = { key: "unknown", label: "Activity", color: "#7A7A7A" } as const
@@ -63,7 +68,7 @@ export function activityCategory(activityType: string) {
 }
 
 export function calendarActivityLabel(entry: CalendarActivity) {
-  return entry.activityType === "sports" ? sportsLabel(entry) : activityCategory(entry.activityType).label
+  return activityCategory(entry.activityType).key === "unknown" ? entry.activityType : activityLabel(entry.activityType, entry)
 }
 
 export function categoryFor(entry: CalendarRun | CalendarLift | CalendarActivity | PlanSession): CategoryKey {
@@ -71,4 +76,12 @@ export function categoryFor(entry: CalendarRun | CalendarLift | CalendarActivity
   if (entry.competition) return "competition"
   if ("sport" in entry) return sportCategory(entry.sport)
   return "activityType" in entry ? activityCategory(entry.activityType).key : "lift"
+}
+
+export function calendarLegend(days: CalendarMonthDays, planned: PlanSession[]) {
+  const present = new Set(planned.map(categoryFor))
+  for (const day of Object.values(days)) {
+    for (const entry of [...day.runs, ...day.lifts, ...day.activities]) present.add(categoryFor(entry))
+  }
+  return CATEGORIES.filter(category => present.has(category.key))
 }

@@ -10,6 +10,6 @@ import type { DashboardModality } from './dashboardModality';
 /**
  * Ordered dashboard selection. New profiles start with running and strength.
  * @minItems 1
- * @maxItems 8
+ * @maxItems 13
  */
 export type DashboardModalities = DashboardModality[];

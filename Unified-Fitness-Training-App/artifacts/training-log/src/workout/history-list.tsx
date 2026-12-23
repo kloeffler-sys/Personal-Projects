@@ -8,6 +8,8 @@ import {
 } from "@workspace/api-client-react"
 import { ArrowRight, ChevronDown, Repeat2, Search, Trash2 } from "lucide-react"
 import { ActivitySelect } from "@/components/activity-select"
+import { ActivityTypePicker } from "@/components/activity-type-picker"
+import { detailOptions, type ActivityDetail } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -25,6 +27,8 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
   const [, navigate] = useLocation()
   const { sport, expanded } = historySelection(params)
   const [search, setSearch] = useState("")
+  const [type, setType] = useState<ActivityDetail | null>(null)
+  const selectedType = detailOptions(sport).find(option => option.value === type)?.value
   const [deleting, setDeleting] = useState<HistoryItem | null>(null)
   const { toast } = useToast()
   const client = useQueryClient()
@@ -36,7 +40,7 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
   const loading = queries.some(query => query.isLoading)
   const items = useMemo(() => historyItems(lifts.data ?? [], runs.data ?? [], activities.data ?? []),
     [lifts.data, runs.data, activities.data])
-  const matches = items.filter(item => matchesHistory(item, sport, search))
+  const matches = items.filter(item => matchesHistory(item, sport, search, selectedType))
   const focused = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!loading && expanded) focused.current?.scrollIntoView({ block: "nearest" })
@@ -53,9 +57,10 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
   })
 
   return <>
-    <div className="flex flex-col gap-2 sm:flex-row">
-      <ActivitySelect includeAll value={sport} onValueChange={value => navigate(historyUrl(value), { replace: true })}
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <ActivitySelect includeAll value={sport} onValueChange={value => { setType(null); navigate(historyUrl(value), { replace: true }) }}
         className="h-11 w-full shrink-0 rounded-xl sm:w-48" />
+      <ActivityTypePicker sport={sport} value={selectedType} onChange={setType} />
       <label className="relative block min-w-0 flex-1">
         <Search className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
         <Input aria-label="Search workouts" type="search" className="h-11 rounded-xl pl-10" placeholder="Search workouts, exercises or dates"
@@ -71,7 +76,7 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
           {search || sport !== "all" ? <>
             <p className="font-semibold">No matching workouts</p>
             <button className="mt-1 text-sm font-semibold text-primary hover:underline"
-              onClick={() => { setSearch(""); navigate(historyUrl("all"), { replace: true }) }}>Clear filters</button>
+              onClick={() => { setSearch(""); setType(null); navigate(historyUrl("all"), { replace: true }) }}>Clear filters</button>
           </> : <>
             <p className="font-semibold">No saved workouts yet</p>
             <p className="mt-1 text-sm text-muted-foreground">Finish a workout or log an activity to see it here.</p>

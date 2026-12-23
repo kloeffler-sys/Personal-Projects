@@ -778,7 +778,7 @@ export const GetExerciseNamesResponse = zod.array(GetExerciseNamesResponseItem)
  */
 export const getTrainingProfileResponseDisplayNameMax = 60;
 
-export const getTrainingProfileResponseDashboardModalitiesMax = 8;
+export const getTrainingProfileResponseDashboardModalitiesMax = 13;
 
 export const getTrainingProfileResponseTrainingDaysPerWeekMax = 7;
 
@@ -787,7 +787,7 @@ export const getTrainingProfileResponseTrainingDaysPerWeekMax = 7;
 export const GetTrainingProfileResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(getTrainingProfileResponseDisplayNameMax).nullable(),
-  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sports', 'sauna'])).min(1).max(getTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(getTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
   "notificationPreferences": zod.object({
   "workoutReminders": zod.boolean(),
   "activityImports": zod.boolean(),
@@ -795,7 +795,7 @@ export const GetTrainingProfileResponse = zod.object({
 }).describe('All three preferences start off. Saving preferences does not send notifications.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
-  "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna'])),
+  "favoriteModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])),
   "trainingDaysPerWeek": zod.number().min(1).max(getTrainingProfileResponseTrainingDaysPerWeekMax),
   "goalDescription": zod.string().nullish(),
   "updatedAt": zod.string()
@@ -807,7 +807,7 @@ export const GetTrainingProfileResponse = zod.object({
  */
 export const updateTrainingProfileBodyDisplayNameMax = 60;
 
-export const updateTrainingProfileBodyDashboardModalitiesMax = 8;
+export const updateTrainingProfileBodyDashboardModalitiesMax = 13;
 
 export const updateTrainingProfileBodyTrainingDaysPerWeekMax = 7;
 
@@ -815,17 +815,17 @@ export const updateTrainingProfileBodyTrainingDaysPerWeekMax = 7;
 
 export const UpdateTrainingProfileBody = zod.object({
   "displayName": zod.string().max(updateTrainingProfileBodyDisplayNameMax).nullish().describe('Trimmed on save. A blank or null name clears the display name.'),
-  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sports', 'sauna'])).min(1).max(updateTrainingProfileBodyDashboardModalitiesMax).optional().describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateTrainingProfileBodyDashboardModalitiesMax).optional().describe('Ordered dashboard selection. New profiles start with running and strength.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
-  "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna'])),
+  "favoriteModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])),
   "trainingDaysPerWeek": zod.number().min(1).max(updateTrainingProfileBodyTrainingDaysPerWeekMax),
   "goalDescription": zod.string().nullish()
 })
 
 export const updateTrainingProfileResponseDisplayNameMax = 60;
 
-export const updateTrainingProfileResponseDashboardModalitiesMax = 8;
+export const updateTrainingProfileResponseDashboardModalitiesMax = 13;
 
 export const updateTrainingProfileResponseTrainingDaysPerWeekMax = 7;
 
@@ -834,7 +834,7 @@ export const updateTrainingProfileResponseTrainingDaysPerWeekMax = 7;
 export const UpdateTrainingProfileResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(updateTrainingProfileResponseDisplayNameMax).nullable(),
-  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sports', 'sauna'])).min(1).max(updateTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
   "notificationPreferences": zod.object({
   "workoutReminders": zod.boolean(),
   "activityImports": zod.boolean(),
@@ -842,7 +842,7 @@ export const UpdateTrainingProfileResponse = zod.object({
 }).describe('All three preferences start off. Saving preferences does not send notifications.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
-  "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna'])),
+  "favoriteModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])),
   "trainingDaysPerWeek": zod.number().min(1).max(updateTrainingProfileResponseTrainingDaysPerWeekMax),
   "goalDescription": zod.string().nullish(),
   "updatedAt": zod.string()
@@ -852,17 +852,17 @@ export const UpdateTrainingProfileResponse = zod.object({
 /**
  * @summary Save dashboard modalities without changing training preferences
  */
-export const updateDashboardSettingsBodyDashboardModalitiesMax = 8;
+export const updateDashboardSettingsBodyDashboardModalitiesMax = 13;
 
 
 
 export const UpdateDashboardSettingsBody = zod.object({
-  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sports', 'sauna'])).min(1).max(updateDashboardSettingsBodyDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.')
+  "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateDashboardSettingsBodyDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.')
 })
 
 export const updateDashboardSettingsResponseDisplayNameMax = 60;
 
-export const updateDashboardSettingsResponseDashboardModalitiesMax = 8;
+export const updateDashboardSettingsResponseDashboardModalitiesMax = 13;
 
 export const updateDashboardSettingsResponseTrainingDaysPerWeekMax = 7;
 
@@ -871,7 +871,7 @@ export const updateDashboardSettingsResponseTrainingDaysPerWeekMax = 7;
 export const UpdateDashboardSettingsResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(updateDashboardSettingsResponseDisplayNameMax).nullable(),
-  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sports', 'sauna'])).min(1).max(updateDashboardSettingsResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateDashboardSettingsResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
   "notificationPreferences": zod.object({
   "workoutReminders": zod.boolean(),
   "activityImports": zod.boolean(),
@@ -879,7 +879,7 @@ export const UpdateDashboardSettingsResponse = zod.object({
 }).describe('All three preferences start off. Saving preferences does not send notifications.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
-  "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna'])),
+  "favoriteModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])),
   "trainingDaysPerWeek": zod.number().min(1).max(updateDashboardSettingsResponseTrainingDaysPerWeekMax),
   "goalDescription": zod.string().nullish(),
   "updatedAt": zod.string()
@@ -897,7 +897,7 @@ export const UpdateNotificationPreferencesBody = zod.object({
 
 export const updateNotificationPreferencesResponseDisplayNameMax = 60;
 
-export const updateNotificationPreferencesResponseDashboardModalitiesMax = 8;
+export const updateNotificationPreferencesResponseDashboardModalitiesMax = 13;
 
 export const updateNotificationPreferencesResponseTrainingDaysPerWeekMax = 7;
 
@@ -906,7 +906,7 @@ export const updateNotificationPreferencesResponseTrainingDaysPerWeekMax = 7;
 export const UpdateNotificationPreferencesResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(updateNotificationPreferencesResponseDisplayNameMax).nullable(),
-  "dashboardModalities": zod.array(zod.enum(['running', 'strength', 'cycling', 'swimming', 'elliptical', 'stairmaster', 'sports', 'sauna'])).min(1).max(updateNotificationPreferencesResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
+  "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateNotificationPreferencesResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
   "notificationPreferences": zod.object({
   "workoutReminders": zod.boolean(),
   "activityImports": zod.boolean(),
@@ -914,7 +914,7 @@ export const UpdateNotificationPreferencesResponse = zod.object({
 }).describe('All three preferences start off. Saving preferences does not send notifications.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
   "focusAreas": zod.array(zod.enum(['Endurance', 'Strength', 'Speed', 'Power', 'Hypertrophy'])),
-  "favoriteModalities": zod.array(zod.enum(['running', 'strength', 'swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna'])),
+  "favoriteModalities": zod.array(zod.enum(['strength', 'running', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])),
   "trainingDaysPerWeek": zod.number().min(1).max(updateNotificationPreferencesResponseTrainingDaysPerWeekMax),
   "goalDescription": zod.string().nullish(),
   "updatedAt": zod.string()
@@ -928,6 +928,10 @@ export const ListTrainingActivitiesQueryParams = zod.object({
   "dateFrom": zod.coerce.string().optional(),
   "dateTo": zod.coerce.string().optional()
 })
+
+export const listTrainingActivitiesResponseCarriedWeightLbsMin = 0.1;
+export const listTrainingActivitiesResponseCarriedWeightLbsMax = 500;
+export const listTrainingActivitiesResponseCarriedWeightLbsMultipleOf = 0.1;
 
 export const listTrainingActivitiesResponseSportNameMax = 40;
 
@@ -945,7 +949,9 @@ export const ListTrainingActivitiesResponseItem = zod.object({
   "competition": zod.boolean(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
-  "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna']),
+  "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
+  "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "carriedWeightLbs": zod.number().min(listTrainingActivitiesResponseCarriedWeightLbsMin).max(listTrainingActivitiesResponseCarriedWeightLbsMax).multipleOf(listTrainingActivitiesResponseCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(listTrainingActivitiesResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
@@ -967,6 +973,10 @@ export const ListTrainingActivitiesResponse = zod.array(ListTrainingActivitiesRe
  */
 export const createTrainingActivityBodyDurationSecondsMax = 2147483647;
 export const createTrainingActivityBodyDurationSecondsMultipleOf = 1;
+
+export const createTrainingActivityBodyCarriedWeightLbsMin = 0.1;
+export const createTrainingActivityBodyCarriedWeightLbsMax = 500;
+export const createTrainingActivityBodyCarriedWeightLbsMultipleOf = 0.1;
 
 export const createTrainingActivityBodySportNameMax = 40;
 
@@ -992,7 +1002,9 @@ export const CreateTrainingActivityBody = zod.object({
   "durationSeconds": zod.number().min(1).max(createTrainingActivityBodyDurationSecondsMax).multipleOf(createTrainingActivityBodyDurationSecondsMultipleOf).nullish(),
   "competition": zod.boolean().optional(),
   "date": zod.string(),
-  "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna']),
+  "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
+  "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "carriedWeightLbs": zod.number().min(createTrainingActivityBodyCarriedWeightLbsMin).max(createTrainingActivityBodyCarriedWeightLbsMax).multipleOf(createTrainingActivityBodyCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(createTrainingActivityBodySportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
@@ -1003,6 +1015,10 @@ export const CreateTrainingActivityBody = zod.object({
   "rpe": zod.number().min(1).max(createTrainingActivityBodyRpeMax).multipleOf(createTrainingActivityBodyRpeMultipleOf).nullish(),
   "notes": zod.string().nullish()
 })
+
+export const createTrainingActivityResponseCarriedWeightLbsMin = 0.1;
+export const createTrainingActivityResponseCarriedWeightLbsMax = 500;
+export const createTrainingActivityResponseCarriedWeightLbsMultipleOf = 0.1;
 
 export const createTrainingActivityResponseSportNameMax = 40;
 
@@ -1020,7 +1036,9 @@ export const CreateTrainingActivityResponse = zod.object({
   "competition": zod.boolean(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
-  "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna']),
+  "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
+  "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "carriedWeightLbs": zod.number().min(createTrainingActivityResponseCarriedWeightLbsMin).max(createTrainingActivityResponseCarriedWeightLbsMax).multipleOf(createTrainingActivityResponseCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(createTrainingActivityResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
@@ -1042,6 +1060,10 @@ export const GetTrainingActivityParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const getTrainingActivityResponseCarriedWeightLbsMin = 0.1;
+export const getTrainingActivityResponseCarriedWeightLbsMax = 500;
+export const getTrainingActivityResponseCarriedWeightLbsMultipleOf = 0.1;
+
 export const getTrainingActivityResponseSportNameMax = 40;
 
 export const getTrainingActivityResponseFloorsClimbedMax = 9999;
@@ -1058,7 +1080,9 @@ export const GetTrainingActivityResponse = zod.object({
   "competition": zod.boolean(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
-  "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna']),
+  "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
+  "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "carriedWeightLbs": zod.number().min(getTrainingActivityResponseCarriedWeightLbsMin).max(getTrainingActivityResponseCarriedWeightLbsMax).multipleOf(getTrainingActivityResponseCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(getTrainingActivityResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
@@ -1084,6 +1108,10 @@ export const UpdateTrainingActivityParams = zod.object({
 export const updateTrainingActivityBodyDurationSecondsMax = 2147483647;
 export const updateTrainingActivityBodyDurationSecondsMultipleOf = 1;
 
+export const updateTrainingActivityBodyCarriedWeightLbsMin = 0.1;
+export const updateTrainingActivityBodyCarriedWeightLbsMax = 500;
+export const updateTrainingActivityBodyCarriedWeightLbsMultipleOf = 0.1;
+
 export const updateTrainingActivityBodySportNameMax = 40;
 
 export const updateTrainingActivityBodyFloorsClimbedMax = 9999;
@@ -1108,7 +1136,9 @@ export const UpdateTrainingActivityBody = zod.object({
   "durationSeconds": zod.number().min(1).max(updateTrainingActivityBodyDurationSecondsMax).multipleOf(updateTrainingActivityBodyDurationSecondsMultipleOf).nullish(),
   "competition": zod.boolean().optional(),
   "date": zod.string().optional(),
-  "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna']).optional(),
+  "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']).optional(),
+  "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "carriedWeightLbs": zod.number().min(updateTrainingActivityBodyCarriedWeightLbsMin).max(updateTrainingActivityBodyCarriedWeightLbsMax).multipleOf(updateTrainingActivityBodyCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(updateTrainingActivityBodySportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
@@ -1119,6 +1149,10 @@ export const UpdateTrainingActivityBody = zod.object({
   "rpe": zod.number().min(1).max(updateTrainingActivityBodyRpeMax).multipleOf(updateTrainingActivityBodyRpeMultipleOf).nullish(),
   "notes": zod.string().nullish()
 })
+
+export const updateTrainingActivityResponseCarriedWeightLbsMin = 0.1;
+export const updateTrainingActivityResponseCarriedWeightLbsMax = 500;
+export const updateTrainingActivityResponseCarriedWeightLbsMultipleOf = 0.1;
 
 export const updateTrainingActivityResponseSportNameMax = 40;
 
@@ -1136,7 +1170,9 @@ export const UpdateTrainingActivityResponse = zod.object({
   "competition": zod.boolean(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
-  "activityType": zod.enum(['swimming', 'cycling', 'elliptical', 'stairmaster', 'sports', 'sauna']),
+  "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
+  "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "carriedWeightLbs": zod.number().min(updateTrainingActivityResponseCarriedWeightLbsMin).max(updateTrainingActivityResponseCarriedWeightLbsMax).multipleOf(updateTrainingActivityResponseCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(updateTrainingActivityResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),
@@ -1172,6 +1208,10 @@ export const GetCalendarQueryParams = zod.object({
   "year": zod.coerce.number().optional(),
   "month": zod.coerce.number().min(1).max(getCalendarQueryMonthMax).optional()
 })
+
+export const getCalendarResponseDaysActivitiesItemCarriedWeightLbsMin = 0.1;
+export const getCalendarResponseDaysActivitiesItemCarriedWeightLbsMax = 500;
+export const getCalendarResponseDaysActivitiesItemCarriedWeightLbsMultipleOf = 0.1;
 
 export const getCalendarResponseDaysActivitiesItemSportNameMax = 40;
 
@@ -1210,6 +1250,8 @@ export const GetCalendarResponse = zod.object({
   "activities": zod.array(zod.object({
   "id": zod.number(),
   "activityType": zod.string(),
+  "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "carriedWeightLbs": zod.number().min(getCalendarResponseDaysActivitiesItemCarriedWeightLbsMin).max(getCalendarResponseDaysActivitiesItemCarriedWeightLbsMax).multipleOf(getCalendarResponseDaysActivitiesItemCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(getCalendarResponseDaysActivitiesItemSportNameMax).nullish().describe('Optional trimmed name for Other.'),
   "sportSession": zod.union([zod.enum(['practice', 'game']),zod.null()]).optional(),

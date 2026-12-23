@@ -11,14 +11,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/hooks/use-toast"
 import { ProfileIcon } from "@/components/dashboard-settings"
+import { profileModality, sportNames, types } from "@/workout/model"
 
 const focusOptions: TrainingProfileInput["focusAreas"] = ["Endurance", "Strength", "Speed", "Power", "Hypertrophy"]
-const modalities: { value: TrainingProfileInput["favoriteModalities"][number]; label: string }[] = [
-  { value: "running", label: "Running" }, { value: "strength", label: "Strength" },
-  { value: "swimming", label: "Swimming" }, { value: "cycling", label: "Cycling" },
-  { value: "elliptical", label: "Elliptical" }, { value: "stairmaster", label: "StairMaster" },
-  { value: "sports", label: "Sports" }, { value: "sauna", label: "Sauna / heat" },
-]
+const modalities = types.map(sport => ({ value: profileModality(sport), label: sportNames[sport] }))
 
 export default function Profile() {
   const { data: profile, isLoading, isError, refetch } = useGetTrainingProfile()
@@ -84,7 +80,10 @@ function ProfileForm({ profile }: { profile: TrainingProfile }) {
       </CardContent>
     </Card>
     <Card className="border-border/70">
-      <CardHeader><CardTitle className="flex items-center gap-2"><Heart className="size-4 text-muted-foreground" /> Favorite modalities</CardTitle></CardHeader>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><Heart className="size-4 text-muted-foreground" /> Favorite modalities</CardTitle>
+        <p className="text-sm text-muted-foreground">Quick start shows up to seven favorites in the order below.</p>
+      </CardHeader>
       <CardContent className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {modalities.map(({ value, label }) => <button key={value} type="button" data-testid={`toggle-modality-${value}`} aria-pressed={favoriteModalities.includes(value)} onClick={() => toggle(favoriteModalities, value, setFavoriteModalities)} className={`flex items-center justify-between rounded-xl border px-3 py-3 text-sm transition ${favoriteModalities.includes(value) ? "border-primary/50 bg-primary/10 text-action-selected" : "border-border/60 text-muted-foreground hover:text-foreground"}`}><span>{label}</span>{favoriteModalities.includes(value) && <Check className="size-4 text-primary" />}</button>)}
       </CardContent>

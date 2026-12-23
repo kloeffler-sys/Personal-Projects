@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { metersToMiles } from "@workspace/planning"
 import { activityRecords, recordSports, swimPaceSeconds, weeklyStats } from "../src/lib/activity-stats.ts"
 import { activityRange } from "../src/lib/dashboard-activities.ts"
 
@@ -58,7 +59,7 @@ test("Sports trends group games, practices and case-insensitive custom names ins
   assert.equal(weeklyStats(data, "sports", 8, today).bySport.find(s => s.label === "Rugby").sessions, 1)
   assert.ok(!recordSports.includes("sports"))
   assert.deepEqual(activityRecords(data, "sports", today), {
-    sessionCount: 0, duration: null, distance: null, speed: null, floors: null, steps: null,
+    sessionCount: 0, duration: null, distance: null, speed: null, floors: null, steps: null, heaviestRuck: null,
   })
 })
 
@@ -121,19 +122,60 @@ test("time-only sessions work without inventing distance, speed or climbing reco
   }
 })
 
+test("skiing totals include SkiErg miles, but snow distance and speed records exclude them", () => {
+  const today = "2026-12-23"
+  const ski = (activityDetail, duration, miles) => ({ ...entry("skiing", today, duration, miles), activityDetail })
+  const erg = ski("ski-erg", 900, metersToMiles(5000))
+  const data = [ski("cross-country-ski", 1000, 2), ski("snowboard", 300, 1), erg]
+  const stats = weeklyStats(data, "skiing", 1, today)
+  assert.equal(stats.distanceMiles, 3 + erg.distanceMiles)
+  assert.equal(stats.distanceCount, 3)
+  assert.equal(stats.totalSeconds, 2200)
+  assert.deepEqual(stats.bySport.map(s => s.label), ["Cross-country ski", "SkiErg", "Snowboard"])
+  const records = activityRecords(data, "skiing", today)
+  assert.equal(records.distance.value, 2)
+  assert.equal(records.speed.value, 12)
+  assert.equal(activityRecords([erg], "skiing", today).distance, null)
+  assert.equal(activityRecords([erg], "skiing", today).speed, null)
+})
+
+test("rowing uses 500 m splits and only rucks qualify for heaviest pack", () => {
+  const today = "2026-12-23"
+  const rowing = activityRecords([entry("rowing", today, 480, metersToMiles(2000)),
+    entry("rowing", today, 121, metersToMiles(500))], "rowing", today)
+  assert.equal(Math.round(500 / rowing.speed.value), 120)
+  const pack = (activityDetail, carriedWeightLbs) => ({ ...entry("hiking", today, 1800, 2), activityDetail, carriedWeightLbs })
+  const hikes = [pack("walk", 80), pack("hike", 70), pack("ruck", 35.5), pack("ruck", 20)]
+  assert.deepEqual(activityRecords(hikes, "hiking", today).heaviestRuck, { value: 35.5, date: today })
+  assert.equal(activityRecords(hikes.slice(0, 2), "hiking", today).heaviestRuck, null)
+})
+
+test("mobility and conditioning group logged types by time without distance or records", () => {
+  const today = "2026-12-23"
+  for (const [sport, first, second] of [["mobility", "yoga", "pilates"], ["conditioning", "hyrox", "hiit"]]) {
+    const data = [first, second, first, null].map(activityDetail => ({ ...entry(sport, today, 600, 1), activityDetail }))
+    const stats = weeklyStats(data, sport, 1, today)
+    assert.equal(stats.sessionCount, 4)
+    assert.equal(stats.totalSeconds, 2400)
+    assert.equal(stats.distanceCount, 0)
+    assert.deepEqual(stats.bySport.map(s => s.seconds), [1200, 600])
+    assert.equal(activityRecords(data, sport, today).sessionCount, 0)
+  }
+})
+
 test("sauna stays in progress trends but is excluded from the PR picker and all records", () => {
   const data = [
     entry("sauna", "2026-01-05", 700, 1),
     entry("sauna", "2026-01-03", null, null, 12),
     entry("sauna", "2025-12-30", 120),
   ]
-  assert.deepEqual(recordSports, ["strength", "run", "cycling", "swimming", "elliptical", "stairmaster"])
+  assert.deepEqual(recordSports, ["strength", "run", "cycling", "swimming", "rowing", "skiing", "hiking", "elliptical", "stairmaster"])
   const trends = weeklyStats(data, "sauna", 4, "2026-01-05")
   assert.equal(trends.sessionCount, 3)
   assert.equal(trends.totalSeconds, 1540)
   assert.equal(trends.distanceCount, 0)
   assert.ok(trends.weeks.every(week => week.distanceMiles === 0))
   assert.deepEqual(activityRecords(data, "sauna", "2026-01-05"), {
-    sessionCount: 0, duration: null, distance: null, speed: null, floors: null, steps: null,
+    sessionCount: 0, duration: null, distance: null, speed: null, floors: null, steps: null, heaviestRuck: null,
   })
 })

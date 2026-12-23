@@ -1,4 +1,4 @@
-import { sportTypes, type SportType, type SportsDetails } from "@workspace/planning"
+import { sportTypes, type ActivityDetail, type SportType, type SportsDetails } from "@workspace/planning"
 import type { Sport } from "../workout/model.ts"
 import { localDateInput } from "./training.ts"
 
@@ -9,6 +9,7 @@ export type DeviceSession = SportsDetails & {
   startTime: string
   date: string
   sport: DeviceSport | null
+  activityDetail?: ActivityDetail | null
   sportLabel: string
   durationSeconds: number
   distanceMeters?: number
@@ -31,7 +32,9 @@ const sports = new Map<string, SportType>([
 ])
 for (const { value } of sportTypes) if (value !== "other") sports.set(key(value), value)
 
-export function deviceSport(label: string, subSport = ""): Pick<DeviceSession, "sport" | "sportType"> {
+type DeviceMatch = Pick<DeviceSession, "sport" | "sportType" | "activityDetail">
+
+export function deviceSport(label: string, subSport = ""): DeviceMatch {
   const parent = key(label)
   const sub = key(subSport)
   // FIT's ice, field and match modifiers have no meaning by themselves.
@@ -48,28 +51,51 @@ export function deviceSport(label: string, subSport = ""): Pick<DeviceSession, "
   }
   const sportType = sports.get(parent)
   if (sportType) return { sport: "sports", sportType }
-  return { sport: activity(sub) ?? activity(parent) }
+  // Specific FIT labels take precedence. Ambiguous modifiers like "backcountry"
+  // fall through to the parent, e.g. alpineSkiing or snowboarding.
+  return activity(sub) ?? activity(parent) ?? { sport: null }
 }
 
-function activity(label: string): DeviceSport | null {
+function activity(label: string): DeviceMatch | undefined {
   switch (label) {
     case "run": case "running": case "trailrun": case "trailrunning": case "trackrun":
     case "treadmill": case "treadmillrunning": case "indoorrun": case "indoorrunning": case "virtualrun":
     case "roadrunning": case "roadrun": case "outdoorrun": case "trackrunning":
-      return "run"
+      return { sport: "run" }
     case "cycling": case "biking": case "bicycling": case "bike": case "ride": case "spin":
     case "indoorcycling": case "roadcycling": case "mountainbiking": case "virtualride":
     case "indoorbike": case "indoorride": case "bikeride": case "gravelcycling": case "spinning":
-      return "cycling"
+      return { sport: "cycling" }
     case "swim": case "swimming": case "lapswimming": case "poolswimming": case "openwaterswimming":
     case "poolswim": case "openwaterswim":
-      return "swimming"
+      return { sport: "swimming" }
     case "weighttraining": case "weightlifting": case "strength": case "strengthtraining":
-      return "strength"
-    case "elliptical": case "ellipticaltrainer": return "elliptical"
+      return { sport: "strength" }
+    case "elliptical": case "ellipticaltrainer": return { sport: "elliptical" }
     case "stairclimbing": case "stairclimber": case "stairmaster": case "stairstepper":
-      return "stairmaster"
-    default: return null
+      return { sport: "stairmaster" }
+    case "rowing": return { sport: "rowing" }
+    case "indoorrowing": case "indoorrow": case "rowerg":
+      return { sport: "rowing", activityDetail: "indoor-row" }
+    case "waterrow": case "onwaterrow": case "outdoorrowing": case "onwaterrowing":
+      return { sport: "rowing", activityDetail: "water-row" }
+    case "skiing": return { sport: "skiing" }
+    case "crosscountryskiing": case "crosscountryski": case "skateskiing":
+      return { sport: "skiing", activityDetail: "cross-country-ski" }
+    case "alpineskiing": case "downhillski": case "downhillskiing":
+      return { sport: "skiing", activityDetail: "downhill-ski" }
+    case "snowboarding": case "snowboard": return { sport: "skiing", activityDetail: "snowboard" }
+    case "indoorskiing": case "skierg": return { sport: "skiing", activityDetail: "ski-erg" }
+    case "hike": case "hiking": return { sport: "hiking", activityDetail: "hike" }
+    case "ruck": case "rucking": return { sport: "hiking", activityDetail: "ruck" }
+    case "walk": case "walking": case "indoorwalking": case "casualwalking": case "speedwalking":
+      return { sport: "hiking", activityDetail: "walk" }
+    case "yoga": case "pilates": case "mobility": return { sport: "mobility", activityDetail: label }
+    case "flexibilitytraining": case "stretching": return { sport: "mobility", activityDetail: "stretching" }
+    case "conditioning": return { sport: "conditioning" }
+    case "hiit": case "amrap": case "emom": case "tabata": return { sport: "conditioning", activityDetail: "hiit" }
+    case "crossfit": case "hyrox": case "circuit": return { sport: "conditioning", activityDetail: label }
+    default: return undefined
   }
 }
 

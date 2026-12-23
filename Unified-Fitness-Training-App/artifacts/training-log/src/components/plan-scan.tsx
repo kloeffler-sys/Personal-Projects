@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { FileUp, LoaderCircle, ScanLine } from "lucide-react"
 import { useGetTrainingProfile } from "@workspace/api-client-react"
-import { sportsLabel } from "@workspace/planning"
+import { activityLabel } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { maxPlanText, parsePlanText, planFeedback, type PlanScanSuggestion, type ScannedSession } from "@/lib/plan-scan"
-import { sportNames } from "@/workout/model"
 
 export type { PlanScanSuggestion } from "@/lib/plan-scan"
 
@@ -157,7 +156,7 @@ function ScanReview({ onApply }: PlanScanProps) {
                       <span className="min-w-0">
                         <span className="block break-words text-sm">{session.title}</span>
                         <span className="block text-xs text-muted-foreground">
-                          {session.date}{session.time && " · " + session.time} · {session.sport === "sports" ? sportsLabel(session) : sportNames[session.sport]} · {session.durationMinutes ? session.durationMinutes + " min" : "Duration open"}
+                          {session.date}{session.time && " · " + session.time} · {activityLabel(session.sport, session)} · {session.durationMinutes ? session.durationMinutes + " min" : "Duration open"}
                         </span>
                       </span>
                     </label>

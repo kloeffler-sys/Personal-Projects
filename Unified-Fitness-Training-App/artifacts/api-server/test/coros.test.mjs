@@ -123,7 +123,8 @@ test("COROS previews preserve parent sports for FIT modifiers while keeping endu
   const encoder = new Encoder();
   const start = Utils.convertDateToDateTime(new Date("2026-10-04T00:30:00Z"));
   const pairs = [["hockey", "ice"], ["hockey", "field"], ["racket", "pickleball"], ["teamSport", "ultimate"],
-    ["soccer", "match"], ["running", "trail"], ["cycling", "road"], ["swimming", "openWater"]];
+    ["soccer", "match"], ["hiking", "rucking"], ["alpineSkiing", "backcountry"], ["snowboarding", "backcountry"],
+    ["running", "trail"], ["cycling", "road"], ["swimming", "openWater"]];
   for (const [i, [sport, subSport]] of pairs.entries()) {
     encoder.writeMesg({ mesgNum: Profile.MesgNum.SESSION, startTime: start + i * 600, sport, subSport, totalTimerTime: 600 });
   }
@@ -134,8 +135,8 @@ test("COROS previews preserve parent sports for FIT modifiers while keeping endu
     return [{ type: "resource", resource: { uri: "https://example.org/sports.fit", blob } }];
   });
   const activities = (await previewCoros(connection())).reverse();
-  assert.deepEqual(activities.slice(0, 5).map(row => [row.parentSport, row.sportLabel]), pairs.slice(0, 5));
-  assert.deepEqual(activities.slice(5).map(row => row.sportLabel), ["trailRunning", "cycling", "swimming"]);
+  assert.deepEqual(activities.slice(0, -3).map(row => [row.parentSport, row.sportLabel]), pairs.slice(0, -3));
+  assert.deepEqual(activities.slice(-3).map(row => row.sportLabel), ["trailRunning", "cycling", "swimming"]);
 });
 
 test("simultaneous previews share one refresh and preserve the rotating refresh token", async t => {

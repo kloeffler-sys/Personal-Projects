@@ -3,6 +3,7 @@ import { nextRevision, preserveImport, revision, staleEdit } from "../lib/sessio
 import { workoutDate } from "../lib/workout-date";
 import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { db, trainingActivitiesTable, planSessionLinksTable } from "@workspace/db";
+import { detailOptions } from "@workspace/planning";
 import {
   CreateTrainingActivityBody,
   CreateTrainingActivityResponse,
@@ -22,6 +23,7 @@ function ownedActivity(userId: number, id: number) {
 // Validate these fields after resolving the activity type. A partial edit may
 // omit the type, and switching activities must discard even stale inputs.
 const detailFields = {
+  activityDetail: true, carriedWeightLbs: true,
   sportType: true, sportName: true, sportSession: true, floorsClimbed: true, stepsClimbed: true,
 } as const;
 const detailBody = CreateTrainingActivityBody.pick(detailFields);
@@ -36,14 +38,21 @@ const editBody = UpdateTrainingActivityBody.omit(detailFields).extend({ updatedA
 function activityDetails(activityType: string, input: Record<string, unknown>, saved?: typeof trainingActivitiesTable.$inferSelect) {
   // Undefined keeps the stored value on PATCH. Explicit null clears it.
   const {
+    activityDetail = saved?.activityType === activityType ? saved.activityDetail : null,
+    carriedWeightLbs = saved?.carriedWeightLbs,
     sportType = saved?.sportType, sportName = saved?.sportName, sportSession = saved?.sportSession,
     floorsClimbed = saved?.floorsClimbed, stepsClimbed = saved?.stepsClimbed,
   } = input;
+  if (activityDetail != null && !detailOptions(activityType).some(option => option.value === activityDetail)) {
+    return { error: "Choose a type that belongs to this activity." };
+  }
   const sports = activityType === "sports";
   const stairs = activityType === "stairmaster";
   if (sports && !sportType) return { error: "Choose which sport you played." };
   const name = typeof sportName === "string" ? sportName.trim() || null : sportName;
   const result = detailBody.safeParse({
+    activityDetail,
+    carriedWeightLbs: activityDetail === "ruck" ? carriedWeightLbs ?? null : null,
     sportType: sports ? sportType : null,
     sportName: sports && sportType === "other" ? name ?? null : null,
     sportSession: sports && sportSession !== "" ? sportSession ?? null : null,
@@ -60,6 +69,8 @@ function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect
     durationSeconds: activity.durationSeconds,
     date: activity.date,
     activityType: activity.activityType,
+    activityDetail: activity.activityDetail,
+    carriedWeightLbs: activity.carriedWeightLbs,
     sportType: activity.sportType,
     sportName: activity.sportName,
     sportSession: activity.sportSession,

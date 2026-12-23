@@ -100,6 +100,8 @@ router.get("/calendar", async (req, res): Promise<void> => {
       id: activity.id,
       durationSeconds: activity.durationSeconds,
       activityType: activity.activityType,
+      activityDetail: activity.activityDetail,
+      carriedWeightLbs: activity.carriedWeightLbs,
       sportType: activity.sportType,
       sportName: activity.sportName,
       sportSession: activity.sportSession,

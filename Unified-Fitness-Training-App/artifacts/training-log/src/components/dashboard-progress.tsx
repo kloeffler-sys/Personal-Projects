@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import useEmblaCarousel from "embla-carousel-react"
+import { milesToMeters, usesMeters } from "@workspace/planning"
 import { Link } from "wouter"
 import {
   getListLiftSessionsQueryKey, getListRunsQueryKey, getListTrainingActivitiesQueryKey,
@@ -51,10 +52,10 @@ export function useDashboardProgress() {
 
 export type Progress = ReturnType<typeof useDashboardProgress>
 
-function formatAxis(value: number, stat: GlanceStat, minutes: boolean) {
+function formatAxis(value: number, stat: GlanceStat, minutes: boolean, meters: boolean) {
   const amount = (n: number) => Number(n.toFixed(2))
   if (stat === "seconds") return amount(value) + (minutes ? " min" : "s")
-  if (stat === "miles") return amount(value) + " mi"
+  if (stat === "miles") return meters ? value.toLocaleString("en-US") + " m" : amount(value) + " mi"
   const compact = value >= 1000 ? amount(value / 1000) + "k" : amount(value)
   return compact + " " + (stat === "volume" ? "lbs" : stat)
 }
@@ -62,8 +63,8 @@ function formatAxis(value: number, stat: GlanceStat, minutes: boolean) {
 const weekday = (day: string) => trainingDate(day).toLocaleDateString(undefined, { weekday: "short" })
 const fullDay = (day: string) => trainingDate(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
 
-function StatRow({ stats, selected, total, onSelect }: {
-  stats: GlanceStat[]; selected: GlanceStat; total: GlanceTotals; onSelect: (stat: GlanceStat) => void
+function StatRow({ modality, stats, selected, total, onSelect }: {
+  modality: DashboardModality; stats: GlanceStat[]; selected: GlanceStat; total: GlanceTotals; onSelect: (stat: GlanceStat) => void
 }) {
   const notes = stats.map(stat => coverageNote(stat, total)).filter(Boolean)
   return <div className="space-y-2 px-2 pb-1">
@@ -75,7 +76,7 @@ function StatRow({ stats, selected, total, onSelect }: {
             {statLabels[stat]}
             {active && stats.length > 1 && <Check aria-hidden className="size-3.5 shrink-0 text-action-selected" strokeWidth={3} />}
           </span>
-          <span className={cn("block font-mono font-semibold tabular-nums sm:text-lg", stats.length > 2 ? "text-sm" : "text-base")}>{statValue(stat, total, true)}</span>
+          <span className={cn("block font-mono font-semibold tabular-nums sm:text-lg", stats.length > 2 ? "text-sm" : "text-base")}>{statValue(stat, total, modality, true)}</span>
         </>
         if (stats.length === 1) return <div key={stat}>{content}</div>
         return <button key={stat} type="button" aria-pressed={active} disabled={!hasReading(stat, total)}
@@ -104,10 +105,11 @@ function ProgressCard({ modality, progress }: { modality: DashboardModality; pro
   const title = label + " " + statLabels[selected].toLowerCase()
   // Scale only the chart coordinates. Totals and tooltips keep exact seconds.
   const minutes = selected === "seconds" && days.some(day => day.seconds >= 60)
+  const meters = selected === "miles" && usesMeters(modality)
   const points = days.map(day => ({
     date: day.date,
-    value: hasReading(selected, day) ? day[selected] / (minutes ? 60 : 1) : null,
-    detail: [...stats.map(stat => hasReading(stat, day) ? statValue(stat, day) : coverageNote(stat, day)), sessionCount(day.sessions)].join(" · "),
+    value: !hasReading(selected, day) ? null : meters ? milesToMeters(day.miles) : day[selected] / (minutes ? 60 : 1),
+    detail: [...stats.map(stat => hasReading(stat, day) ? statValue(stat, day, modality) : coverageNote(stat, day)), sessionCount(day.sessions)].join(" · "),
   }))
   const description = points.map(point => fullDay(point.date) + " · " + point.detail).join(". ")
 
@@ -123,7 +125,7 @@ function ProgressCard({ modality, progress }: { modality: DashboardModality; pro
         {query.isLoading ? <Skeleton className="h-48 w-full" /> : query.isError ? (
           <p className="grid min-h-48 place-items-center px-4 text-center text-sm text-muted-foreground">{label} activity is unavailable right now.</p>
         ) : <>
-          <StatRow stats={stats} selected={selected} total={total} onSelect={setChoice} />
+          <StatRow modality={modality} stats={stats} selected={selected} total={total} onSelect={setChoice} />
           <div className="relative h-48 w-full" data-testid={testId} role="img"
             aria-label={`${title} by day for the last 7 days. ${description}`}>
             <ResponsiveContainer width="100%" height="100%">
@@ -131,8 +133,8 @@ function ProgressCard({ modality, progress }: { modality: DashboardModality; pro
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis dataKey="date" tickFormatter={weekday} interval={0} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false}
-                  allowDecimals={minutes || selected === "miles" || selected === "volume"}
-                  tickFormatter={value => formatAxis(value, selected, minutes)} width={selected === "floors" || selected === "steps" ? 78 : 64} />
+                  allowDecimals={minutes || (selected === "miles" && !meters) || selected === "volume"}
+                  tickFormatter={value => formatAxis(value, selected, minutes, meters)} width={selected === "floors" || selected === "steps" ? 78 : 64} />
                 <Tooltip filterNull={false} cursor={{ fill: "hsl(var(--muted))" }} content={({ active, label }) => {
                   const day = points.find(point => point.date === label)
                   if (!active || !day) return null
@@ -200,13 +202,13 @@ function ChartCarousel({ modalities, children }: { modalities: DashboardModality
         <button type="button" aria-label="Previous chart" className={arrowStyle} onClick={() => carousel?.scrollPrev()}>
           <ChevronLeft aria-hidden className="size-4" /><span className="hidden sm:inline">Previous</span>
         </button>
-        <div className="flex items-center">
+        <div className="flex min-w-0 items-center justify-center">
           {modalities.map((modality, i) => (
             <button key={modality} type="button" aria-label={`Show ${chartLabels[modality]} chart`}
               title={chartLabels[modality]} aria-current={i === index ? "true" : undefined}
-              className="group grid h-10 w-6 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-primary sm:w-8"
+              className="group grid h-10 w-6 min-w-0 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-primary sm:w-8"
               onClick={() => carousel?.scrollTo(i)}>
-              <span className={i === index ? "h-2 w-5 rounded-full bg-primary" : "size-2 rounded-full bg-muted-foreground/50 group-hover:bg-muted-foreground"} />
+              <span className={i === index ? "h-2 w-4 max-w-full rounded-full bg-primary" : "size-2 rounded-full bg-muted-foreground/50 group-hover:bg-muted-foreground"} />
             </button>
           ))}
         </div>

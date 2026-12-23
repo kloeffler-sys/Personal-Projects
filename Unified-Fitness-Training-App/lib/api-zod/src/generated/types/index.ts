@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './activityDetail';
 export * from './activityItem';
 export * from './activityItemType';
 export * from './calendarActivity';

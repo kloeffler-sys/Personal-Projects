@@ -253,10 +253,11 @@ test("workout and profile API", { skip }, async (t) => {
   };
   const preferences = {
     primarySport: "hybrid", focusAreas: ["Endurance", "Power"], trainingDaysPerWeek: 4,
-    favoriteModalities: ["running", "sports", "sauna"], goalDescription: "A summer trail race",
+    favoriteModalities: ["running", "rowing", "skiing", "hiking", "conditioning", "sports", "mobility", "sauna"],
+    goalDescription: "A summer trail race",
   };
 
-  await t.test("profile edits and dashboard changes preserve each other's fields", async () => {
+  await t.test("profile edits and all 13 dashboard charts preserve each other's fields", async () => {
     const initial = await get("profile");
     assert.equal(initial.displayName, null);
     assert.deepEqual(initial.dashboardModalities, ["running", "strength"]);
@@ -265,7 +266,8 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(saved.displayName, name);
     assert.deepEqual(saved.favoriteModalities, preferences.favoriteModalities);
     assert.deepEqual(saved.dashboardModalities, ["sauna"]);
-    const selection = ["cycling", "swimming", "elliptical", "stairmaster", "strength", "running", "sports", "sauna"];
+    const selection = ["strength", "running", "cycling", "swimming", "rowing", "skiing", "hiking",
+      "elliptical", "stairmaster", "conditioning", "sports", "mobility", "sauna"];
     const patched = await writeProfile("PATCH", { dashboardModalities: selection });
     assert.deepEqual(patched, { ...saved, dashboardModalities: selection, updatedAt: patched.updatedAt });
     const legacy = await writeProfile("PUT", { ...preferences, trainingDaysPerWeek: 5 });
@@ -496,7 +498,8 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await put(action(1, "link", other.id), ride)).status, 409);
     const completed = await session(0);
     assert.equal(completed.status, "completed");
-    assert.deepEqual(completed.workout, { ...ride, date: day, durationSeconds: 2280, distanceMiles: 10 });
+    assert.deepEqual(completed.workout, { ...ride, date: day, durationSeconds: 2280, distanceMiles: 10,
+      activityType: "cycling", activityDetail: null });
     assert.equal(completed.durationMinutes, 45);
     assert.deepEqual((await get("plans")).find(p => p.id === plan.id).programming.sessions[0], completed);
     assert.equal((await put(action(0, "skip"), {})).status, 409);
