@@ -16,6 +16,7 @@ export function watchForUpdates(registration: ServiceWorkerRegistration) {
       waiting.postMessage("ACTIVATE_UPDATE")
     }
     toast({
+      variant: "notice",
       title: "Update available",
       duration: Infinity,
       action: <ToastAction altText="Reload to update the app" onClick={reload}>Reload</ToastAction>,

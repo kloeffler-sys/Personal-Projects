@@ -92,16 +92,16 @@ export default function NewActivity() {
         onValueChange={value => { if (canChangeActivity()) navigate(`/activities/new?type=${value}`, { replace: true }) }} />}
     </header>
     {!sport ? <ActivityPicker /> : fromPlan && !planned
-      ? plan.isError ? <p role="alert">{plan.error.message} <Button variant="outline" onClick={() => plan.refetch()}>Retry</Button></p>
+      ? plan.isError ? <p role="alert" className="text-destructive">{plan.error.message} <Button variant="outline" onClick={() => plan.refetch()}>Retry</Button></p>
         : <p role="status">Loading planned session…</p>
       : <div key={query} className="space-y-4" onChangeCapture={() => { edited.current = true }}>
-        {planned && <div className="flex items-center gap-3 rounded-xl bg-primary/5 p-4">
+        {planned && <div className="flex items-center gap-3 rounded-xl bg-card border p-4">
           <SportIcon sport={sport} />
           <div className="min-w-0">
             <h2 className="break-words font-semibold">{planned.title}</h2>
             <p className="text-sm text-muted-foreground">{shortDate(planned.date)} · {planned.competition && "Race / competition · "}
-              {plannedDetails({ ...planned, sport }, false)}</p>
-            {targets && <p className="text-sm text-muted-foreground">Planned {targets}</p>}
+              <span className="font-mono tabular-nums">{plannedDetails({ ...planned, sport }, false)}</span></p>
+            {targets && <p className="text-sm text-muted-foreground">Planned <span className="font-mono tabular-nums">{targets}</span></p>}
           </div>
         </div>}
         {sport === "strength" ? <LogLiftForm planned={planned} /> : sport === "run" ? <LogRunForm planned={planned} /> :
@@ -182,7 +182,7 @@ export function ActivityForm({ activityType: initialType, planned, edit }: {
         <label className="block space-y-2 text-sm font-medium">Notes
           <Textarea data-testid="input-activity-notes" name="notes" defaultValue={initial?.notes} rows={3} placeholder="How did it feel?" className="resize-none" />
         </label>
-        {error && <p role="alert" data-testid="status-activity-error" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-red-400">{error}</p>}
+        {error && <p role="alert" data-testid="status-activity-error" className="rounded-lg border border-destructive/30 bg-destructive/15 px-3 py-2 text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2 border-t border-border/50 pt-4">
           <Button type="button" variant="ghost" onClick={edit ? edit.cancel : () => navigate("/activities/new")}>Cancel</Button>
           <Button type="submit" disabled={create.isPending || edit?.saving} data-testid="button-save-activity">{create.isPending || edit?.saving ? "Saving…" : edit ? "Save changes" : "Save activity"}</Button>

@@ -1,20 +1,21 @@
 import { Activity, Bike, Dumbbell, Flame, Footprints, Mountain, Waves } from "lucide-react"
+import { sportStyle } from "@/lib/calendar-categories"
 import { cn } from "@/lib/utils"
 import type { Sport } from "./model"
 
 export const sports = {
-  strength: { icon: Dumbbell, tone: "bg-orange-400/10 text-orange-400" },
-  run: { icon: Footprints, tone: "bg-blue-400/10 text-blue-400" },
-  cycling: { icon: Bike, tone: "bg-lime-400/10 text-lime-400" },
-  swimming: { icon: Waves, tone: "bg-cyan-400/10 text-cyan-400" },
-  elliptical: { icon: Activity, tone: "bg-violet-400/10 text-violet-400" },
-  stairmaster: { icon: Mountain, tone: "bg-amber-400/10 text-amber-400" },
-  sauna: { icon: Flame, tone: "bg-rose-400/10 text-rose-400" },
+  strength: { icon: Dumbbell },
+  run: { icon: Footprints },
+  cycling: { icon: Bike },
+  swimming: { icon: Waves },
+  elliptical: { icon: Activity },
+  stairmaster: { icon: Mountain },
+  sauna: { icon: Flame },
 }
 
 export function SportIcon({ sport, className }: { sport: Sport; className?: string }) {
-  const { icon: Icon, tone } = sports[sport]
-  return <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", tone, className)}>
+  const { icon: Icon } = sports[sport]
+  return <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", className)} style={sportStyle(sport)}>
     <Icon aria-hidden className="size-5" strokeWidth={1.9} />
   </span>
 }

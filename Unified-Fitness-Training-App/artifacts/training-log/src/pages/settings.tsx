@@ -44,7 +44,7 @@ export default function SettingsPage() {
       {sections.map(({ path, label, icon: Icon }) => (
         <Link key={path} href={path} aria-current={path === current.path ? "page" : undefined}
           className={cn("flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1 text-center text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary sm:gap-2 sm:px-3 sm:text-sm",
-            path === current.path ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+            path === current.path ? "bg-primary/10 text-action-selected" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
           <Icon aria-hidden className="size-4 shrink-0" />{label}
         </Link>
       ))}

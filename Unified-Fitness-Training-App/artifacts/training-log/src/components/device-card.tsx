@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArrowUpRight, FileUp, Loader2 } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, FileUp, Loader2 } from "lucide-react"
 import {
   createLiftSession, createRun, createTrainingActivity, listLiftSessions, listRuns, listTrainingActivities,
 } from "@workspace/api-client-react"
@@ -132,8 +132,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
 
   return <Card className="min-w-0 rounded-2xl border-border/80">
     <CardHeader className="flex-row items-center gap-3 space-y-0 p-4 pb-3 sm:p-5 sm:pb-3">
-      <div aria-hidden className={"grid size-10 shrink-0 place-items-center rounded-xl text-xl font-extrabold text-white " +
-        (provider === "garmin" ? "bg-sky-700" : "bg-red-700")}>{label[0]}</div>
+      <div aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-xl font-extrabold text-foreground">{label[0]}</div>
       <CardTitle className="text-lg">{provider === "garmin" ? "Garmin Connect" : label}</CardTitle>
     </CardHeader>
     <CardContent className="space-y-4 px-4 pb-4 text-sm sm:px-5 sm:pb-5">
@@ -165,7 +164,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
             {label} export guide <ArrowUpRight aria-hidden className="size-3" />
           </a>
         </details>
-        {problem && <p role="alert" className="text-red-700 dark:text-red-300">{problem}</p>}
+        {problem && <p role="alert" className="text-destructive">{problem}</p>}
       </div>
     </CardContent>
     <Dialog open={!!review} onOpenChange={open => { if (!open && !saving) setReview(null) }}>
@@ -175,7 +174,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
           <DialogDescription>Only checked activities will be added to your log.</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 space-y-3 overflow-y-auto">
-          {review.errors.map((message, index) => <p key={index} role="alert" className="break-words rounded-lg bg-destructive/10 p-3 text-sm text-red-700 dark:text-red-300">{message}</p>)}
+          {review.errors.map((message, index) => <p key={index} role="alert" className="break-words rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{message}</p>)}
           {review.rows.map((row, index) => {
             const disabled = saving || !!row.duplicate || row.saved
             const needsDistance = row.sport === "run" && !storedMiles(row)
@@ -205,7 +204,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
                   {!row.sport && <p className="text-xs text-muted-foreground">Choose the correct activity to include this workout.</p>}
                   {row.sport === "strength" && <p className="text-xs text-muted-foreground">Strength imports include duration only. Sets and weights stay blank.</p>}
                   {needsDistance && <p className="text-xs text-muted-foreground">A run requires a recorded distance of at least 0.001 mi.</p>}
-                  {possibleMatch(row, review.history) && <p className="text-xs text-amber-800 dark:text-amber-300">A matching workout is already logged. Check this box only if it’s a separate activity.</p>}
+                  {possibleMatch(row, review.history) && <p className="rounded-lg border p-2 text-xs text-foreground"><AlertTriangle aria-hidden className="mr-1.5 inline size-4" />A matching workout is already logged. Check this box only if it’s a separate activity.</p>}
                 </>}
             </div>
           })}

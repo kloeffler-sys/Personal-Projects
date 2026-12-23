@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { CATEGORIES, activityCategory, categoryDetails, categoryFor } from "../src/lib/calendar-categories.ts"
+import {
+  CATEGORIES, activityCategory, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
+  sportColor, sportStyle,
+} from "../src/lib/calendar-categories.ts"
 
 test("every run subtype shares the Run swatch except Race", () => {
   for (const type of ["Easy", "Tempo", "Interval", "Long Run", "Long", "Trail", "Recovery", "Other", "Imported"]) {
@@ -25,7 +28,7 @@ test("competitions override sport colors for lifts, timed activities and plans",
 
 test("unknown timed activities keep their names and gray fallback", () => {
   assert.equal(activityCategory("rowing").label, "rowing")
-  assert.equal(categoryDetails(categoryFor({ activityType: "rowing" })).color, "#64748b")
+  assert.equal(categoryDetails(categoryFor({ activityType: "rowing" })).color, "#7A7A7A")
   assert.equal(categoryFor({ activityType: "rowing", competition: true }), "competition")
 })
 
@@ -33,6 +36,57 @@ test("legend lists only the ordered calendar categories with distinct colors", (
   assert.deepEqual(CATEGORIES.map(c => c.label), [
     "Run", "Race/Competition", "Lift", "Swim", "Bike", "Elliptical", "StairMaster", "Sauna",
   ])
-  assert.equal(new Set(CATEGORIES.map(c => c.color.toLowerCase())).size, CATEGORIES.length)
   for (const item of CATEGORIES) assert.equal(categoryDetails(item.key), item)
+})
+
+const categories = [...CATEGORIES, categoryDetails("unknown")]
+const channels = color => color.slice(1).match(/../g).map(part => parseInt(part, 16) / 255)
+
+test("calendar colors are unique and avoid action, success, award and orange shades", () => {
+  const reserved = new Set([
+    "#3D7EEA", "#3370D8", "#8DB4F5", "#2F6BD6", "#3F8A63", "#7CC49C", "#2F7350",
+    "#CDA349", "#E2C277", "#8A6A1F", "#A9AEB4", "#6B7178",
+  ])
+  for (const { key, color } of categories) {
+    assert.match(color, /^#[\da-f]{6}$/i)
+    assert.ok(!reserved.has(color.toUpperCase()), key + " uses a reserved or duplicate color")
+    reserved.add(color.toUpperCase())
+    const [r, g, b] = channels(color)
+    // In the orange sector red is highest and blue lowest.
+    if (r > g && g > b) {
+      const hue = 60 * (g - b) / (r - b)
+      const saturation = (r - b) / (1 - Math.abs(r + b - 1))
+      assert.ok(hue < 15 || hue > 40 || saturation <= 0.5, key + " is orange")
+    }
+  }
+})
+
+test("workout icons and dashboard bars map strength to Lift and use each sport's calendar color", () => {
+  for (const { key } of CATEGORIES) {
+    if (key === "competition") continue
+    const sport = key === "lift" ? "strength" : key
+    assert.equal(sportColor(sport), categoryColor(key))
+    assert.deepEqual(sportStyle(sport), categoryStyle(key))
+  }
+})
+
+function luminance(rgb) {
+  const [r, g, b] = rgb.map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+test("calendar event text meets AA on every fill in light and dark modes", () => {
+  for (const { key, color } of categories) {
+    const { textColor, backgroundColor } = eventColors(key)
+    assert.equal(textColor, "light-dark(white, black)")
+    const [, lightColor, percent, darkColor] = backgroundColor.match(
+      /^light-dark\(color-mix\(in srgb, (#[\da-f]+) (\d+)%, black\), (#[\da-f]+)\)$/i,
+    )
+    assert.equal(lightColor, color)
+    assert.equal(darkColor, color)
+    const light = luminance(channels(color).map(c => c * Number(percent) / 100))
+    const dark = luminance(channels(color))
+    assert.ok(1.05 / (light + 0.05) >= 4.5, key + " light")
+    assert.ok((dark + 0.05) / 0.05 >= 4.5, key + " dark")
+  }
 })

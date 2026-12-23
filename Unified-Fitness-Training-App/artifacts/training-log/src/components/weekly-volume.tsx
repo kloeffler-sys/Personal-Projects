@@ -50,20 +50,20 @@ function WeekBreakdown({ point, metric, showTarget, inline = false }: Breakdown 
   if (showTarget) rows.push(["Target", target])
   const amount = projected ?? actual
   const percent = amount != null && target != null && target > 0
-    ? <span className="font-medium text-primary">{Math.round(amount / target * 100)}% of target</span> : null
+    ? <span className="font-medium"><span className="font-mono tabular-nums">{Math.round(amount / target * 100)}%</span> of target</span> : null
   return <>
     {inline && <div className="flex justify-between gap-2 text-sm font-semibold">This week {percent}</div>}
     <dl className={inline ? "flex flex-wrap gap-x-3 gap-y-2" : "space-y-1"}>
       {rows.map(([name, value]) => <div key={name} className={inline ? "min-w-fit flex-1" : "flex justify-between gap-3"}>
         <dt className={inline ? "text-xs text-muted-foreground" : undefined}>{name}</dt>
-        <dd className={inline ? "font-semibold tabular-nums" : "text-right tabular-nums"}>
+        <dd className={inline ? "font-mono font-semibold tabular-nums" : "text-right font-mono tabular-nums"}>
           {value == null ? "—" : inline && metric === "sessions" ? value : quantity(value, metric)}
         </dd>
       </div>)}
     </dl>
     {!inline && percent}
     {!!missing && <p className="text-xs text-muted-foreground">
-      {missing} {missing === 1 ? "session has" : "sessions have"} no {metric === "miles" ? "distance" : "duration"} set
+      <span className="font-mono tabular-nums">{missing}</span> {missing === 1 ? "session has" : "sessions have"} no {metric === "miles" ? "distance" : "duration"} set
     </p>}
   </>
 }
@@ -71,7 +71,7 @@ function WeekBreakdown({ point, metric, showTarget, inline = false }: Breakdown 
 function WeekTooltip(props: Breakdown) {
   const date = trainingDate(props.point.week).toLocaleDateString(undefined, { month: "short", day: "numeric" })
   return <div className="max-w-52 space-y-1 whitespace-normal rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg">
-    <p className="font-semibold">Week of {date}</p>
+    <p className="font-semibold">Week of <span className="font-mono tabular-nums">{date}</span></p>
     <WeekBreakdown {...props} />
   </div>
 }
@@ -79,8 +79,8 @@ function WeekTooltip(props: Breakdown) {
 function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
   sport: Sport; metric: Metric; points: Point[]; today?: string; showTarget?: boolean
 }) {
-  const actual = sport === "strength" ? "var(--plot-lift)" : "hsl(var(--primary))"
-  const target = sport === "strength" ? "var(--plot-lift-plan)" : "var(--plot-run-plan)"
+  const actual = "var(--plot-actual)"
+  const target = "var(--plot-target)"
   const scheduled = "var(--plot-scheduled)"
   const hatch = useId()
   const showScheduled = points.some(p => p.scheduled != null)
@@ -103,7 +103,9 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
             ? <span className="relative w-6 border-t-2 border-dotted border-[var(--plot-scheduled)]">
                 <span className="absolute -top-[5px] left-2 size-2 rounded-full border-2 border-[var(--plot-scheduled)] bg-card" />
               </span>
-            : <span className="h-3 w-4 rounded-sm" style={{ background: "repeating-linear-gradient(135deg, var(--plot-scheduled) 0 2px, transparent 2px 4px)" }} />}
+            : <svg className="h-3 w-4 rounded-sm" viewBox="0 0 16 12" aria-hidden>
+                <path d="M0 5L5 0M0 12L12 0M7 12L16 3M14 12L16 10" stroke={scheduled} strokeWidth="2" />
+              </svg>}
           Scheduled
         </span>}
         {showTarget && <span className="flex items-center gap-1.5">
@@ -115,7 +117,7 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
       onBlur={() => setTappedWeek(null)}
       onKeyDown={event => { if (event.key === "Escape") setTappedWeek(null) }}>
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-        <ComposedChart data={points} margin={{ top: today ? 24 : 6, right: 20, bottom: 6, left: 0 }} accessibilityLayer
+        <ComposedChart className="font-mono tabular-nums" data={points} margin={{ top: today ? 24 : 6, right: 20, bottom: 6, left: 0 }} accessibilityLayer
           onClick={tap ? ({ activeLabel }) => setTappedWeek(last => last === activeLabel ? null : activeLabel ?? null) : undefined}>
           {showScheduled && sport !== "run" && <defs>
             <pattern id={hatch} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">

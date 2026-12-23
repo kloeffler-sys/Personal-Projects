@@ -228,7 +228,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
                   </Button>
                 </div>
                 {loadedTemplate && (
-                  <div role="status" className="flex items-center gap-1.5 text-xs text-emerald-400 shrink-0">
+                  <div role="status" className="flex items-center gap-1.5 text-xs rounded-md bg-success/15 px-2 py-1 text-success-foreground shrink-0">
                     <CheckCircle2 className="size-3.5" />
                     Using "{loadedTemplate.name}"
                   </div>
@@ -304,7 +304,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold">Exercises</h2>
-                <p className="text-sm text-muted-foreground">Volume <span className="ml-1 font-mono font-bold text-accent">{formatTonnage(totalTonnage)}</span></p>
+                <p className="text-sm text-muted-foreground">Volume <span className="ml-1 font-mono tabular-nums font-bold text-foreground">{formatTonnage(totalTonnage)}</span></p>
               </div>
               {form.formState.errors.exercises?.message && <p role="alert" className="text-sm text-destructive">{form.formState.errors.exercises.message}</p>}
               {exercises.map((exercise, exIndex) => (
@@ -325,7 +325,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
               <Button
                 type="button"
                 variant="outline"
-                className="w-full sm:w-auto border-accent/50 text-accent hover:bg-accent hover:text-accent-foreground"
+                className="w-full sm:w-auto border-primary/50 text-primary hover:text-action-selected"
                 onClick={() => appendExercise({ exerciseName: "", sets: [{ weightLbs: 0, reps: 0, rpe: "" }] })}
               >
                 <Plus className="size-4 mr-2" />
@@ -339,7 +339,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
                 <Button
                   type="submit"
                   disabled={createLiftSession.isPending || edit?.saving}
-                  className="flex-1 sm:flex-none font-bold bg-accent text-accent-foreground hover:bg-accent/90"
+                  className="flex-1 sm:flex-none font-bold"
                 >
                   {createLiftSession.isPending || edit?.saving ? "Saving…" : edit ? "Save changes" : "Save workout"}
                 </Button>
@@ -351,12 +351,12 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
 
       {/* Template update modal */}
       {showUpdateModal && loadedTemplate && (
-        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 bg-background/80 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <Card className="max-w-md w-full border-border shadow-2xl">
             <CardContent className="p-6 space-y-4">
               <div className="flex items-center gap-3">
-                <div className="size-10 rounded-full bg-accent/10 flex items-center justify-center shrink-0">
-                  <ClipboardList className="size-5 text-accent" />
+                <div className="size-10 rounded-full bg-muted flex items-center justify-center shrink-0">
+                  <ClipboardList className="size-5 text-muted-foreground" />
                 </div>
                 <div>
                   <h3 className="font-bold text-lg">Update template?</h3>
@@ -376,7 +376,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
                   No, skip
                 </Button>
                 <Button
-                  className="bg-accent text-accent-foreground hover:bg-accent/90 font-semibold"
+                  className="font-semibold"
                   onClick={handleTemplateUpdateConfirm}
                 >
                   Yes, update defaults
@@ -503,7 +503,7 @@ function ExerciseFieldset({
 
         {sets.map((set, setIndex) => (
           <div key={set.id} className="grid grid-cols-12 gap-1 sm:gap-2 items-start sm:px-2 group">
-            <div className="col-span-1 flex items-center justify-center h-10 font-mono text-muted-foreground">
+            <div className="col-span-1 flex items-center justify-center h-10 font-mono tabular-nums text-muted-foreground">
               {setIndex + 1}
             </div>
             <div className="col-span-4">
@@ -513,7 +513,7 @@ function ExerciseFieldset({
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Input aria-label={`Weight, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" step="0.01" min="0" placeholder="0" className="px-1 sm:px-3 font-mono text-right bg-background" {...field} />
+                      <Input aria-label={`Weight, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" step="0.01" min="0" placeholder="0" className="px-1 sm:px-3 font-mono tabular-nums text-right bg-background" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -527,7 +527,7 @@ function ExerciseFieldset({
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Input aria-label={`Reps, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" min="1" placeholder="0" className="px-1 sm:px-3 font-mono text-center bg-background" {...field} />
+                      <Input aria-label={`Reps, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" min="1" placeholder="0" className="px-1 sm:px-3 font-mono tabular-nums text-center bg-background" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -541,7 +541,7 @@ function ExerciseFieldset({
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Input aria-label={`Effort, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" min="1" max="10" placeholder="-" className="px-1 sm:px-3 font-mono text-center bg-background" {...field} />
+                      <Input aria-label={`Effort, exercise ${exIndex + 1}, set ${setIndex + 1}`} type="number" min="1" max="10" placeholder="-" className="px-1 sm:px-3 font-mono tabular-nums text-center bg-background" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -574,7 +574,7 @@ function ExerciseFieldset({
             type="button"
             variant="ghost"
             size="sm"
-            className="text-xs text-muted-foreground hover:text-foreground"
+            className="text-xs text-primary hover:text-action-selected"
             onClick={() => {
               const lastSet = form.getValues(`exercises.${exIndex}.sets`).slice(-1)[0]
               appendSet({

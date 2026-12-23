@@ -88,24 +88,24 @@ function RunRecords({ data }: { data: RunPRs }) {
     <div className="space-y-6">
       {/* Longest run hero */}
       {data.longestRun && (
-        <Card className="border-primary/30 bg-primary/5">
+        <Card className="border-earned-gold/30">
           <CardContent className="p-4 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-center gap-4">
-                <div className="hidden size-12 shrink-0 items-center justify-center rounded-full bg-primary/15 sm:flex">
-                  <Trophy className="size-6 text-primary" />
+                <div className="hidden size-12 shrink-0 items-center justify-center rounded-full bg-earned-gold/10 sm:flex">
+                  <Trophy className="size-6 text-earned-gold" />
                 </div>
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-primary mb-1">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-earned-gold mb-1">
                     Longest Run Ever
                   </p>
-                  <p className="break-words text-3xl font-bold font-mono text-primary sm:text-4xl">
+                  <p className="break-words text-3xl font-bold font-mono tabular-nums text-earned-gold sm:text-4xl">
                     {data.longestRun.distanceMiles.toFixed(2)}
                     <span className="text-lg font-sans font-normal text-muted-foreground ml-1">mi</span>
                   </p>
                   <p className="text-sm text-muted-foreground mt-1">
-                    {formatDuration(data.longestRun.durationSeconds)} •{" "}
-                    {formatPace(data.longestRun.durationSeconds, data.longestRun.distanceMiles)} •{" "}
+                    <span className="font-mono tabular-nums">{formatDuration(data.longestRun.durationSeconds)}</span> •{" "}
+                    <span className="font-mono tabular-nums">{formatPace(data.longestRun.durationSeconds, data.longestRun.distanceMiles)}</span> •{" "}
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="size-3" />
                       {formatDate(data.longestRun.date)}
@@ -128,17 +128,17 @@ function RunRecords({ data }: { data: RunPRs }) {
           {data.fastestDistances.map(({ label, targetMiles, run }) => (
             <Card
               key={label}
-              className={run ? "border-border/60" : "border-border/30 opacity-60"}
+              className={run ? "border-border/60" : "border-border/30"}
             >
               <CardContent className="p-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
                   {label}
-                  <span className="ml-1 font-normal normal-case">({targetMiles.toFixed(2)} mi)</span>
+                  <span className="ml-1 font-mono tabular-nums font-normal normal-case">({targetMiles.toFixed(2)} mi)</span>
                 </p>
                 {run ? (
                   <>
-                    <p className="text-2xl font-bold font-mono">{formatDuration(run.durationSeconds)}</p>
-                    <p className="text-xs text-muted-foreground mt-1">
+                    <p className="text-2xl font-bold font-mono tabular-nums text-earned-gold">{formatDuration(run.durationSeconds)}</p>
+                    <p className="text-xs font-mono tabular-nums text-muted-foreground mt-1">
                       {formatPace(run.durationSeconds, run.distanceMiles)}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
@@ -146,7 +146,7 @@ function RunRecords({ data }: { data: RunPRs }) {
                     </p>
                   </>
                 ) : (
-                  <p className="text-2xl font-bold font-mono text-muted-foreground/40">—</p>
+                  <p className="text-2xl font-bold font-mono tabular-nums text-muted-foreground">—</p>
                 )}
               </CardContent>
             </Card>
@@ -186,17 +186,17 @@ function LiftRecords({ data }: { data: LiftPR[] }) {
                 <th scope="row" className="col-span-3 break-words text-left text-base font-semibold lg:max-w-52 lg:px-4 lg:py-3 lg:text-sm">{pr.exerciseName}</th>
                 <td className="min-w-0">
                   <span aria-hidden className="mb-1 block text-xs text-muted-foreground lg:hidden">Max weight</span>
-                  <span className="break-words font-mono font-bold text-primary">{pr.maxWeight.weightLbs} lbs</span>
-                  <span className="block text-xs text-muted-foreground">× {pr.maxWeight.reps} reps</span>
+                  <span className="break-words font-mono tabular-nums font-bold text-earned-gold">{pr.maxWeight.weightLbs} lbs</span>
+                  <span className="block font-mono tabular-nums text-xs text-muted-foreground">× {pr.maxWeight.reps} reps</span>
                 </td>
                 <td className="min-w-0">
                   <span aria-hidden className="mb-1 block text-xs text-muted-foreground lg:hidden">Est. 1RM</span>
-                  <span className="break-words font-mono font-bold text-accent">{pr.best1RM.estimated} lbs</span>
-                  <span className="block text-xs text-muted-foreground">{pr.best1RM.weightLbs} × {pr.best1RM.reps}</span>
+                  <span className="break-words font-mono tabular-nums font-bold text-earned-gold">{pr.best1RM.estimated} lbs</span>
+                  <span className="block font-mono tabular-nums text-xs text-muted-foreground">{pr.best1RM.weightLbs} × {pr.best1RM.reps}</span>
                 </td>
                 <td className="min-w-0">
                   <span aria-hidden className="mb-1 block text-xs text-muted-foreground lg:hidden">Best volume</span>
-                  <span className="break-words font-mono">{formatTonnage(pr.maxSessionTonnage.tonnage)}</span>
+                  <span className="break-words font-mono tabular-nums text-earned-gold">{formatTonnage(pr.maxSessionTonnage.tonnage)}</span>
                 </td>
                 <td className="col-span-2 self-center text-xs text-muted-foreground">
                   <span aria-hidden className="lg:hidden">Best 1RM · </span>{formatDate(pr.best1RM.date)}
@@ -227,8 +227,8 @@ export default function PRs() {
     <div className="space-y-6 animate-in fade-in duration-300">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15">
-            <Trophy className="size-5 text-primary" />
+          <div className="grid size-10 shrink-0 place-items-center rounded-full bg-earned-gold/10">
+            <Trophy className="size-5 text-earned-gold" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Personal Records</h1>

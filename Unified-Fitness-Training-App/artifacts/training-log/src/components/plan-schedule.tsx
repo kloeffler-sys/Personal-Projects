@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { CalendarDays, Copy, Plus, Trash2 } from "lucide-react"
 import { addDays, allowsDistance, plannedRunTypes, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { CompetitionField } from "@/components/competition-field"
 import { CopyWeekDialog } from "@/components/copy-week-dialog"
+import { GridTotal, PlanWeekTotals } from "@/components/plan-week-totals"
+import type { DraftVolumePlan } from "@/lib/plan-volume"
 import { mondayOf } from "@/lib/dashboard-activities"
 import { ScheduledWorkoutActions, ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import type { TrainingPlan } from "@/lib/plans"
@@ -25,14 +27,15 @@ const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const sessionCount = (count: number) => count + (count === 1 ? " session" : " sessions")
 
 export function PlanSchedule({
-  start, target, today, cadence, sessions, defaultSport, onCadence, onChange, validationAttempt = 0,
+  volumePlan, today, cadence, sessions, defaultSport, onCadence, onChange, validationAttempt = 0,
   savedPlan, actionHint, editedNames, onNameEdit,
 }: {
   savedPlan?: TrainingPlan; actionHint?: string
   editedNames: ReadonlySet<string>; onNameEdit: (id: string) => void
-  start: string; target: string; today: string; cadence: Cadence; sessions: PlanSession[]; defaultSport: Sport
+  volumePlan: DraftVolumePlan; today: string; cadence: Cadence; sessions: PlanSession[]; defaultSport: Sport
   onCadence: (next: Cadence) => void; onChange: (sessions: PlanSession[]) => void; validationAttempt?: number
 }) {
+  const { start, target, sports, phases } = volumePlan
   const range = programmingWindow(start, target, today, cadence)
   const { from, to, contains } = range
   const [selectedDate, setSelectedDate] = useState(from)
@@ -41,7 +44,13 @@ export function PlanSchedule({
   const visible = sessions.filter(s => contains(s.date))
   const outside = sessions.filter(s => !contains(s.date))
   const onDay = sessionsForDay(visible, day)
-  const saved = new Map(savedPlan?.programming.sessions.map(session => [session.id, session]))
+  const saved = useMemo(() => new Map(savedPlan?.programming.sessions.map(session => [session.id, session])), [savedPlan])
+  const monday = mondayOf(day)
+  const primary = sports.find(sport => phases.some(p => p.volumeTargets?.some(t => t.sport === sport)))
+    ?? sports[0] ?? sessions[0]?.sport ?? defaultSport
+  const cells = scheduleCells(range)
+  const [inspectedDate, setInspectedDate] = useState<string>()
+  const readOnlyDay = inspectedDate && !contains(inspectedDate) && mondayOf(inspectedDate) === monday ? inspectedDate : undefined
   const lastMonday = mondayOf(from, 1)
   const hasPreviousWeek = outside.some(s => s.date >= lastMonday && s.date < mondayOf(from))
   const counts = new Map<string, number>()
@@ -61,7 +70,8 @@ export function PlanSchedule({
         const { session, field } = problem
         focusRequest.current = { id: "session-" + session.id + "-" + field, preventScroll: false }
         setNotice(null)
-        if (session.date !== day) {
+        if (session.date !== day || readOnlyDay) {
+          setInspectedDate(undefined)
           setSelectedDate(session.date)
           return // Wait for the newly selected day's fields to mount.
         }
@@ -75,8 +85,20 @@ export function PlanSchedule({
   })
 
   function selectDay(date: string) {
+    setInspectedDate(undefined)
     setSelectedDate(date)
     setNotice(null)
+  }
+
+  function inspectDay(date: string) {
+    // Earlier days in this week may be readable but outside the editable window.
+    if (contains(date)) selectDay(date)
+    else setInspectedDate(date)
+    focusRequest.current = { id: "selected-day-heading", preventScroll: false }
+    if (date === (readOnlyDay ?? day)) {
+      document.getElementById("selected-day-heading")?.focus()
+      focusRequest.current = null
+    }
   }
 
   function navigateDay(event: KeyboardEvent<HTMLButtonElement>, date: string) {
@@ -102,6 +124,7 @@ export function PlanSchedule({
   }
 
   function copySession(session: PlanSession) {
+    setInspectedDate(undefined)
     const id = randomUuid()
     if (editedNames.has(session.id)) onNameEdit(id)
     focusRequest.current = { id: "session-" + id + "-date", preventScroll: false }
@@ -110,13 +133,14 @@ export function PlanSchedule({
   }
 
   function copyWeekButton(sourceMonday: string) {
-    return <CopyWeekDialog sourceMonday={sourceMonday} sessions={sessions} saved={saved} window={range} planEnd={target}
+    return <CopyWeekDialog sourceMonday={sourceMonday} sessions={sessions} saved={saved} window={range} planEnd={target} plan={volumePlan}
       newId={source => {
         const id = randomUuid()
         if (editedNames.has(source.id)) onNameEdit(id)
         return id
       }}
       onCopy={(next, destination, message) => {
+        setInspectedDate(undefined)
         setSelectedDate(destination)
         setNotice({ message })
         onChange(next)
@@ -135,33 +159,41 @@ export function PlanSchedule({
     </div>
     {cadence.interval === "weeks" && <div className="flex flex-wrap gap-1.5" aria-label="Weeks ahead" role="group">
       {[1, 2, 3, 4].map(weeks => <Button key={weeks} type="button" size="sm" variant="outline" aria-pressed={cadence.weeks === weeks}
-        className={cn("text-xs", weeks === cadence.weeks && "border-primary bg-primary/10 text-primary")}
+        className={cn("text-xs", weeks === cadence.weeks && "border-primary bg-primary/10 text-action-selected")}
         onClick={() => onCadence({ ...cadence, weeks })}>{weeks} {weeks === 1 ? "week" : "weeks"}</Button>)}
     </div>}
     <div className="rounded-xl border bg-background/40 p-3">
       <p className="flex flex-wrap items-center gap-2 text-sm font-semibold" aria-live="polite">
-        <CalendarDays className="size-4 text-primary" />
+        <CalendarDays className="size-4 text-muted-foreground" />
         {shortDay(from)}{to !== from && " – " + shortDay(to)} · {sessionCount(visible.length)}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">Select a day to view or schedule training.</p>
-      <div role="group" aria-label="Select a training day" className="mt-3 grid grid-cols-7 gap-1 sm:gap-1.5">
+      <div role="group" aria-label="Select a training day" className="mt-3 grid grid-cols-7 gap-1 sm:gap-1.5 lg:grid-cols-[repeat(7,minmax(0,1fr))_6rem]">
         {weekdays.map(label => <span key={label} aria-hidden className="pb-1 text-center text-[11px] font-medium text-muted-foreground">{label}</span>)}
-        {scheduleCells(range).map((date, index) => {
-          if (!date) return <span key={index} aria-hidden />
-          const count = counts.get(date) ?? 0
-          const selected = date === day
-          return <button key={date} type="button" id={"plan-day-" + date} data-testid={"plan-day-" + date}
-            aria-label={dayHeading(date) + ", " + sessionCount(count)} aria-pressed={selected}
-            aria-current={date === today ? "date" : undefined} aria-controls="selected-day-sessions" tabIndex={selected ? 0 : -1}
-            onClick={() => selectDay(date)} onKeyDown={event => navigateDay(event, date)}
-            className={cn("flex h-11 min-w-0 flex-col items-center justify-center rounded-lg border text-sm tabular-nums hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-              count > 0 && "border-primary/50 bg-primary/5 text-primary",
-              selected && "border-primary bg-primary font-bold text-primary-foreground")}>
-            {Number(date.slice(-2))}
-            <span aria-hidden className="flex h-3 items-center gap-0.5 text-[10px] font-semibold leading-none">
-              {count > 0 && <span className="size-1 rounded-full bg-current" />}{count > 1 && count}
-            </span>
-          </button>
+        <span className="hidden text-right text-xs text-muted-foreground lg:block">{sportNames[primary]}</span>
+        {Array.from({ length: Math.ceil(cells.length / 7) }, (_, i) => {
+          const weekStart = addDays(mondayOf(from), i * 7)
+          return <Fragment key={weekStart}>
+            {Array.from({ length: 7 }, (_, index) => {
+              const date = cells[i * 7 + index]
+              if (!date) return <span key={index} aria-hidden />
+              const count = counts.get(date) ?? 0
+              const selected = date === day && !readOnlyDay
+              return <button key={date} type="button" id={"plan-day-" + date} data-testid={"plan-day-" + date}
+                aria-label={dayHeading(date) + ", " + sessionCount(count)} aria-pressed={selected}
+                aria-current={date === today ? "date" : undefined} aria-controls="selected-day-sessions" tabIndex={date === day ? 0 : -1}
+                onClick={() => selectDay(date)} onKeyDown={event => navigateDay(event, date)}
+                className={cn("flex h-11 min-w-0 flex-col items-center justify-center rounded-lg border text-sm tabular-nums hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                  count > 0 && "border-primary/50 bg-primary/5 text-action-selected",
+                  selected && "border-primary bg-primary-button font-bold text-primary-foreground")}>
+                {Number(date.slice(-2))}
+                <span aria-hidden className="flex h-3 items-center gap-0.5 text-[10px] font-semibold leading-none">
+                  {count > 0 && <span className="size-1 rounded-full bg-current" />}{count > 1 && count}
+                </span>
+              </button>
+            })}
+            <GridTotal plan={volumePlan} sessions={sessions} sport={primary} saved={saved} monday={weekStart} />
+          </Fragment>
         })}
       </div>
     </div>
@@ -179,44 +211,55 @@ export function PlanSchedule({
         </li>)}
       </ul>
     </details>}
+    <PlanWeekTotals plan={volumePlan} sessions={sessions} monday={monday} saved={saved} onInspect={inspectDay} />
     <section id="selected-day-sessions" aria-labelledby="selected-day-heading" className="min-w-0 space-y-3 rounded-xl border bg-background/40 p-3 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="selected-day-heading" tabIndex={-1} aria-live="polite" className="scroll-mt-20 font-semibold outline-none">{dayHeading(day)}</h3>
-        <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow max-sm:[&>button]:px-2">
-          <Button type="button" size="sm" data-testid="add-plan-session" aria-label={"Add session on " + shortDay(day)}
-            className="gap-1.5 max-sm:h-11" onClick={addSession}>
-            <Plus aria-hidden className="size-4" /> Add session
-          </Button>
-          {copyWeekButton(mondayOf(day))}
-        </div>
-      </div>
-      {notice && !notice.sessionId && <p role="status" className="text-sm text-primary">{notice.message}</p>}
-      {!onDay.length && <p className="text-sm text-muted-foreground">Rest day. Nothing planned.</p>}
-      {actionHint && day <= today && onDay.some(s => saved.get(s.id)?.status === "planned") &&
-        <p role="status" className="text-xs text-muted-foreground">{actionHint}</p>}
-      {onDay.map((session, index) => {
-        const record = saved.get(session.id)
-        if (savedPlan && record && record.status !== "planned") {
-          return <div key={session.id} className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-semibold text-primary">Session {index + 1}</h4>
-              <DuplicateButton number={index + 1} onClick={() => copySession(session)} />
-            </div>
-            <ScheduledWorkoutCard planId={savedPlan.id} session={record} readOnly />
+      {readOnlyDay ? <>
+        <h3 id="selected-day-heading" tabIndex={-1} className="scroll-mt-20 font-semibold">{dayHeading(readOnlyDay)}</h3>
+        <p className="text-sm text-muted-foreground">This day is outside your programming window.</p>
+        {savedPlan && sessionsForDay(outside, readOnlyDay).map(s => {
+          const record = saved.get(s.id)
+          return record && <ScheduledWorkoutCard key={s.id} planId={savedPlan.id} session={record} readOnly />
+        })}
+        <Button type="button" variant="outline" onClick={() => selectDay(day)}>Return to {shortDay(day)}</Button>
+      </> : <>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="selected-day-heading" tabIndex={-1} aria-live="polite" className="scroll-mt-20 font-semibold outline-none">{dayHeading(day)}</h3>
+          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow max-sm:[&>button]:px-2">
+            <Button type="button" size="sm" data-testid="add-plan-session" aria-label={"Add session on " + shortDay(day)}
+              className="gap-1.5 max-sm:h-11" onClick={addSession}>
+              <Plus aria-hidden className="size-4" /> Add session
+            </Button>
+            {copyWeekButton(monday)}
           </div>
-        }
-        return <div key={session.id} className="space-y-3">
-          <SessionEditor session={session} number={index + 1} from={from} to={to} onChange={update}
-            nameEdited={editedNames.has(session.id)} onNameEdit={() => onNameEdit(session.id)}
-            notice={notice?.sessionId === session.id ? notice.message : undefined} onDuplicate={() => copySession(session)}
-            onRemove={() => {
-              setNotice(null)
-              onChange(sessions.filter(s => s.id !== session.id))
-            }} />
-          {savedPlan && record && !actionHint && record.date <= today &&
-            <ScheduledWorkoutActions planId={savedPlan.id} session={record} />}
         </div>
-      })}
+        {notice && !notice.sessionId && <p role="status" className="text-sm text-muted-foreground">{notice.message}</p>}
+        {!onDay.length && <p className="text-sm text-muted-foreground">Rest day. Nothing planned.</p>}
+        {actionHint && day <= today && onDay.some(s => saved.get(s.id)?.status === "planned") &&
+          <p role="status" className="text-xs text-muted-foreground">{actionHint}</p>}
+        {onDay.map((session, index) => {
+          const record = saved.get(session.id)
+          if (savedPlan && record && record.status !== "planned") {
+            return <div key={session.id} className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold text-foreground">Session {index + 1}</h4>
+                <DuplicateButton number={index + 1} onClick={() => copySession(session)} />
+              </div>
+              <ScheduledWorkoutCard planId={savedPlan.id} session={record} readOnly />
+            </div>
+          }
+          return <div key={session.id} className="space-y-3">
+            <SessionEditor session={session} number={index + 1} from={from} to={to} onChange={update}
+              nameEdited={editedNames.has(session.id)} onNameEdit={() => onNameEdit(session.id)}
+              notice={notice?.sessionId === session.id ? notice.message : undefined} onDuplicate={() => copySession(session)}
+              onRemove={() => {
+                setNotice(null)
+                onChange(sessions.filter(s => s.id !== session.id))
+              }} />
+            {savedPlan && record && !actionHint && record.date <= today &&
+              <ScheduledWorkoutActions planId={savedPlan.id} session={record} />}
+          </div>
+        })}
+      </>}
     </section>
   </div>
 }
@@ -237,7 +280,7 @@ function SessionEditor({ session, number, from, to, onChange, onRemove, onDuplic
   const errors = sessionErrors(session)
   const prefix = "session-" + session.id
   return <fieldset className="min-w-0 space-y-3 border-t pt-2">
-    <legend className="pr-2 text-xs font-semibold text-primary">Session {number}</legend>
+    <legend className="pr-2 text-xs font-semibold text-foreground">Session {number}</legend>
     <div>
       <div className="flex gap-2">
         <Input id={prefix + "-title"} aria-label="Session name" placeholder="Session name" value={session.title} maxLength={150}
@@ -253,7 +296,7 @@ function SessionEditor({ session, number, from, to, onChange, onRemove, onDuplic
       </div>
       {errors.title && <p id={prefix + "-title-error"} role="alert" className="mt-1 text-xs text-destructive">{errors.title}</p>}
     </div>
-    {notice && <p id={prefix + "-notice"} role="status" className="text-sm text-primary">{notice}</p>}
+    {notice && <p id={prefix + "-notice"} role="status" className="text-sm text-muted-foreground">{notice}</p>}
     {/* At md the expanded sidebar takes 16rem. Pair tracks until the full date fits. */}
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 md:max-lg:[&>label]:col-span-2">
       <label className="min-w-0 space-y-1 text-xs">Date

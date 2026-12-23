@@ -23,7 +23,7 @@ const modalities: { value: TrainingProfileInput["favoriteModalities"][number]; l
 export default function Profile() {
   const { data: profile, isLoading, isError, refetch } = useGetTrainingProfile()
   if (isLoading) return <div className="max-w-3xl space-y-5"><Skeleton className="h-16 w-64" /><Skeleton className="h-72" /><Skeleton className="h-48" /></div>
-  if (isError || !profile) return <Card><CardContent className="p-8 text-center space-y-3"><p className="font-semibold">Profile preferences couldn't load.</p><Button onClick={() => refetch()}>Try again</Button></CardContent></Card>
+  if (isError || !profile) return <Card><CardContent className="p-8 text-center space-y-3"><p className="font-semibold text-destructive">Profile preferences couldn't load.</p><Button onClick={() => refetch()}>Try again</Button></CardContent></Card>
 
   return <ProfileForm profile={profile} />
 }
@@ -57,9 +57,9 @@ function ProfileForm({ profile }: { profile: TrainingProfile }) {
   return <div className="mx-auto max-w-3xl space-y-7 animate-in fade-in duration-300">
     <div className="flex items-center gap-4">
       <Link href="/" aria-label="Back to dashboard" data-testid="link-profile-back" className="rounded-full border border-border p-2 text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /></Link>
-      <div><p className="text-xs uppercase tracking-[0.22em] text-primary font-bold">Athlete settings</p><h1 className="text-3xl font-bold tracking-tight">Your training profile</h1></div>
+      <div><p className="text-xs uppercase tracking-[0.22em] text-muted-foreground font-bold">Athlete settings</p><h1 className="text-3xl font-bold tracking-tight">Your training profile</h1></div>
     </div>
-    <Card className="border-primary/25 bg-gradient-to-r from-blue-500/[.08] to-card">
+    <Card className="border-border/70">
       <CardContent className="flex items-center gap-4 p-4 sm:gap-5 sm:p-6">
         <ProfileIcon name={displayName} className="size-14 text-xl sm:size-16" />
         <div className="min-w-0 flex-1">
@@ -72,27 +72,27 @@ function ProfileForm({ profile }: { profile: TrainingProfile }) {
       </CardContent>
     </Card>
     <Card className="border-border/70">
-      <CardHeader><CardTitle className="flex items-center gap-2"><Activity className="size-4 text-primary" /> Primary sport</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="flex items-center gap-2"><Activity className="size-4 text-muted-foreground" /> Primary sport</CardTitle></CardHeader>
       <CardContent className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {(["running", "strength", "hybrid", "general"] as const).map((sport) => <button key={sport} type="button" data-testid={`select-sport-${sport}`} aria-pressed={primarySport === sport} onClick={() => setPrimarySport(sport)} className={`rounded-xl border px-3 py-4 text-sm font-semibold capitalize transition-colors ${primarySport === sport ? "border-primary/60 bg-primary/10 text-primary" : "border-border/60 bg-background/40 text-muted-foreground hover:text-foreground"}`}>{sport}</button>)}
+        {(["running", "strength", "hybrid", "general"] as const).map((sport) => <button key={sport} type="button" data-testid={`select-sport-${sport}`} aria-pressed={primarySport === sport} onClick={() => setPrimarySport(sport)} className={`rounded-xl border px-3 py-4 text-sm font-semibold capitalize transition-colors ${primarySport === sport ? "border-primary/60 bg-primary/10 text-action-selected" : "border-border/60 bg-background/40 text-muted-foreground hover:text-foreground"}`}>{sport}</button>)}
       </CardContent>
     </Card>
     <Card className="border-border/70">
-      <CardHeader><CardTitle className="flex items-center gap-2"><Dumbbell className="size-4 text-accent" /> Focus areas</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="flex items-center gap-2"><Dumbbell className="size-4 text-muted-foreground" /> Focus areas</CardTitle></CardHeader>
       <CardContent className="flex flex-wrap gap-2">
-        {focusOptions.map((focus) => { const active = focusAreas.includes(focus); return <button key={focus} type="button" data-testid={`toggle-focus-${focus.toLowerCase()}`} aria-pressed={active} onClick={() => toggle(focusAreas, focus, setFocusAreas)} className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition ${active ? "border-primary/50 bg-primary/10 text-primary" : "border-border/60 text-muted-foreground hover:border-primary/40"}`}>{active && <Check className="size-3.5" />}{focus}</button> })}
+        {focusOptions.map((focus) => { const active = focusAreas.includes(focus); return <button key={focus} type="button" data-testid={`toggle-focus-${focus.toLowerCase()}`} aria-pressed={active} onClick={() => toggle(focusAreas, focus, setFocusAreas)} className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition ${active ? "border-primary/50 bg-primary/10 text-action-selected" : "border-border/60 text-muted-foreground hover:border-primary/40"}`}>{active && <Check className="size-3.5" />}{focus}</button> })}
       </CardContent>
     </Card>
     <Card className="border-border/70">
-      <CardHeader><CardTitle className="flex items-center gap-2"><Heart className="size-4 text-rose-400" /> Favorite modalities</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="flex items-center gap-2"><Heart className="size-4 text-muted-foreground" /> Favorite modalities</CardTitle></CardHeader>
       <CardContent className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {modalities.map(({ value, label }) => <button key={value} type="button" data-testid={`toggle-modality-${value}`} aria-pressed={favoriteModalities.includes(value)} onClick={() => toggle(favoriteModalities, value, setFavoriteModalities)} className={`flex items-center justify-between rounded-xl border px-3 py-3 text-sm transition ${favoriteModalities.includes(value) ? "border-primary/50 bg-primary/10 text-foreground" : "border-border/60 text-muted-foreground hover:text-foreground"}`}><span>{label}</span>{favoriteModalities.includes(value) && <Check className="size-4 text-primary" />}</button>)}
+        {modalities.map(({ value, label }) => <button key={value} type="button" data-testid={`toggle-modality-${value}`} aria-pressed={favoriteModalities.includes(value)} onClick={() => toggle(favoriteModalities, value, setFavoriteModalities)} className={`flex items-center justify-between rounded-xl border px-3 py-3 text-sm transition ${favoriteModalities.includes(value) ? "border-primary/50 bg-primary/10 text-action-selected" : "border-border/60 text-muted-foreground hover:text-foreground"}`}><span>{label}</span>{favoriteModalities.includes(value) && <Check className="size-4 text-primary" />}</button>)}
       </CardContent>
     </Card>
     <Card className="border-border/70">
       <CardHeader><CardTitle>Training rhythm & goal</CardTitle></CardHeader>
       <CardContent className="space-y-5">
-        <label className="block space-y-2 text-sm font-medium">Training days per week <span className="text-muted-foreground">(1–7)</span><Input data-testid="input-training-days" type="number" min="1" max="7" value={days} onChange={(e) => setDays(e.target.value)} className="max-w-32 font-mono" /></label>
+        <label className="block space-y-2 text-sm font-medium">Training days per week <span className="text-muted-foreground">(1–7)</span><Input data-testid="input-training-days" type="number" min="1" max="7" value={days} onChange={(e) => setDays(e.target.value)} className="max-w-32 font-mono tabular-nums" /></label>
         <label className="block space-y-2 text-sm font-medium">What are you working toward?<Textarea data-testid="input-goal-description" value={goal} onChange={(e) => setGoal(e.target.value)} rows={4} maxLength={500} placeholder="A first half marathon, stronger lifts, feeling good year-round…" className="resize-none" /></label>
         <div className="flex justify-end border-t border-border/50 pt-4"><Button data-testid="button-save-profile" onClick={save} disabled={update.isPending || !Number.isInteger(Number(days)) || Number(days) < 1 || Number(days) > 7} className="gap-2 font-bold">{update.isPending ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}Save preferences</Button></div>
       </CardContent>

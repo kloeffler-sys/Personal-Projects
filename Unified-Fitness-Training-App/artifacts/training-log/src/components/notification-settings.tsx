@@ -36,8 +36,8 @@ export function NotificationSettings() {
 
   return <section className="space-y-4" aria-labelledby="mobile-alerts">
     <h2 id="mobile-alerts" className="text-xl font-bold tracking-tight">Mobile notifications</h2>
-    <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/[.05] p-3.5 text-sm">
-      <Smartphone className="mt-0.5 size-5 shrink-0 text-primary" />
+    <div className="flex items-start gap-3 rounded-xl border bg-muted/40 p-3.5 text-sm">
+      <Smartphone className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
       <p>Save your preferences for the future mobile app. No notifications are sent yet.</p>
     </div>
     {profile.isLoading ? <p role="status" className="text-sm">Loading preferences…</p> :
@@ -61,7 +61,7 @@ export function NotificationSettings() {
             </div>
           ))}
         </div>
-        {mutation.isError && <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">Couldn’t save your preferences. Try again.</p>}
+        {mutation.isError && <p role="alert" className="text-sm text-destructive">Couldn’t save your preferences. Try again.</p>}
         <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
           {changed && <Button variant="outline" disabled={mutation.isPending} onClick={() => {
             mutation.reset()

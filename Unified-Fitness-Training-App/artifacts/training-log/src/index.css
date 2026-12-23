@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
@@ -22,6 +21,21 @@
 
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
+
+  --color-primary-button: hsl(var(--primary-button));
+  --color-primary-hover-foreground: hsl(var(--primary-hover-foreground));
+  --color-action-tint: hsl(var(--action-tint));
+  --color-action-selected: hsl(var(--action-selected));
+  --color-success: hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+  --color-earned-gold: hsl(var(--earned-gold));
+  --color-earned-gold-foreground: hsl(var(--earned-gold-foreground));
+  --color-earned-silver: hsl(var(--earned-silver));
+
+  /* Use the readable tints for text while keeping saturated fills and rings. */
+  --text-color-primary: hsl(var(--action-tint));
+  --text-color-destructive: hsl(var(--destructive-foreground));
+  --text-color-earned-gold: hsl(var(--earned-gold-foreground));
 
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
@@ -50,8 +64,8 @@
   --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
   --color-sidebar-ring: hsl(var(--sidebar-ring));
 
-  --font-sans: "Outfit", sans-serif;
-  --font-mono: "Space Mono", monospace;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -61,98 +75,89 @@
 
 :root {
   --mobile-nav-height: calc(4rem + env(safe-area-inset-bottom, 0px));
-  --background: 220 40% 98%;
-  --foreground: 222 47% 11%;
-  --border: 214 27% 85%;
-  --input: 214 18% 54%;
-  --ring: 221.2 83.2% 53.3%;
-  --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
-  --card-border: 214.3 31.8% 91.4%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 222 47% 11%;
-  --popover-border: 214.3 31.8% 91.4%;
-  --primary: 221 82% 46%;
-  --primary-foreground: 210 40% 98%;
-  --secondary: 210 40% 96.1%;
-  --secondary-foreground: 222.2 47.4% 11.2%;
-  --muted: 210 40% 96.1%;
-  --muted-foreground: 215 20% 38%;
-  --accent: 24 100% 55%;
-  --accent-foreground: 222.2 47.4% 11.2%;
-  --destructive: 0 73% 43%;
-  --destructive-foreground: 210 40% 98%;
-  
-  --chart-1: 12 76% 61%;
-  --chart-2: 173 58% 39%;
-  --chart-3: 197 37% 24%;
-  --chart-4: 43 74% 66%;
-  --chart-5: 27 87% 67%;
-
-  --sidebar: 210 40% 96.1%;
-  --sidebar-foreground: 222.2 47.4% 11.2%;
-  --sidebar-border: 214.3 31.8% 91.4%;
-  --sidebar-primary: 221.2 83.2% 53.3%;
-  --sidebar-primary-foreground: 210 40% 98%;
-  --sidebar-accent: 210 40% 96.1%;
-  --sidebar-accent-foreground: 222.2 47.4% 11.2%;
-  --sidebar-ring: 221.2 83.2% 53.3%;
-  
-  --plot-lift: #b3420b;
-  --plot-scheduled: #00734d;
-  --plot-run-plan: #036e90;
-  --plot-lift-plan: #7140cd;
   --radius: 0.5rem;
+  --background: 60 5.26316% 96.27451%; /* #F6F6F5 */
+  --foreground: 0 0% 8.62745%; /* #161616 */
+  --border: 60 2.94118% 86.66667%; /* #DEDEDC */
+  --input: 60 2.94118% 86.66667%; /* #DEDEDC */
+  --card: 0 0% 100%; /* #FFFFFF */
+  --popover: 0 0% 100%; /* #FFFFFF */
+  --sidebar: 0 0% 100%; /* #FFFFFF */
+  --muted: 60 2.7027% 92.7451%; /* #EDEDEC */
+  --secondary: 60 2.7027% 92.7451%; /* #EDEDEC */
+  --accent: 60 2.7027% 92.7451%; /* #EDEDEC */
+  --muted-foreground: 0 0% 36.86275%; /* #5E5E5E */
+  --primary: 218.44311 67.06827% 51.17647%; /* #2F6BD6 */
+  --ring: 218.44311 67.06827% 51.17647%; /* #2F6BD6 */
+  --primary-foreground: 0 0% 100%; /* #FFFFFF */
+  --primary-button: 218.44311 67.06827% 51.17647%; /* #2F6BD6 */
+  --primary-hover-foreground: 0 0% 100%; /* #FFFFFF */
+  --action-tint: 218.44311 67.06827% 51.17647%; /* #2F6BD6 */
+  --action-selected: 217.65517 66.82028% 42.54902%; /* #245AB5 */
+  --success: 149.11765 41.97531% 31.76471%; /* #2F7350 */
+  --success-foreground: 149.11765 41.97531% 31.76471%; /* #2F7350 */
+  --earned-gold: 42.05607 63.31361% 33.13725%; /* #8A6A1F */
+  --earned-gold-foreground: 42.05607 63.31361% 33.13725%; /* #8A6A1F */
+  --earned-silver: 212.30769 5.72687% 44.5098%; /* #6B7178 */
+  --destructive: 1.96078 64.01674% 46.86275%; /* #C4302B */
+  --destructive-foreground: 1.88976 65.80311% 37.84314%; /* #A02521 */
+  --chart-1: 149.11765 41.97531% 31.76471%; /* #2F7350 */
+  --chart-2: 218.44311 67.06827% 51.17647%; /* #2F6BD6 */
+  --chart-3: 0 0% 36.86275%; /* #5E5E5E */
+  --chart-4: 181.39535 35.2459% 47.84314%; /* #4FA3A5 */
+  --chart-5: 261.57303 50.85714% 65.68627%; /* #9B7BD4 */
 }
 
 .dark {
-  --background: 220 40% 4%;
-  --foreground: 210 40% 98%;
-  --border: 217.2 32.6% 17.5%;
-  --input: 217.2 32.6% 17.5%;
-  --ring: 224.3 76.3% 48%;
-  
-  --card: 222 47% 7%;
-  --card-foreground: 210 40% 98%;
-  --card-border: 217.2 32.6% 17.5%;
-  
-  --popover: 222 47% 7%;
-  --popover-foreground: 210 40% 98%;
-  --popover-border: 217.2 32.6% 17.5%;
-  
-  --primary: 217 91% 60%;
-  --primary-foreground: 0 0% 100%;
-  
-  --secondary: 217.2 32.6% 17.5%;
-  --secondary-foreground: 210 40% 98%;
-  
-  --muted: 217.2 32.6% 17.5%;
-  --muted-foreground: 215 20.2% 65.1%;
-  
-  --accent: 24 100% 55%;
-  --accent-foreground: 210 40% 98%;
-  
-  --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 210 40% 98%;
-  
-  --plot-lift: hsl(var(--accent));
-  --plot-scheduled: #5ee9ac;
-  --plot-run-plan: #38bdf8;
-  --plot-lift-plan: #a78bfa;
-  --chart-1: 220 70% 50%;
-  --chart-2: 160 60% 45%;
-  --chart-3: 30 80% 55%;
-  --chart-4: 280 65% 60%;
-  --chart-5: 340 75% 55%;
+  --background: 0 0% 7.84314%; /* #141414 */
+  --foreground: 0 0% 92.54902%; /* #ECECEC */
+  --border: 0 0% 17.2549%; /* #2C2C2C */
+  --input: 0 0% 17.2549%; /* #2C2C2C */
+  --card: 0 0% 12.15686%; /* #1F1F1F */
+  --popover: 0 0% 12.15686%; /* #1F1F1F */
+  --sidebar: 0 0% 12.15686%; /* #1F1F1F */
+  --muted: 0 0% 17.2549%; /* #2C2C2C */
+  --secondary: 0 0% 17.2549%; /* #2C2C2C */
+  --accent: 0 0% 17.2549%; /* #2C2C2C */
+  --muted-foreground: 0 0% 61.17647%; /* #9C9C9C */
+  --primary: 217.45665 80.46512% 57.84314%; /* #3D7EEA */
+  --ring: 217.45665 80.46512% 57.84314%; /* #3D7EEA */
+  --primary-foreground: 0 0% 100%; /* #FFFFFF */
+  --primary-button: 217.81818 67.90123% 52.35294%; /* #3370D8 */
+  --primary-hover-foreground: 0 0% 7.84314%; /* #141414 */
+  --action-tint: 217.5 83.87097% 75.68627%; /* #8DB4F5 */
+  --action-selected: 217.5 83.87097% 75.68627%; /* #8DB4F5 */
+  --success: 148.8 37.31343% 39.41176%; /* #3F8A63 */
+  --success-foreground: 146.66667 37.89474% 62.7451%; /* #7CC49C */
+  --earned-gold: 40.90909 56.89655% 54.5098%; /* #CDA349 */
+  --earned-gold-foreground: 42.05607 64.84848% 67.64706%; /* #E2C277 */
+  --earned-silver: 212.72727 6.8323% 68.43137%; /* #A9AEB4 */
+  --destructive: 358.08917 75.11962% 59.01961%; /* #E5484D */
+  --destructive-foreground: 358.9916 85.61151% 72.7451%; /* #F57E80 */
+  --chart-1: 146.66667 37.89474% 62.7451%; /* #7CC49C */
+  --chart-2: 217.5 83.87097% 75.68627%; /* #8DB4F5 */
+  --chart-3: 0 0% 61.17647%; /* #9C9C9C */
+  --chart-4: 181.39535 35.2459% 47.84314%; /* #4FA3A5 */
+  --chart-5: 261.57303 50.85714% 65.68627%; /* #9B7BD4 */
+}
 
-  --sidebar: 220 40% 4%;
-  --sidebar-foreground: 210 40% 98%;
-  --sidebar-border: 217.2 32.6% 17.5%;
-  --sidebar-primary: 217 91% 60%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 217.2 32.6% 17.5%;
-  --sidebar-accent-foreground: 210 40% 98%;
-  --sidebar-ring: 224.3 76.3% 48%;
+:root, .dark {
+  --card-foreground: var(--foreground);
+  --card-border: var(--border);
+  --popover-foreground: var(--foreground);
+  --popover-border: var(--border);
+  --accent-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-ring: var(--ring);
+  --plot-actual: hsl(var(--success-foreground));
+  --plot-scheduled: hsl(var(--action-tint));
+  --plot-target: hsl(var(--muted-foreground));
 }
 
 @layer base {
@@ -199,19 +204,8 @@ input::-webkit-date-and-time-value {
   text-align: left;
 }
 
-/* Use stronger foreground colors on light surfaces without darkening the activity chip fills. */
-@layer utilities {
-  :where(:root:not(.dark)) {
-    & :is(.text-blue-300, .text-blue-400, .text-blue-500, .hover\:text-blue-300:hover) { color: var(--color-blue-800); }
-    & :is(.text-orange-300, .text-orange-400, .text-accent) { color: var(--color-orange-800); }
-    & :is(.text-amber-300, .text-amber-400, .text-amber-500, .text-yellow-400, .text-yellow-500) { color: var(--color-amber-800); }
-    & :is(.text-emerald-300, .text-emerald-400, .text-emerald-500, .text-green-400, .hover\:text-emerald-300:hover) { color: var(--color-emerald-800); }
-    & :is(.text-red-400, .text-red-500, .text-rose-400, .hover\:text-red-400:hover) { color: var(--color-red-800); }
-    & :is(.text-purple-400, .text-purple-500, .text-violet-400) { color: var(--color-violet-800); }
-    & :is(.text-cyan-400, .text-teal-500) { color: var(--color-cyan-800); }
-    & .text-lime-400 { color: var(--color-lime-800); }
-    & :is(.text-slate-400, .text-gray-500) { color: var(--color-slate-600); }
-    & :is(p.text-muted-foreground\/40, p.text-muted-foreground\/50) { color: hsl(var(--muted-foreground)); }
-    & .bg-primary.text-slate-950 { color: hsl(var(--primary-foreground)); }
-  }
+.font-mono, .tabular-nums, input:is([type="number"], [type="date"], [type="time"], [inputmode="decimal"], [inputmode="numeric"]),
+.recharts-cartesian-axis-tick-value, .recharts-tooltip-item-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }

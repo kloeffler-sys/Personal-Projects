@@ -19,7 +19,7 @@ export function ChooseTargetSports({ selected, onChange }: { selected: Sport[]; 
         const Icon = sports[sport].icon
         return <Button key={sport} variant="outline" size="sm" aria-pressed={active}
           onClick={() => onChange(active ? selected.filter(s => s !== sport) : [...selected, sport])}
-          className={cn("gap-1.5 rounded-full", active && "border-primary bg-primary/10 text-primary")}>
+          className={cn("gap-1.5 rounded-full", active && "border-primary bg-primary/10 text-action-selected")}>
           <Icon className="size-3.5" />{sportNames[sport]}{active && <Check className="size-3" />}
         </Button>
       })}
@@ -84,7 +84,7 @@ export function QuickFill({ sport, initial, single, apply }: {
   const valid = (value: string) => value !== "" && Number(value) >= 0 && Number(value) <= 99999.9
   return <div className="space-y-2 border-t pt-3 first:border-0 first:pt-0">
     <div className="flex items-center justify-between gap-2">
-      <p className="flex items-center gap-2 text-sm font-semibold"><TrendingUp className="size-4 text-primary" />{name}</p>
+      <p className="flex items-center gap-2 text-sm font-semibold"><TrendingUp className="size-4 text-muted-foreground" />{name}</p>
       <MetricSelect sport={sport} value={metric} label={name + " quick fill unit"} onChange={setMetric} />
     </div>
     <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">

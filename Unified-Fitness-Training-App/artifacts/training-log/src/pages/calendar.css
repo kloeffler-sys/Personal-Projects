@@ -1,11 +1,11 @@
-/* FullCalendar dark-theme overrides for UFT */
+/* FullCalendar uses the same theme and number styles as the planner. */
 
 .uft-calendar {
   --fc-border-color: hsl(var(--border) / 0.4);
   --fc-page-bg-color: transparent;
   --fc-neutral-bg-color: hsl(var(--muted) / 0.3);
   --fc-neutral-text-color: hsl(var(--muted-foreground));
-  --fc-today-bg-color: hsl(var(--primary) / 0.08);
+  --fc-today-bg-color: hsl(var(--primary) / 0.05);
   --fc-event-border-color: transparent;
   --fc-now-indicator-color: hsl(var(--primary));
 }
@@ -38,7 +38,7 @@
 }
 
 .uft-calendar .fc-button:focus {
-  box-shadow: 0 0 0 2px hsl(var(--primary) / 0.4) !important;
+  box-shadow: 0 0 0 2px hsl(var(--primary)) !important;
 }
 
 .uft-calendar .fc-col-header-cell {
@@ -66,6 +66,8 @@
 
 .uft-calendar .fc-daygrid-day-number {
   font-size: 0.75rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: hsl(var(--muted-foreground));
   padding: 6px 8px;
@@ -73,12 +75,13 @@
 }
 
 .uft-calendar .fc-day-today .fc-daygrid-day-number {
-  color: hsl(var(--primary));
-  font-weight: 800;
+  color: hsl(var(--action-tint));
+  text-decoration: underline !important;
+  text-underline-offset: 0.2em;
 }
 
 .uft-calendar .fc-day-today {
-  background: hsl(var(--primary) / 0.06) !important;
+  background: var(--fc-today-bg-color) !important;
 }
 
 .uft-calendar .fc-daygrid-event {
@@ -89,7 +92,7 @@
 }
 
 .uft-calendar .fc-daygrid-event:hover {
-  opacity: 0.85;
+  outline: 1px solid hsl(var(--action-tint));
 }
 
 .uft-calendar .fc-event-main {
@@ -98,6 +101,8 @@
 
 .uft-calendar .fc-daygrid-more-link {
   font-size: 0.65rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   color: hsl(var(--muted-foreground));
   font-weight: 600;
 }
@@ -119,8 +124,10 @@
   width: 100% !important;
 }
 
+.uft-calendar .fc .fc-day-other .fc-daygrid-day-top,
 .uft-calendar .fc-day-other .fc-daygrid-day-number {
-  opacity: 0.35;
+  opacity: 1;
+  font-weight: 400;
 }
 
 @media (width < 40rem) {

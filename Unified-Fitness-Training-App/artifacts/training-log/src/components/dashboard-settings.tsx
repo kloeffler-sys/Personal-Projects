@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { Check, LoaderCircle, SlidersHorizontal, UserRound } from "lucide-react"
+import { AlertTriangle, Check, LoaderCircle, SlidersHorizontal, UserRound } from "lucide-react"
 import { getGetTrainingProfileQueryKey, useGetTrainingProfile, useUpdateDashboardSettings } from "@workspace/api-client-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,7 @@ import { SportIcon } from "@/workout/shared"
 
 export function ProfileIcon({ name, className }: { name?: string | null; className?: string }) {
   const letters = initials(name)
-  return <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-full border border-primary/30 bg-primary/15 text-xs font-bold text-blue-700 dark:text-blue-300", className)}>
+  return <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-full border bg-muted text-xs font-bold text-foreground", className)}>
     {letters || <UserRound className="size-4" />}
   </span>
 }
@@ -27,7 +27,7 @@ export function DashboardSettings() {
     </DialogTrigger>
     <DialogContent className="w-[calc(100%-2rem)] max-w-md gap-4 rounded-2xl bg-card p-4 sm:rounded-2xl sm:p-6">
       <div className="space-y-1 pr-6">
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">Dashboard settings</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Dashboard settings</p>
         <DialogTitle className="text-2xl">At a glance</DialogTitle>
         <DialogDescription>Choose which activities appear in your summary and charts for the last seven days. Your training history stays the same.</DialogDescription>
       </div>
@@ -80,7 +80,7 @@ export function DashboardPreferences({ close }: { close?: () => void }) {
           <SportIcon sport={value === "running" ? "run" : value} className="size-8 rounded-lg" />
           <span className="flex-1 text-sm font-semibold">{chartLabels[value]}</span>
           <span className="text-xs text-muted-foreground">{value === "running" ? "Miles" : value === "strength" ? "Volume" : "Time"}</span>
-          <span className={cn("grid size-5 place-items-center rounded-md border", active ? "border-primary bg-primary text-white" : "border-slate-500")}>
+          <span className={cn("grid size-5 place-items-center rounded-md border", active ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground")}>
             {active && <Check className="size-4" />}
           </span>
         </button>
@@ -91,8 +91,8 @@ export function DashboardPreferences({ close }: { close?: () => void }) {
       {!!profile.data?.favoriteModalities.length && <button disabled={mutation.isPending} className="py-1 font-semibold text-primary hover:underline"
         onClick={() => change(dashboardCharts(profile.data?.favoriteModalities))}>Use profile favorites</button>}
     </div>
-    {!selected.length && <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">Choose at least one activity.</p>}
-    {mutation.isError && <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">Couldn’t save your choices. Check your connection and try again.</p>}
+    {!selected.length && <p role="alert" className="rounded-lg border p-3 text-sm text-foreground"><AlertTriangle aria-hidden className="mr-1.5 inline size-4" />Choose at least one activity.</p>}
+    {mutation.isError && <p role="alert" className="text-sm text-destructive">Couldn’t save your choices. Check your connection and try again.</p>}
     <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
       {(close || changed) && <Button variant="outline" disabled={mutation.isPending}
         onClick={() => close ? close() : change(saved)}>{close ? "Cancel" : "Discard changes"}</Button>}

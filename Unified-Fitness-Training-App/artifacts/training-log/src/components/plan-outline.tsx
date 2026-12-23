@@ -83,7 +83,7 @@ export function PlanOutline({ phases, weeks, sports, onSports, onChange }: {
     </div>}
     {phases.map((phase, index) => (
       <fieldset key={index} className="min-w-0 space-y-3 rounded-xl border bg-background/50 p-4">
-        <legend className="px-1 text-xs font-semibold text-primary">
+        <legend className="px-1 text-xs font-semibold text-foreground">
           {phase.weekStart === phase.weekEnd ? "Week " + phase.weekStart : "Weeks " + phase.weekStart + "–" + phase.weekEnd}
         </legend>
         <div className="flex items-end gap-2">

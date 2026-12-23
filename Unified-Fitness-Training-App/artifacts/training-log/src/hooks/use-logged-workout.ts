@@ -16,7 +16,7 @@ export function useLoggedWorkout(planned: PlannedStart | undefined, kind: Workou
     onSuccess: async (saved: { id: number }) => {
       const warning = await linkAfterSave(planned, kind, saved.id)
       invalidateTraining(client)
-      toast({ duration: warning ? 9000 : 2200, title, description: warning ?? "Added to workout history." })
+      toast({ variant: warning ? "notice" : "default", duration: warning ? 9000 : 2200, title, description: warning ?? "Added to workout history." })
     },
   }
   return { clientSessionId, mutation }
