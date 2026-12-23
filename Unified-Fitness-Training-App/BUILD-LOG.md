@@ -311,3 +311,7 @@ These captures use synthetic workouts from a separate database.
 | Calendar · light | ![Calendar in light mode before the update](docs/screenshots/graphite/before-calendar-light.png) | ![Calendar in light mode after the update](docs/screenshots/graphite/after-calendar-light.png) |
 | Progress · dark | ![Progress in dark mode before the update](docs/screenshots/graphite/before-progress-dark.png) | ![Progress in dark mode after the update](docs/screenshots/graphite/after-progress-dark.png) |
 | Progress · light | ![Progress in light mode before the update](docs/screenshots/graphite/before-progress-light.png) | ![Progress in light mode after the update](docs/screenshots/graphite/after-progress-light.png) |
+
+## December 23, 2026 · Track lanes icon
+
+Replaced the pulse icon with the supplied Track lanes SVG and four PNGs. Verified the rounded corners, opaque Apple and Android edges, Android safe zone, and readability at 16 and 32 px. The production build and all 126 tests passed. Chrome DevTools reported no manifest or installability errors, and the built icons matched the source files.
