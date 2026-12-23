@@ -7,7 +7,7 @@ import {
 } from "@workspace/api-client-react"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
-import { guardEditNavigation } from "@/lib/edit-navigation"
+import { useDiscardGuard } from "@/hooks/use-discard-guard"
 import { importInfo } from "@/lib/edit-session"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { sportNames } from "@/workout/model"
@@ -22,40 +22,6 @@ async function getSession(kind: string | undefined, id: number, signal: AbortSig
   throw new Error("Unknown session type")
 }
 
-function useDiscardGuard() {
-  const dirty = useRef(false)
-  function confirmLeave() {
-    return !dirty.current || window.confirm("Discard your unsaved workout changes?")
-  }
-  useEffect(() => {
-    const removeGuard = guardEditNavigation(window, confirmLeave)
-    function close(event: BeforeUnloadEvent) {
-      if (!dirty.current) return
-      event.preventDefault()
-      event.returnValue = true
-    }
-    function followLink(event: MouseEvent) {
-      const link = event.target instanceof Element && event.target.closest("a[href]")
-      if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
-        link.getAttribute("target") === "_blank" || event.defaultPrevented) return
-      if (!confirmLeave()) {
-        event.preventDefault()
-        event.stopPropagation()
-      } else {
-        dirty.current = false
-      }
-    }
-    window.addEventListener("beforeunload", close)
-    document.addEventListener("click", followLink, true)
-    return () => {
-      window.removeEventListener("beforeunload", close)
-      document.removeEventListener("click", followLink, true)
-      removeGuard()
-    }
-  }, [])
-  return { dirty, confirmLeave }
-}
-
 function status(error: Error | null) {
   return error && "status" in error ? error.status : null
 }
@@ -68,7 +34,7 @@ export default function EditActivity() {
   const [, navigate] = useLocation()
   const client = useQueryClient()
   const { toast } = useToast()
-  const { dirty, confirmLeave } = useDiscardGuard()
+  const { dirty, confirmLeave } = useDiscardGuard("Discard your unsaved workout changes?")
   const alert = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLElement>(null)
   // Pin the initial revision while the form is open. A background refresh must

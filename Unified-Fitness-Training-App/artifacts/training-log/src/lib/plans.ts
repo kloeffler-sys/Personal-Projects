@@ -32,7 +32,7 @@ export async function fetchPrebuiltTemplates(): Promise<PrebuiltTemplate[]> {
   const r = await sessionFetch(`/api/plans/prebuilt-templates`); if (!r.ok) throw new Error(); return r.json()
 }
 
-export async function savePlan(body: object, id?: number) {
+export async function savePlan(body: object, id?: number): Promise<TrainingPlan> {
   const response = await sessionFetch("/api/plans" + (id ? "/" + id : ""), {
     method: id ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
@@ -42,6 +42,7 @@ export async function savePlan(body: object, id?: number) {
     const problem = await response.json().catch(() => null)
     throw new Error(problem?.error || "Couldn’t save the plan. Try again.")
   }
+  return response.json()
 }
 
 export type PlannedStart = PlanTarget & Pick<ScheduledWorkout,

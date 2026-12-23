@@ -4,7 +4,9 @@ import {
   activityPayload, activityValues, importInfo, liftPayload, liftValues,
   runPayload, runValues, splitDuration, timedDuration,
 } from "../src/lib/edit-session.ts"
-import { guardEditNavigation, handleEditNavigation } from "../src/lib/edit-navigation.ts"
+import {
+  confirmEditNavigation, discardConfirmation, guardEditNavigation, handleEditNavigation,
+} from "../src/lib/edit-navigation.ts"
 import { reviewSessions } from "../src/lib/device-review.ts"
 
 const date = "2026-05-12"
@@ -131,4 +133,41 @@ test("declining Back restores the editor before the router can discard it", () =
   allow = false
   back()
   assert.equal(routed, 2)
+})
+
+test("direct navigation and Back use the current editor's message and replacement URL", t => {
+  const create = "/progress?tab=plans&new=1"
+  const edit = "/progress?tab=plans&edit=42"
+  const prompts = []
+  const browser = {
+    location: { href: create },
+    history: {
+      state: null,
+      pushState(state, _title, url) { this.state = state; browser.location.href = url },
+    },
+    confirm(message) { prompts.push(message); return false },
+  }
+  const dirty = { current: false }
+  const first = "Leave without saving this plan?"
+  const saved = "Leave without saving your latest changes? Days you already saved will stay in your plan."
+  const detach = guardEditNavigation(browser, discardConfirmation(browser, dirty, first))
+  assert.equal(confirmEditNavigation(), true)
+  dirty.current = true
+  assert.equal(confirmEditNavigation(), false)
+  assert.deepEqual(prompts, [first])
+  detach()
+
+  browser.location.href = edit
+  browser.history.state = { plan: 42 }
+  const remove = guardEditNavigation(browser, discardConfirmation(browser, dirty, saved))
+  t.after(remove)
+  browser.location.href = "/progress?tab=plans"
+  browser.history.state = null
+  handleEditNavigation(new Event("popstate"))
+  assert.equal(browser.location.href, edit)
+  assert.deepEqual(browser.history.state, { plan: 42 })
+  assert.equal(confirmEditNavigation(), false)
+  assert.deepEqual(prompts, [first, saved, saved])
+  remove()
+  assert.equal(confirmEditNavigation(), true)
 })

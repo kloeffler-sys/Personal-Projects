@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { sportNames, types, type Sport } from "@/workout/model"
 import {
   addSessionToDay, changeRunType, changeSessionSport, changeSportsDetails, duplicateSession, firstInvalidSession, scheduleCells,
-  selectedDay, sessionErrors, sessionsForDay,
+  nextUnscheduledDay, selectedDay, sessionErrors, sessionsForDay,
 } from "@/lib/plan-days"
 import { trainingDate } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -29,9 +29,10 @@ const sessionCount = (count: number) => count + (count === 1 ? " session" : " se
 
 export function PlanSchedule({
   volumePlan, today, cadence, sessions, defaultSport, onCadence, onChange, validationAttempt = 0,
-  savedPlan, actionHint, editedNames, onNameEdit,
+  savedPlan, actionHint, editedNames, onNameEdit, onSaveDay, saving, saveBlocked,
 }: {
   savedPlan?: TrainingPlan; actionHint?: string
+  onSaveDay: (afterSave: () => void) => void; saving: boolean; saveBlocked: boolean
   editedNames: ReadonlySet<string>; onNameEdit: (id: string) => void
   volumePlan: DraftVolumePlan; today: string; cadence: Cadence; sessions: PlanSession[]; defaultSport: Sport
   onCadence: (next: Cadence) => void; onChange: (sessions: PlanSession[]) => void; validationAttempt?: number
@@ -57,7 +58,7 @@ export function PlanSchedule({
   const counts = new Map<string, number>()
   for (const session of visible) counts.set(session.date, (counts.get(session.date) ?? 0) + 1)
 
-  const focusRequest = useRef<{ id: string; preventScroll: boolean } | null>(null)
+  const focusRequest = useRef<string | null>(null)
   const lastAttempt = useRef(validationAttempt)
   useLayoutEffect(() => {
     if (day !== selectedDate) {
@@ -69,7 +70,7 @@ export function PlanSchedule({
       const problem = firstInvalidSession(visible)
       if (problem) {
         const { session, field } = problem
-        focusRequest.current = { id: "session-" + session.id + "-" + field, preventScroll: false }
+        focusRequest.current = "session-" + session.id + "-" + field
         setNotice(null)
         if (session.date !== day || readOnlyDay) {
           setInspectedDate(undefined)
@@ -79,9 +80,12 @@ export function PlanSchedule({
       }
     }
     const request = focusRequest.current
-    if (request) {
+    if (request && !saving) {
       focusRequest.current = null
-      document.getElementById(request.id)?.focus({ preventScroll: request.preventScroll })
+      const field = document.getElementById(request)
+      field?.focus()
+      // Center editors above the fixed mobile navigation, even after adding several.
+      field?.scrollIntoView({ block: request === "selected-day-heading" ? "start" : "center" })
     }
   })
 
@@ -95,7 +99,7 @@ export function PlanSchedule({
     // Earlier days in this week may be readable but outside the editable window.
     if (contains(date)) selectDay(date)
     else setInspectedDate(date)
-    focusRequest.current = { id: "selected-day-heading", preventScroll: false }
+    focusRequest.current = "selected-day-heading"
     if (date === (readOnlyDay ?? day)) {
       document.getElementById("selected-day-heading")?.focus()
       focusRequest.current = null
@@ -114,13 +118,26 @@ export function PlanSchedule({
 
   function addSession() {
     const id = randomUuid()
-    focusRequest.current = { id: "session-" + id + "-title", preventScroll: true }
+    focusRequest.current = "session-" + id + "-title"
     setNotice(null)
     onChange(addSessionToDay(sessions, day, defaultSport, id))
   }
 
+  function saveDay() {
+    setNotice(null)
+    onSaveDay(() => {
+      const next = nextUnscheduledDay(range, sessions, day)
+      focusRequest.current = "selected-day-heading"
+      if (next) setSelectedDate(next)
+      setNotice({ message: "Saved " + dayHeading(day) + ". " + (next
+        ? "Now on " + dayHeading(next) + "."
+        : "No empty days left after this one in your window.") })
+    })
+  }
+
   function update(session: PlanSession) {
     if (session.date !== day) setNotice({ message: "Moved to " + shortDay(session.date) + "." })
+    else if (!notice?.sessionId) setNotice(null)
     onChange(sessions.map(s => s.id === session.id ? session : s))
   }
 
@@ -128,7 +145,7 @@ export function PlanSchedule({
     setInspectedDate(undefined)
     const id = randomUuid()
     if (editedNames.has(session.id)) onNameEdit(id)
-    focusRequest.current = { id: "session-" + id + "-date", preventScroll: false }
+    focusRequest.current = "session-" + id + "-date"
     setNotice({ sessionId: id, message: "Copied. Change the date to move it to another day." })
     onChange(duplicateSession(sessions, session.id, id, contains(session.date) ? session.date : day))
   }
@@ -225,17 +242,11 @@ export function PlanSchedule({
       </> : <>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="selected-day-heading" tabIndex={-1} aria-live="polite" className="scroll-mt-20 font-semibold outline-none">{dayHeading(day)}</h3>
-          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow max-sm:[&>button]:px-2">
-            <Button type="button" size="sm" data-testid="add-plan-session" aria-label={"Add session on " + shortDay(day)}
-              className="gap-1.5 max-sm:h-11" onClick={addSession}>
-              <Plus aria-hidden className="size-4" /> Add session
-            </Button>
-            {copyWeekButton(monday)}
-          </div>
+          {copyWeekButton(monday)}
         </div>
         {notice && !notice.sessionId && <p role="status" className="text-sm text-muted-foreground">{notice.message}</p>}
         {!onDay.length && <p className="text-sm text-muted-foreground">Rest day. Nothing planned.</p>}
-        {actionHint && day <= today && onDay.some(s => saved.get(s.id)?.status === "planned") &&
+        {actionHint && day <= today && onDay.some(s => !saved.has(s.id) || saved.get(s.id)?.status === "planned") &&
           <p role="status" className="text-xs text-muted-foreground">{actionHint}</p>}
         {onDay.map((session, index) => {
           const record = saved.get(session.id)
@@ -260,6 +271,14 @@ export function PlanSchedule({
               <ScheduledWorkoutActions planId={savedPlan.id} session={record} />}
           </div>
         })}
+        <Button type="button" variant="outline" data-testid="add-plan-session" aria-label={"Add session on " + shortDay(day)}
+          className="h-11 w-full gap-1.5" onClick={addSession}>
+          <Plus aria-hidden className="size-4" /> Add session
+        </Button>
+        <Button type="button" className="h-11 w-full" disabled={saving || saveBlocked}
+          aria-label={(saving ? "Saving… " : "Save day, ") + dayHeading(day)} onClick={saveDay}>
+          {saving ? "Saving…" : "Save day"}
+        </Button>
       </>}
     </section>
   </div>

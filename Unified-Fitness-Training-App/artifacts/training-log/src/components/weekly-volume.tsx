@@ -45,8 +45,7 @@ function WeekBreakdown({ point, metric, showTarget, inline = false }: Breakdown 
   const rows: [string, number | null][] = []
   if (scheduled == null) rows.push(["Actual", actual])
   else if (actual == null) rows.push(["Scheduled", scheduled])
-  else rows.push([inline ? "Done" : "Done so far", actual],
-    [inline ? "Scheduled" : "Still scheduled", scheduled], ["Projected", projected ?? null])
+  else rows.push(["Completed", actual], ["Remaining", scheduled], ["Projected", projected ?? null])
   if (showTarget) rows.push(["Target", target])
   const amount = projected ?? actual
   const percent = amount != null && target != null && target > 0
