@@ -28,9 +28,9 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Copy week | Repeat a Monday–Sunday schedule for up to four weeks. Preview the count, miles and each destination week’s totals against targets, then add alongside existing training or replace planned sessions. | Only dates inside the programming window and plan are editable. Completed and skipped results stay on their original sessions. Choose **Save day** or **Finish Scheduling** to keep the copies. |
 | Weekly volume | In **Progress → Trends**, compare completed training, remaining scheduled work, and the projected total with your weekly target. **Show plan ahead** adds future schedules and targets. | One target per sport per phase. Charts look ahead to the plan end or 12 weeks, whichever comes first. Missing distances and durations are flagged. |
 | Scheduled sessions | Set time, minutes, optional miles and run settings. Duplicate a session for the same day or move the copy. From Today, Calendar or Plans, start, log, link or skip it. | Plan miles for Run, Bike, Swim, Skiing (except SkiErg), Hike/Ruck, Elliptical and StairMaster. Actual distance starts blank. **Link existing** searches the same sport within two days either side. Each workout can satisfy one session. |
-| Device imports | Review activities from Garmin Connect or COROS and save selected summaries. | Imports run on request. Account previews cover up to 10 recent activities from the last seven days. Files work without connecting a device account. |
+| Device imports | Connect Garmin or COROS once for automatic sync. Resolve ambiguous workouts in **Needs review**. | The Mac must be awake with the app running. File imports are still manual. |
 
-For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) or [lift CSV](http://127.0.0.1:5173/api/export/lifts) while the app is running locally. Automatic device sync, Google Sheets sync, a spreadsheet editor and a VO₂ max chart are still open work.
+For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) or [lift CSV](http://127.0.0.1:5173/api/export/lifts) while the app is running locally. Google Sheets sync, a spreadsheet editor and a VO₂ max chart are still open work.
 
 ## Log and review an activity
 
@@ -79,7 +79,7 @@ Open [Settings](http://127.0.0.1:5173/settings) from the sidebar or use the gear
 | [Dashboard](http://127.0.0.1:5173/settings) | Choose one or more activities for **At a glance**. The dashboard’s **Customize** button opens the same choices in place. | Select **Save changes** to update the training profile. |
 | [Appearance](http://127.0.0.1:5173/settings/appearance) | **Dark** is the default. **Light** uses a light background and **System** follows the device, including changes while the app is open. | The current browser remembers changes immediately. |
 | [Notifications](http://127.0.0.1:5173/settings/notifications) | Choose workout reminders, activity import alerts and weekly summaries for future mobile support. All start off. No alerts are sent or scheduled. | Select **Save preferences** to update the training profile. |
-| [Connected apps](http://127.0.0.1:5173/settings/connected-apps) | Review Garmin or COROS activities, choose files, or import Strava runs for the last 30, 60 or 90 days. Disconnecting preserves imported workouts. | Garmin and COROS connections are temporary. Strava uses server credentials and a database connection record. |
+| [Connected apps](http://127.0.0.1:5173/settings/connected-apps) | Review Garmin or COROS activities, choose files, or import Strava runs for the last 30, 60 or 90 days. Disconnecting preserves imported workouts. | Garmin and COROS connections persist across browsers and restarts. Strava uses server credentials and a database connection record. |
 
 In Dashboard settings, **Reset to defaults** selects running and lifting. **Discard changes** restores the saved selection. In the matching dashboard dialog, **Cancel** leaves the saved selection alone.
 
@@ -128,14 +128,23 @@ Plan checks compare detected activities and the busiest seven days with your pro
 
 ### Import from Garmin or COROS
 
-Open [Settings → Connected apps](http://127.0.0.1:5173/settings/connected-apps) on your own trusted machine. Select the activities you want before saving. An existing import is blocked, and a possible match to an older manual or Strava record starts unchecked. Review the activity and optional type for each Garmin or COROS entry. Assign any unrecognized activities before saving. Leave the type blank if needed. Imported strength summaries include duration without fabricated sets or weights.
+Open [Settings → Connected apps](http://localhost:5173/settings/connected-apps) on the Mac. A connection belongs to your account and still works after signing out, switching browsers or restarting the API.
 
-Check each Sports row in the import preview. Choose a sport if your device reported only a broad category such as hockey. Use **Other** for a sport outside the list.
+1. For Garmin, open the Personal API Key page in Garmin Connect Web. Create a key for your own non-commercial use, choose an expiration and enter the key in **Garmin Connect** in this app. The [Garmin FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) explains the expiration choices. One year is the longest. Garmin emails a reminder about a week before expiry.
+2. For COROS, use **Connect COROS** at `http://localhost:5173` on the Mac. Complete [COROS authorization](https://support.coros.com/hc/en-us/articles/53181619102996-Build-on-COROS-MCP) in the same browser. Your phone can then use the connection. Automatic imports reserve up to 20 FIT downloads per rolling 24 hours when [activity summaries](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md) are incomplete. When a day has more than ten activities with neither usable IDs nor summary timestamps, the COROS FIT fallback can return only ten files for that date. Import any missing files by hand.
+3. Automatic sync starts when you connect. For older workouts, **Review activities** shows up to 10 recent workouts from the last seven days. Choose which ones to save. File imports are also available without a connection.
+
+The watch must sync to its own phone app first. Keep the Mac awake and the training app running. It checks about every 15 minutes and catches up after sleep, looking back up to 30 days. Opening the app and **Sync now** can trigger an earlier check, at most once every two minutes per connection. A provider error delays the next attempt.
+
+Recognized workouts save automatically. **Needs review** holds unknown sports, runs missing distance and possible duplicates. Choose the activity or enter missing miles, then add or dismiss. If you log a matching workout after a watch import, both entries stay until you choose **Keep both** or confirm **Remove watch copy**. A single matching open plan session and a single unlinked workout on the same date can link automatically. Strength stays manual because watches supply no sets.
+
+**Disconnect** removes the encrypted credentials and asks COROS to revoke access. It keeps workouts and import receipts. Sync preserves your edits and deletions. Reconnecting after disconnect starts a fresh window. Renewing an expired connection keeps its previous window.
+
+**Server configuration.** The server encrypts credentials with AES-256-GCM and binds them to the account and provider. In local development it creates a private `0600` key file at `~/.config/unified-fitness/credential-key` when needed. In production set `UFT_CREDENTIAL_KEY` to 32 random bytes encoded as base64, generated once with `openssl rand -base64 32`. Keep that key private, stable and separate from database backups. Losing it requires reconnecting devices. Workouts are unaffected.
 
 - **Files** require only your training log account. Choose up to 25 unzipped FIT, TCX or GPX files at a time, each up to 16 MB and 100 activities. The browser reads files locally and sends selected summaries to the log. GPX distance is estimated from track points. GPS tracks are not saved.
-- **Garmin Connect** uses the [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) for your own data. Enter a personal API key in the local app. The server exchanges the key for an access token and discards the key. Disconnect to forget the token. Manage or revoke keys in Garmin Connect.
-- **COROS** opens [COROS authorization](https://support.coros.com/hc/en-us/articles/53181619102996-Build-on-COROS-MCP) with PKCE. The server uses the [activity tools](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md) to read summaries and may request FIT data when details are missing. These requests count toward COROS limits. Disconnect also requests revocation.
-- Account imports are manual. Click **Review activities** after connecting. Garmin and COROS access is bound to the athlete, current sign-in and browser. These connections stay in memory for up to 24 hours. Strava is stored per account in the database. Restarting the API clears these connections. The default local origins are `http://127.0.0.1:5173` and `http://localhost:5173`. Set `UFT_APP_ORIGIN` to one exact trusted origin without a trailing slash for another port or an HTTPS deployment. The COROS callback path is `/api/devices/coros/callback`.
+
+The default local origins are `http://127.0.0.1:5173` and `http://localhost:5173`. Set `UFT_APP_ORIGIN` to one exact trusted origin without a trailing slash for another port or an HTTPS deployment. The COROS callback path is `/api/devices/coros/callback`.
 
 ## Run locally
 
@@ -194,10 +203,16 @@ Stop the app, back up the database and set `DATABASE_URL` to the existing log. R
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0010_stair_climbing.sql
 ```
 
-- At 0010, **apply [0011](lib/db/migrations/0011_cross_training.sql) before starting this version**. This adds optional activity type details and carried weight, and increases distance precision to five decimal places. Existing distances keep their values.
+- At 0010, apply [0011](lib/db/migrations/0011_cross_training.sql). This adds optional activity type details and carried weight, and increases distance precision to five decimal places. Existing distances keep their values.
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0011_cross_training.sql
+```
+
+- At 0011, **apply [0012](lib/db/migrations/0012_device_sync.sql) before starting this version**. This creates per-athlete watch connections, import receipts and COROS download reservations. Reconnect any temporary connections once after upgrading.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0012_device_sync.sql
 ```
 
 For older logs, follow the account upgrade below.
@@ -223,6 +238,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0009_sports_activities.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0010_stair_climbing.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0011_cross_training.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0012_device_sync.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.
@@ -273,7 +289,7 @@ NODE_PATH="$test_tools/node_modules" PLAYWRIGHT_CHANNEL=chrome \
 ## Next milestones
 
 1. **Review plan adherence.** Summarize completed, skipped and outstanding sessions by week and sport. Show how logged time compares with the schedule while keeping training totals tied to actual workouts.
-2. **Export the combined log.** Extend the existing run and lift exports to cover all 13 activities. Preserve pace and distance for endurance, sets and load for strength, and time for recovery. Add background sync after validating real provider accounts and choosing a durable credential store.
+2. **Export the combined log.** Extend the existing run and lift exports to cover all 13 activities. Preserve pace and distance for endurance, sets and load for strength, and time for recovery.
 3. **Make progress interpretable.** Add a VO₂ max trend only when an estimate has a known source, date, sport and units. Show missing data honestly. Keep running, cycling and lifting metrics distinct.
 4. **Turn goals into scheduled sessions.** Use availability, recent training, equipment and event dates to select and scale reviewed plans. Show the proposed week before adding it to the calendar.
 5. **Add account recovery.** Verify email ownership and support password resets that revoke open sessions. Validate live provider connections with multiple accounts.
@@ -290,7 +306,7 @@ NODE_PATH="$test_tools/node_modules" PLAYWRIGHT_CHANNEL=chrome \
 | [Activity statistics](artifacts/training-log/src/lib/activity-stats.ts) | Weekly summaries and records for cross-training and recovery |
 | [Planning rules](lib/planning/src/index.ts) | Shared date math, phase coverage and programming limits |
 | [Plan builder](artifacts/training-log/src/components/plan-builder.tsx) | Goals, phase targets, daily sessions and document review |
-| [Device connections](artifacts/api-server/src/routes/devices.ts) | Garmin and COROS authorization, temporary sessions and previews |
+| [Device connections](artifacts/api-server/src/routes/devices.ts) | Garmin and COROS authorization, encrypted storage, background sync and review |
 | [API routes](artifacts/api-server/src/routes/) | Express routes, history, totals, templates, plans and Strava |
 | [Database schema](lib/db/src/schema/) | PostgreSQL tables defined with Drizzle |
 | [OpenAPI contract](lib/api-spec/openapi.yaml) | Contract for generated clients and validation, including calendar entries. Templates, plans, records and Strava still use direct requests. |

@@ -4,6 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import { localDay, ProviderError, retryAfterMs, type ProviderOptions, type WorkoutReference, type WorkoutSource } from "./device-providers.ts";
 
 // Public regional endpoints and scope names from COROS's MCP setup guide and OAuth metadata.
 // https://github.com/coroslab/COROS-MCP/blob/main/docs/en/getting-started.md
@@ -52,6 +53,10 @@ async function corosFetch(input: string | URL, init: RequestInit = {}) {
   const timeout = AbortSignal.timeout(20_000);
   const signal = init.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
   const response = await fetch(url, { ...init, signal, redirect: "error" });
+  if (response.status === 429) {
+    await response.body?.cancel();
+    throw new ProviderError("rate_limit", retryAfterMs(response.headers.get("Retry-After")));
+  }
   if (!response.body) return response;
   let remaining = url.pathname === "/mcp" ? 16 * 1024 * 1024 : 64 * 1024;
   const body = response.body.pipeThrough(new TransformStream({
@@ -68,6 +73,7 @@ async function oauth(url: string, init?: RequestInit): Promise<unknown> {
   const response = await corosFetch(url, init);
   if (!response.ok) {
     await response.body?.cancel();
+    if (url.endsWith("/oauth2/token") && [400, 401, 403].includes(response.status)) throw new ProviderError("reconnect");
     throw new Error("COROS authorization failed.");
   }
   return response.json();
@@ -121,21 +127,26 @@ export function finishConnection(pending: CorosPending, code: string): Promise<C
   });
 }
 
-// Refresh tokens rotate. Concurrent previews for this session must share the same exchange.
+// The database lease serializes workers. Share the exchange within an active
+// connection too, and persist the rotation before any caller uses the result.
 const refreshing = new WeakMap<CorosConnection, Promise<CorosConnection>>();
-async function refresh(connection: CorosConnection) {
-  if (connection.expiresAt > Date.now() + 60_000) return;
-  if (!connection.refreshToken) throw new Error("Reconnect COROS to continue.");
+async function refresh(connection: CorosConnection, save: ProviderOptions["saveCredentials"], force = false) {
+  if (!force && connection.expiresAt > Date.now() + 60_000) return;
+  if (!connection.refreshToken) throw new ProviderError("reconnect");
   let request = refreshing.get(connection);
   if (!request) {
     request = exchange(connection, { grant_type: "refresh_token", refresh_token: connection.refreshToken })
+      .then(async next => {
+        await save(next).catch(() => { throw new ProviderError("unavailable"); });
+        return next;
+      })
       .finally(() => refreshing.delete(connection));
     refreshing.set(connection, request);
   }
   Object.assign(connection, await request);
 }
 
-// Always drop the local session in the caller, including when COROS is unreachable.
+// The caller deletes the stored credential before trying to revoke it.
 export async function revokeCoros(connection: CorosConnection): Promise<void> {
   const current = await refreshing.get(connection)?.catch(() => undefined) ?? connection;
   const tokens = { refresh_token: current.refreshToken, access_token: current.accessToken };
@@ -218,59 +229,162 @@ function fitSessions(content: Content, date: string): CorosActivity[] {
   return sessions;
 }
 
-export async function previewCoros(connection: CorosConnection): Promise<CorosActivity[]> {
-  await refresh(connection);
-  const client = new Client({ name: "unified-fitness-training", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(connection.issuer + "/mcp"), {
-    requestInit: { headers: { Authorization: "Bearer " + connection.accessToken, "Accept-Language": "en" } },
-    fetch: corosFetch,
+type Call = (name: string, args: Record<string, unknown>) => Promise<Content>;
+type RecordRef = { labelId: string; sportType: number };
+type Listing = { date: string; row: string; sport: string; ref?: RecordRef };
+const inProgress = (text: string) => /\b(?:in progress|still recording|recording in progress)\b/i.test(text);
+
+function parseList(text: string): Listing[] {
+  if (/\(0 records?\)|no (?:sport |workout |activity )?records?\b|no activities\b/i.test(text)) return [];
+  const headings = [...text.matchAll(/^[ \t]*\d+[.)][ \t]+(.{1,120}?)[ \t]+[—–-][ \t]+(\d{4}-\d\d-\d\d)/gm)];
+  if (!headings.length) throw new ProviderError("invalid_response");
+  return headings.map((heading, i) => {
+    const [, sport, date] = heading;
+    const row = text.slice(heading.index, headings[i + 1]?.index).replace(/^\s*\d+[.)]\s*/, "").trim();
+    const labelId = row.match(/\blabelId["']?\s*[:=]\s*["']?([\w-]+)/i)?.[1];
+    const sportType = Number(row.match(/\bsportType["']?\s*[:=]\s*["']?(\d+)/i)?.[1] ?? sport.match(/\((\d+)\)$/)?.[1]);
+    const ref = labelId && Number.isInteger(sportType) ? { labelId, sportType } : undefined;
+    return { row, date, sport: sport.replace(/\s+\(\d+\)$/, "").trim(), ref };
   });
-  const signal = AbortSignal.timeout(45_000);
-  async function call(name: "querySportRecords" | "getActivityDetail" | "downloadActivityFitFiles", args: Record<string, unknown>) {
-    const result = await client.callTool({ name, arguments: args }, undefined, { signal });
-    if (result.isError || !Array.isArray(result.content)) throw new Error("COROS activity request failed.");
-    return result.content as Content;
+}
+
+const compactDate = (day: string) => day.replaceAll("-", "");
+async function listRecords(call: Call, from: string, to: string, manual: boolean, size = limit): Promise<Listing[]> {
+  const records = parseList(asText(await call("querySportRecords", {
+    startDate: compactDate(from), endDate: compactDate(to), sportTypeCodes: [65535], minDistanceKm: 0, maxDistanceKm: 0,
+    minDurationMinutes: 0, maxDurationMinutes: 0, maxAveragePace: "", locationKeyword: "", limit: size,
+  })));
+  if (manual) return records.slice(0, limit);
+  if (records.length < size) return records;
+  // COROS has no offset. Split full windows into disjoint inclusive dates.
+  if (from < to) {
+    const day = 86_400_000;
+    const middle = Math.floor((Date.parse(from) + Date.parse(to)) / (2 * day)) * day;
+    const newer = await listRecords(call, new Date(middle + day).toISOString().slice(0, 10), to, false);
+    const older = await listRecords(call, from, new Date(middle).toISOString().slice(0, 10), false);
+    return [...newer, ...older];
   }
-  try {
-    await client.connect(transport, { signal });
-    // Omitting dates uses the account's own timezone and the last 7 days.
-    const text = asText(await call("querySportRecords", { limit }));
-    if (/\(0 records?\)|no (?:sport |workout |activity )?records?\b|no activities\b/i.test(text)) return [];
-    const headings = [...text.matchAll(/^[ \t]*\d+[.)][ \t]+(.{1,120}?)[ \t]+[—–-][ \t]+(\d{4}-\d\d-\d\d)/gm)].slice(0, limit);
-    if (!headings.length) throw new Error("Unrecognized COROS activity format.");
-    const sessions: CorosActivity[] = [];
-    const records = headings.map((heading, i) => {
-      const [, sport, date] = heading;
-      const row = text.slice(heading.index, headings[i + 1]?.index);
-      const labelId = row.match(/\blabelId["']?\s*[:=]\s*["']?([\w-]+)/i)?.[1];
-      const sportType = Number(row.match(/\bsportType["']?\s*[:=]\s*["']?(\d+)/i)?.[1] ?? sport.match(/\((\d+)\)$/)?.[1]);
-      const ref = labelId && Number.isInteger(sportType) ? { labelId, sportType } : null;
-      return { row, date, sport: sport.replace(/\s+\(\d+\)$/, "").trim(), ref };
+  // A single day can itself contain a full page of workouts.
+  if (size >= 320) throw new ProviderError("invalid_response");
+  return listRecords(call, from, to, false, size * 2);
+}
+
+async function fitBatch(call: Call, options: ProviderOptions, date: string, count: number, ref?: RecordRef) {
+  const files = Math.min(count, limit);
+  if (!options.manual && !await options.reserveDownloads(files)) throw new ProviderError("quota");
+  const day = compactDate(date);
+  const content = await call("downloadActivityFitFiles", ref ?? { startDate: day, endDate: day, limit: files });
+  const rows: CorosActivity[] = [];
+  let decoded = 0;
+  for (const block of content) {
+    if (block.type !== "resource" || !("blob" in block.resource)) continue;
+    try {
+      rows.push(...fitSessions([block], date));
+      decoded++;
+    } catch {
+      // Other FIT resources can be valid even when one file is damaged.
+    }
+  }
+  const unfinished = inProgress(asText(content));
+  if (!rows.length && !unfinished) throw new ProviderError("invalid_response");
+  // The first leg carries the activity ID, so a multisport file also has
+  // a durable key for the next list check. Other legs keep their start keys.
+  if (ref && rows.length) rows[0].sourceId = ref.labelId;
+  // COROS does not offer offsets on the date-based FIT tool. A full request
+  // at its cap will return the same files until the underlying list changes.
+  return { rows, incomplete: unfinished || decoded < files };
+}
+
+async function references(call: Call, options: ProviderOptions, tools: Set<string>) {
+  const listings = await listRecords(call, localDay(options.since), localDay(options.until), !!options.manual);
+  const refs: WorkoutReference[] = [];
+  const compact = new Set(listings.filter(r => !r.ref && !inProgress(r.row)).map(r => r.date));
+  for (const { row, date, sport, ref } of listings) {
+    if (!ref || compact.has(date) || inProgress(row)) continue;
+    refs.push({
+      key: ref.labelId,
+      async readWorkout() {
+        const detailTool = tools.has("queryActivityDetail") ? "queryActivityDetail" : "getActivityDetail";
+        const detail = asText(await call(detailTool, ref));
+        if (inProgress(detail)) return { rows: [] };
+        let parsed = summary(detail + "\n" + row, date, sport);
+        if (!parsed && tools.has("queryActivitySummary")) {
+          const metrics = asText(await call("queryActivitySummary", ref));
+          if (inProgress(metrics)) return { rows: [] };
+          parsed = summary(metrics + "\n" + row, date, sport);
+        }
+        if (parsed) return { rows: [{ ...parsed, sourceId: ref.labelId }] };
+        return fitBatch(call, options, date, 1, ref);
+      },
     });
-    // When a compact summary omits identifiers, fetch each affected day once. Cap
-    // file requests at the number of listed activities to preserve the user's quota.
-    const missingIds = new Set(records.filter(record => !record.ref).map(record => record.date));
-    for (const { row, date, sport, ref } of records) {
-      if (!ref || missingIds.has(date)) continue;
-      // Only getActivityDetail indicates whether the watch is still recording.
-      const detail = asText(await call("getActivityDetail", ref));
-      if (/Status:\s*in progress/i.test(detail)) continue;
-      const parsed = summary(detail + "\n" + row, date, sport);
-      if (parsed) sessions.push({ ...parsed, sourceId: ref.labelId });
-      else {
-        const decoded = fitSessions(await call("downloadActivityFitFiles", ref), date);
-        if (decoded.length === 1) decoded[0].sourceId = ref.labelId;
-        sessions.push(...decoded);
-      }
-    }
-    for (const date of missingIds) {
-      const day = date.replaceAll("-", "");
-      const count = records.filter(record => record.date === date).length;
-      const data = await call("downloadActivityFitFiles", { startDate: day, endDate: day, limit: count });
-      sessions.push(...fitSessions(data, date));
-    }
-    return sessions.sort((a, b) => b.startTime.localeCompare(a.startTime));
-  } finally {
-    await client.close();
   }
+  for (const date of compact) {
+    const records = listings.filter(record => record.date === date && !inProgress(record.row));
+    if (!records.length) continue;
+    // An explicit end time makes a complete compact summary usable even
+    // without an activity ID. Prefer it over consuming any FIT quota.
+    const completed = records.flatMap(({ row, sport, ref }) => {
+      const end = row.match(/\bendTimestamp["']?\s*[:=]\s*["']?(\d{10})\b/i)?.[1];
+      const parsed = end && summary(row, date, sport);
+      if (!parsed || Number(end) * 1000 <= Date.parse(parsed.startTime)) return [];
+      return [{ ...parsed, sourceId: ref?.labelId }];
+    });
+    // Hash normalized lines, excluding changing list positions and ordering.
+    // The runner persists only this digest, never the provider's response.
+    const signature = createHash("sha256").update(JSON.stringify(records.map(r => r.row).sort())).digest("hex");
+    refs.push({
+      day: { date, signature },
+      async readWorkout() {
+        if (completed.length === records.length) return { rows: completed };
+        const batch = await fitBatch(call, options, date, records.length);
+        const starts = new Set(batch.rows.map(row => row.startTime));
+        return { ...batch, rows: [...batch.rows, ...completed.filter(row => !starts.has(row.startTime))] };
+      },
+    });
+  }
+  return refs;
+}
+
+export function corosSource(connection: CorosConnection): WorkoutSource {
+  const client = new Client({ name: "unified-fitness-training", version: "1.0.0" });
+  return {
+    async listWorkouts(options) {
+      await refresh(connection, options.saveCredentials);
+      let retried = false;
+      const transport = new StreamableHTTPClientTransport(new URL(connection.issuer + "/mcp"), {
+        fetch: async (input, init) => {
+          const send = () => {
+            const headers = new Headers(init?.headers);
+            headers.set("Authorization", "Bearer " + connection.accessToken);
+            headers.set("Accept-Language", "en");
+            return corosFetch(input, { ...init, headers });
+          };
+          let response = await send();
+          if (response.status === 401 && !retried) {
+            retried = true;
+            await response.body?.cancel();
+            await refresh(connection, options.saveCredentials, true);
+            response = await send();
+          }
+          if (response.status === 401 || response.status === 403) {
+            await response.body?.cancel();
+            throw new ProviderError("reconnect");
+          }
+          return response;
+        },
+      });
+      await client.connect(transport, { signal: AbortSignal.timeout(30_000) });
+      // Newer MCP servers split getActivityDetail into detail and summary tools.
+      const listed = await client.listTools(undefined, { signal: AbortSignal.timeout(20_000) });
+      const tools = new Set(listed.tools.map(tool => tool.name));
+      const call: Call = async (name, args) => {
+        const result = await client.callTool({ name, arguments: args }, undefined, { signal: AbortSignal.timeout(30_000) });
+        if (result.isError || !Array.isArray(result.content)) throw new ProviderError("invalid_response");
+        return result.content as Content;
+      };
+      return references(call, options, tools);
+    },
+    close: () => client.close(),
+    disconnect: () => revokeCoros(connection),
+  };
 }

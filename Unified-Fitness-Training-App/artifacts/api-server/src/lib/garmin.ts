@@ -1,13 +1,14 @@
 import { z } from "zod";
+import { localDay, ProviderError, retryAfterMs, type ProviderOptions, type WorkoutReference, type WorkoutSource } from "./device-providers.ts";
 
-// Personal, read-only API. No key retention or automatic token refresh.
+// The Personal API issues access tokens from the athlete's encrypted key.
 // https://developer.garmin.com/gc-developer-program/personal/personal-faq/
 // https://developer.garmin.com/gc-developer-program/personal/swagger-docs/
 const base = "https://personal.connectapi.garmin.com";
 const tokenPath = "/personalapitoken-service/personal-api/personal-api-key/token";
 const activityPath = "/activitylist-service/activities/search/activities";
 
-export type GarminConnection = { token: string; expiresAt: number };
+export type GarminConnection = { key: string; token: string; expiresAt: number };
 export type GarminActivity = {
   sourceId: string;
   startTime: string;
@@ -24,10 +25,12 @@ export type GarminActivity = {
 
 export class GarminError extends Error {
   readonly status: number;
+  readonly retryAfterMs?: number;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfter?: number) {
     super(message);
     this.status = status;
+    this.retryAfterMs = retryAfter;
   }
 }
 
@@ -53,7 +56,8 @@ async function requestGarmin(path: string, credential: string) {
           ? "Garmin rejected this personal API key. Check the key and its expiration date."
           : "Your Garmin connection has expired or was revoked. Connect again.");
       }
-      if (response.status === 429) throw new GarminError(429, "Garmin is limiting requests. Try again later.");
+      if (response.status === 429) throw new GarminError(429, "Garmin is limiting requests. Try again later.",
+        retryAfterMs(response.headers.get("Retry-After")));
       throw new GarminError(502, "Garmin is unavailable. Try again later.");
     }
     if (!response.body) throw invalidResponse();
@@ -90,7 +94,7 @@ export async function connectGarmin(key: string): Promise<GarminConnection> {
     const { exp } = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
     const now = Date.now();
     if (!Number.isSafeInteger(exp) || exp * 1000 <= now) throw invalidResponse();
-    return { token, expiresAt: Math.min(exp * 1000, now + 24 * 3600_000) };
+    return { key: clean, token, expiresAt: Math.min(exp * 1000, now + 24 * 3600_000) };
   } catch {
     throw invalidResponse();
   }
@@ -116,47 +120,78 @@ const summary = z.object({
   elevationGain: z.number().nonnegative().nullish(),
 });
 
-function day(date: Date) {
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+function failure(error: unknown, exchanging = false) {
+  if (error instanceof GarminError) {
+    if (exchanging && [400, 401].includes(error.status)) return new ProviderError("reconnect");
+    if (error.status === 429) return new ProviderError("rate_limit", error.retryAfterMs);
+  }
+  return new ProviderError("unavailable");
 }
 
-export async function previewGarmin(connection: GarminConnection): Promise<GarminActivity[]> {
-  if (connection.expiresAt <= Date.now()) throw new GarminError(401, "Your Garmin connection has expired. Connect again.");
-  const now = new Date();
-  const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
-  const startDate = day(first);
-  const endDate = day(now);
-  const query = new URLSearchParams({ start: "0", limit: "10", sortOrder: "desc", startDate, endDate });
-  const body = await requestGarmin(activityPath + "?" + query, connection.token);
-  let records: unknown;
-  try {
-    records = JSON.parse(body);
-  } catch {
-    throw invalidResponse();
+async function listGarmin(connection: GarminConnection, options: ProviderOptions): Promise<WorkoutReference[]> {
+  async function renew() {
+    const next = await connectGarmin(connection.key).catch(error => { throw failure(error, true); });
+    await options.saveCredentials(next);
+    Object.assign(connection, next);
   }
-  if (!Array.isArray(records)) throw invalidResponse();
-  const activities: GarminActivity[] = [];
-  for (const item of records.slice(0, 10)) {
-    const parsed = summary.safeParse(item);
-    if (!parsed.success) continue;
-    const row = parsed.data;
-    const date = row.startTimeLocal.slice(0, 10);
-    if (date < startDate || date > endDate) continue;
-    const sportLabel = row.activityType?.typeKey?.trim().slice(0, 80) || "Unknown";
-    activities.push({
-      sourceId: String(row.activityId),
-      startTime: row.startTimeGMT.replace(" ", "T") + "Z",
-      date,
-      sportLabel,
-      name: row.activityName?.trim().slice(0, 120) || undefined,
-      durationSeconds: Math.round(row.duration),
-      distanceMeters: row.distance ?? undefined,
-      elevationMeters: row.elevationGain ?? undefined,
-      avgHr: row.averageHR ?? undefined,
-      maxHr: row.maxHR ?? undefined,
-      treadmill: sportLabel === "treadmill_running",
+  if (connection.expiresAt <= Date.now() + 60_000) await renew();
+  const startDate = localDay(options.since);
+  const endDate = localDay(options.until);
+  const limit = 10;
+  let retried = false;
+  const rows = new Map<string, GarminActivity>();
+  for (let start = 0; ; start += limit) {
+    const query = new URLSearchParams({ start: String(start), limit: String(limit), sortOrder: "desc", startDate, endDate });
+    const request = () => requestGarmin(activityPath + "?" + query, connection.token);
+    const body = await request().catch(async error => {
+      if (!(error instanceof GarminError && error.status === 401) || retried) throw failure(error);
+      retried = true;
+      await renew();
+      return request().catch(retry => { throw failure(retry); });
     });
+    let records: unknown;
+    try { records = JSON.parse(body); } catch { throw new ProviderError("invalid_response"); }
+    if (!Array.isArray(records)) throw new ProviderError("invalid_response");
+    const previous = rows.size;
+    for (const item of records.slice(0, limit)) {
+      const parsed = summary.safeParse(item);
+      if (!parsed.success) continue;
+      const row = parsed.data;
+      const date = row.startTimeLocal.slice(0, 10);
+      if (date < startDate || date > endDate) continue;
+      const sportLabel = row.activityType?.typeKey?.trim().slice(0, 80) || "Unknown";
+      rows.set(String(row.activityId), {
+        sourceId: String(row.activityId),
+        startTime: row.startTimeGMT.replace(" ", "T") + "Z",
+        date,
+        sportLabel,
+        name: row.activityName?.trim().slice(0, 120) || undefined,
+        durationSeconds: Math.round(row.duration),
+        distanceMeters: row.distance ?? undefined,
+        elevationMeters: row.elevationGain ?? undefined,
+        avgHr: row.averageHR ?? undefined,
+        maxHr: row.maxHR ?? undefined,
+        treadmill: sportLabel === "treadmill_running",
+      });
+    }
+    // A repeated full page means the provider ignored the offset.
+    if (records.length && previous === rows.size) {
+      if (!rows.size) throw new ProviderError("invalid_response");
+      break;
+    }
+    if (options.manual || records.length < limit) break;
   }
-  if (records.length && !activities.length) throw invalidResponse();
-  return activities;
+  // This endpoint already returns the full workout summary.
+  return Array.from(rows.values(), activity => ({
+    key: activity.sourceId, readWorkout: async () => ({ rows: [activity] }),
+  }));
+}
+
+export function garminSource(connection: GarminConnection): WorkoutSource {
+  return {
+    listWorkouts: options => listGarmin(connection, options),
+    async close() {},
+    // Garmin Personal API keys can only be revoked in Garmin Connect.
+    async disconnect() {},
+  };
 }

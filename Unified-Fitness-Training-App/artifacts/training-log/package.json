@@ -84,6 +84,7 @@
     "@fullcalendar/react": "^6.1.21",
     "@garmin/fitsdk": "^21.223.0",
     "@tesseract.js-data/eng": "^1.0.0",
+    "@workspace/devices": "workspace:*",
     "@workspace/planning": "workspace:*",
     "pdfjs-dist": "^6.5.438",
     "tesseract.js": "^7.0.0",

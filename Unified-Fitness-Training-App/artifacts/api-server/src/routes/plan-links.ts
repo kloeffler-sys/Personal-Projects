@@ -5,7 +5,8 @@ import {
   db, runsTable as runs, liftSessionsTable as lifts, trainingActivitiesTable as activities,
   trainingPlansTable as plans, planSessionLinksTable as links, exercisesTable, liftSetsTable,
 } from "@workspace/db";
-import { sportMatches, type Programming, type ScheduledWorkout, type SessionOutcome } from "@workspace/planning";
+import type { Programming, ScheduledWorkout, SessionOutcome } from "@workspace/planning";
+import { changePlanLink, type PlanAction } from "../lib/plan-links";
 
 const router = Router();
 const route = "/plans/:id/sessions/:sessionId";
@@ -13,7 +14,6 @@ const id = z.number().int().positive().max(2147483647);
 const paramsSchema = z.object({ id: z.coerce.number().pipe(id), sessionId: z.string().uuid() });
 const linkSchema = z.object({ kind: z.enum(["run", "lift", "activity"]), workoutId: id });
 const skipSchema = z.object({ reason: z.string().trim().max(500).optional() });
-type Action = { type: "unlink" } | { type: "skip"; reason?: string } | ({ type: "link" } & z.infer<typeof linkSchema>);
 
 // The joins read current metrics, so subsequent edits do not leave stale snapshots.
 export async function withOutcomes(userId: number, planId: number, programming: Programming) {
@@ -59,60 +59,14 @@ export async function withOutcomes(userId: number, planId: number, programming: 
   })) };
 }
 
-async function change(req: Request, res: Response, action: Action) {
+async function change(req: Request, res: Response, action: PlanAction) {
   const params = paramsSchema.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: "Invalid plan or session ID." }); return; }
   const { userId } = req;
   const { id: planId } = params.data;
   const sessionId = params.data.sessionId.toLowerCase();
-  const result = await db.transaction(async tx => {
-    // Serialize with savePlan so a simultaneous schedule edit can't leave an
-    // orphan. Workout locks also exclude deletion while binding the target.
-    const [plan] = await tx.select({ id: plans.id, programming: plans.programming }).from(plans)
-      .where(and(eq(plans.id, planId), eq(plans.userId, userId))).for("update");
-    const session = plan?.programming.sessions.find(s => s.id.toLowerCase() === sessionId);
-    if (!plan || !session) return { status: 404, error: "Scheduled session not found." };
-    const filter = and(eq(links.planId, plan.id), eq(links.sessionId, sessionId));
-    if (action.type === "unlink") {
-      await tx.delete(links).where(filter);
-      return;
-    }
-
-    const record = { planId: plan.id, sessionId };
-    if (action.type === "skip") {
-      const skip = { status: "skipped" as const, skipReason: action.reason || null };
-      const [saved] = await tx.insert(links).values({ ...record, ...skip }).onConflictDoUpdate({
-        target: [links.planId, links.sessionId], set: { ...skip, updatedAt: new Date() },
-        setWhere: eq(links.status, "skipped"),
-      }).returning({ id: links.id });
-      if (!saved) return { status: 409, error: "Unlink the completed workout before skipping this session." };
-      return;
-    }
-
-    const { kind, workoutId } = action;
-    const [workout] = kind === "run"
-      ? await tx.select({ id: runs.id }).from(runs).where(and(eq(runs.id, workoutId), eq(runs.userId, userId))).for("share")
-      : kind === "lift"
-        ? await tx.select({ id: lifts.id }).from(lifts).where(and(eq(lifts.id, workoutId), eq(lifts.userId, userId))).for("share")
-        : await tx.select({ id: activities.id, activityType: activities.activityType }).from(activities)
-          .where(and(eq(activities.id, workoutId), eq(activities.userId, userId))).for("share");
-    if (!workout) return { status: 404, error: "Saved workout not found." };
-    if (!sportMatches(session.sport, kind, "activityType" in workout ? String(workout.activityType) : undefined)) {
-      return { status: 400, error: "Choose a workout of the same sport." };
-    }
-
-    const field = { run: "runId", lift: "liftSessionId", activity: "trainingActivityId" } as const;
-    // The unique indexes arbitrate races between *different* plans too.
-    const [inserted] = await tx.insert(links).values({
-      ...record, status: "completed", [field[kind]]: workoutId,
-    }).onConflictDoNothing().returning({ id: links.id });
-    if (inserted) return;
-    const [current] = await tx.select().from(links).where(filter);
-    if (current?.[field[kind]] === workoutId) return; // Retry after a lost response.
-    return { status: 409, error: current
-      ? "This session has already been resolved. Return it to planned before linking."
-      : "That workout is already linked to another session." };
-  });
+  const result = await db.transaction(tx =>
+    changePlanLink(tx, userId, { planId, sessionId }, action));
   if (result) res.status(result.status).json({ error: result.error });
   else res.sendStatus(204);
 }

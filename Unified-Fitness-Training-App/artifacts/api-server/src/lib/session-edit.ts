@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deviceMarker } from "@workspace/devices";
 
 // Compare the exact millisecond ISO revision sent to the client, under a row
 // lock. Database defaults can include microseconds which a JS Date cannot hold.
@@ -11,7 +12,6 @@ export function nextRevision(previous: Date) {
 
 // Device imports encode a second duplicate key in the first line for matching
 // account and file imports of the same recording. Keep it out of editable notes.
-const deviceMarker = /^Imported from (?:Garmin|COROS) · \S+(?=\n|$)/;
 export function preserveImport(previous: string | null, notes: string | null | undefined) {
   if (notes === undefined) return previous;
   const marker = previous?.match(deviceMarker)?.[0];

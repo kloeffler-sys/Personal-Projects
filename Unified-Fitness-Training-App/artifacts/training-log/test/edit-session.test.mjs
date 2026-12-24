@@ -7,7 +7,7 @@ import {
 import {
   confirmEditNavigation, discardConfirmation, guardEditNavigation, handleEditNavigation,
 } from "../src/lib/edit-navigation.ts"
-import { reviewSessions } from "../src/lib/device-review.ts"
+import { reviewSessions } from "@workspace/devices"
 
 const date = "2026-05-12"
 

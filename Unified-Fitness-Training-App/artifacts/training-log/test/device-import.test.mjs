@@ -2,8 +2,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Encoder, Profile, Utils } from "@garmin/fitsdk"
 import { DOMParser } from "@xmldom/xmldom"
-import { deviceSport, readDeviceFile } from "../src/lib/device-import.ts"
-import { canImport, logEntry, possibleMatch, reviewSessions, storedMiles } from "../src/lib/device-review.ts"
+import { readDeviceFile } from "../src/lib/device-import.ts"
+import { deviceSport, canImport, logEntry, matchesWorkout, possibleMatch, reviewSessions, startMarker, storedMiles } from "@workspace/devices"
 
 globalThis.DOMParser = DOMParser
 const file = (content, name) => new File([content], name)
@@ -11,6 +11,23 @@ const run = {
   date: "2026-12-14", startTime: "2026-12-15T00:25:00Z", sport: "run", sportLabel: "running",
   durationSeconds: 1800, distanceMeters: 4828.032,
 }
+
+test("sync duplicate candidates respect inclusive time, distance and known start tolerances", () => {
+  const watch = { ...run, clientSessionId: null, distanceMiles: 10, notes: startMarker("garmin", run) }
+  const matches = fields => matchesWorkout(watch, { ...watch, ...fields })
+  assert.ok(matches({ durationSeconds: 1620, distanceMiles: 9.5 }))
+  assert.ok(matches({ distanceMiles: null, notes: null }))
+  assert.ok(!matches({ durationSeconds: 1619 }))
+  assert.ok(!matches({ distanceMiles: 9.49 }))
+  assert.ok(!matches({ durationSeconds: null }))
+  assert.ok(!matches({ sport: "cycling" }))
+  assert.ok(!matches({ date: "2026-12-15" }))
+  assert.ok(matches({ notes: startMarker("coros", { startTime: "2026-12-15T00:35:00Z" }) }))
+  assert.ok(!matches({ notes: startMarker("coros", { startTime: "2026-12-15T00:35:01Z" }) }))
+  const short = { ...watch, durationSeconds: 600 }
+  assert.ok(matchesWorkout(short, { ...watch, durationSeconds: 480 }))
+  assert.ok(!matchesWorkout(short, { ...watch, durationSeconds: 479 }))
+})
 
 test("FIT decodes each multisport leg, timer time, metric units and the local start date", async () => {
   const encoder = new Encoder()
@@ -82,6 +99,19 @@ test("rejects unsafe XML, oversized files, routes and unsupported file formats",
   await assert.rejects(readDeviceFile({ size: 17 * 1024 * 1024, name: "huge.tcx" }), /16 MB/)
   await assert.rejects(readDeviceFile(file("<gpx><rte/></gpx>", "route.gpx")), /No recorded/)
   await assert.rejects(readDeviceFile(file("archive", "workout.zip")), /Unzip/)
+})
+
+test("existing file and provider import IDs remain stable across the move to shared code", async () => {
+  for (const [provider, sourceId, expected] of [
+    ["garmin", undefined, "45018999-148e-5915-a491-d919f7dc688c"],
+    ["coros", undefined, "45018999-148e-5915-a491-d919f7dc688c"],
+    ["garmin", "123", "4e4cfb68-f2a6-5b08-b581-86a5592d75d2"],
+    ["coros", "123", "d2c62b20-f24e-5339-bb18-e15efa24ca14"],
+    ["coros", "workout/0042", "ef1c49a5-65b5-5d88-92f1-054db12320f3"],
+  ]) {
+    const [row] = await reviewSessions(provider, [{ ...run, sourceId }], [])
+    assert.equal(row.clientSessionId, expected)
+  }
 })
 
 test("phone HTTP creates the same file and provider import IDs as local Web Crypto", async t => {

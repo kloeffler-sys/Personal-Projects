@@ -1,8 +1,10 @@
-import type { LiftSessionInput, RunInput, TrainingActivityInput } from "@workspace/api-client-react"
-import { metersToMiles, usesMeters } from "@workspace/planning"
-import { deviceNames, metersPerMile, type DeviceProvider, type DeviceSession } from "./device-import.ts"
-import { sportsPayload } from "./edit-session.ts"
-import { formatUuid } from "./uuid.ts"
+import { metersToMiles, sportsPayload, usesMeters } from "@workspace/planning"
+import { deviceNames, metersPerMile, type DeviceProvider, type DeviceSession } from "./sessions.ts"
+
+export function formatUuid(bytes: Uint8Array) {
+  const hex = Array.from(bytes.subarray(0, 16), n => n.toString(16).padStart(2, "0")).join("")
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-")
+}
 
 export type ReviewRow = DeviceSession & {
   clientSessionId: string
@@ -11,7 +13,7 @@ export type ReviewRow = DeviceSession & {
   saved?: boolean
 }
 
-type Logged = {
+export type Logged = {
   date: string
   sport: string
   clientSessionId: string | null
@@ -22,10 +24,27 @@ type Logged = {
 
 // One key per recorded start, even if the same activity is exported as both
 // FIT and GPX. API pulls use their persistent provider ID, even after an edit.
-const recordedStart = (session: DeviceSession) =>
+export const recordedStart = (session: Pick<DeviceSession, "startTime">) =>
   new Date(session.startTime).toISOString().slice(0, 19) + "Z"
 
-async function importId(provider: DeviceProvider, session: DeviceSession) {
+export const deviceMarker = /^Imported from (Garmin|COROS) · (\S+)(?=\n|$)/
+export const startMarker = (provider: DeviceProvider, session: Pick<DeviceSession, "startTime">) =>
+  "Imported from " + deviceNames[provider] + " · " + recordedStart(session)
+
+// A watch can time a few more minutes than the app. Treat this as a question,
+// not proof of identity. If both start times are known, exclude separate efforts.
+export function matchesWorkout(a: Logged, b: Logged) {
+  if (a.sport !== b.sport || a.date !== b.date || a.durationSeconds == null || b.durationSeconds == null) return false
+  const duration = Math.max(a.durationSeconds, b.durationSeconds)
+  if (Math.abs(a.durationSeconds - b.durationSeconds) > Math.max(120, duration * 0.1)) return false
+  if (a.distanceMiles != null && b.distanceMiles != null &&
+    Math.min(a.distanceMiles, b.distanceMiles) < Math.max(a.distanceMiles, b.distanceMiles) * 0.95) return false
+  const first = a.notes?.match(deviceMarker)?.[2]
+  const second = b.notes?.match(deviceMarker)?.[2]
+  return !first || !second || Math.abs(Date.parse(first) - Date.parse(second)) <= 600_000
+}
+
+export async function importId(provider: DeviceProvider, session: DeviceSession) {
   const key = session.sourceId ? provider + "/" + session.sourceId : "file/" + recordedStart(session)
   // UUID v5 with the standard URL namespace. The UUID is an idempotency key,
   // never a credential. The log's unique indexes also protect concurrent saves.
@@ -46,7 +65,7 @@ export function storedMiles(session: DeviceSession) {
   return Number((distanceMeters / metersPerMile).toFixed(2)) || null
 }
 
-export function canImport(row: ReviewRow) {
+export function canImport(row: DeviceSession & Pick<ReviewRow, "duplicate" | "saved">) {
   return !row.duplicate && !row.saved && !!row.sport &&
     (row.sport !== "run" || !!storedMiles(row)) && (row.sport !== "sports" || !!row.sportType)
 }
@@ -62,7 +81,7 @@ export function possibleMatch(row: ReviewRow, history: Logged[]) {
 
 export async function reviewSessions(provider: DeviceProvider, sessions: DeviceSession[], history: Logged[]) {
   const ids = new Set(history.map(row => row.clientSessionId))
-  const starts = new Set(history.map(row => row.notes?.match(/^Imported from (?:Garmin|COROS) · (\S+)/)?.[1]))
+  const starts = new Set(history.map(row => row.notes?.match(deviceMarker)?.[2]))
   const reviewed: ReviewRow[] = []
   const keys = await Promise.all(sessions.map(session => importId(provider, session)))
   const batchIds = new Set<string>()
@@ -81,29 +100,28 @@ export async function reviewSessions(provider: DeviceProvider, sessions: DeviceS
   return reviewed
 }
 
-export type ImportEntry = { kind: "run"; body: RunInput } |
-  { kind: "strength"; body: LiftSessionInput } | { kind: "activity"; body: TrainingActivityInput }
+export type ImportEntry = ReturnType<typeof logEntry>
 
 const optionalInt = (value?: number) =>
   value != null && value > 0 && value <= 2147483647 ? Math.round(value) : undefined
 
-export function logEntry(provider: DeviceProvider, row: ReviewRow): ImportEntry {
+export function logEntry(provider: DeviceProvider, row: ReviewRow) {
   if (!canImport(row) || !row.sport) throw new Error("Choose a valid activity before importing.")
   const { clientSessionId, date, durationSeconds, sport } = row
   const name = row.name?.trim().slice(0, 120)
-  const notes = ["Imported from " + deviceNames[provider] + " · " + recordedStart(row), name].filter(Boolean).join("\n")
+  const notes = [startMarker(provider, row), name].filter(Boolean).join("\n")
   const common = { clientSessionId, date, durationSeconds, notes }
   if (sport === "strength") {
-    return { kind: "strength", body: { ...common, name: name || deviceNames[provider] + " strength", exercises: [] } }
+    return { kind: "strength" as const, body: { ...common, name: name || deviceNames[provider] + " strength", exercises: [] } }
   }
   if (sport === "run") {
-    return { kind: "run", body: {
+    return { kind: "run" as const, body: {
       ...common, distanceMiles: storedMiles(row)!, type: /trail/i.test(row.sportLabel) ? "Trail" : "Other",
       treadmill: !!row.treadmill, avgHr: optionalInt(row.avgHr), maxHr: optionalInt(row.maxHr),
       elevationGainFeet: optionalInt((row.elevationMeters ?? 0) / 0.3048),
     } }
   }
-  return { kind: "activity", body: {
+  return { kind: "activity" as const, body: {
     ...common, activityType: sport, durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
     ...(sport === "sports" && sportsPayload(row)),
     ...(row.activityDetail && { activityDetail: row.activityDetail }),

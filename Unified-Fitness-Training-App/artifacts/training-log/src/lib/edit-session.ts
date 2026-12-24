@@ -1,7 +1,8 @@
 import type {
   LiftSessionDetail, LiftSessionReplacement, Run, RunInput, TrainingActivity, TrainingActivityInput,
 } from "@workspace/api-client-react"
-import { detailOptions, metersToMiles, milesToMeters, usesMeters, type ActivityDetail, type SportsDetails } from "@workspace/planning"
+import { detailOptions, metersToMiles, milesToMeters, sportsPayload, usesMeters, type ActivityDetail, type SportsDetails } from "@workspace/planning"
+import { deviceMarker } from "@workspace/devices"
 
 export type EditKind = "run" | "lift" | "activity"
 export type EditMode<Record, Payload> = {
@@ -27,8 +28,8 @@ export function timedDuration(minutes: number, seconds: number) {
 export function importInfo(session: { notes?: string | null; stravaId?: string | null }) {
   const notes = session.notes ?? ""
   if (session.stravaId) return { provider: "Strava", notes }
-  const marker = notes.match(/^Imported from (Garmin|COROS) · \S+(?:\n|$)/)
-  return { provider: marker?.[1], notes: marker ? notes.slice(marker[0].length) : notes }
+  const marker = notes.match(deviceMarker)
+  return { provider: marker?.[1], notes: marker ? notes.slice(marker[0].length).replace(/^\n/, "") : notes }
 }
 
 type OptionalNumber = number | "" | undefined
@@ -90,14 +91,7 @@ export function liftPayload(values: {
   }
 }
 
-// PATCH keeps omitted fields, so explicitly clear an empty name or toggle.
-export function sportsPayload({ sportType, sportName, sportSession }: SportsDetails = {}) {
-  return {
-    sportType: sportType ?? null,
-    sportName: sportType === "other" ? sportName?.trim() || null : null,
-    sportSession: sportSession ?? null,
-  }
-}
+export { sportsPayload } from "@workspace/planning"
 
 // Keep the typed text until save so an incomplete or invalid count can't
 // silently turn into a blank, including when the active workout is restored.

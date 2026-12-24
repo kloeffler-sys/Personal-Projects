@@ -394,3 +394,22 @@ In a separate commit, **Mark as rest day** adds a moon to an empty date. **Save 
 | Quick start expanded | ![Quick start expanded in dark mode](docs/screenshots/cross-training/quick-open-dark.png) | ![Quick start expanded in light mode](docs/screenshots/cross-training/quick-open-light.png) |
 | Calendar | ![Calendar in dark mode](docs/screenshots/cross-training/calendar-dark.png) | ![Calendar in light mode](docs/screenshots/cross-training/calendar-light.png) |
 | Rowing | ![Rowing in dark mode](docs/screenshots/cross-training/rowing-dark.png) | ![Rowing in light mode](docs/screenshots/cross-training/rowing-light.png) |
+
+## December 23, 2026 · Automatic Garmin and COROS imports
+
+Watch connections now belong to an athlete account. The server encrypts credentials with AES-256-GCM, keeps an import receipt when a workout is deleted and releases the connection before revoking COROS access. Apply [0012](lib/db/migrations/0012_device_sync.sql) before launching. The [setup guide](README.md#import-from-garmin-or-coros) covers encryption keys and connecting for the first time.
+
+New, recognizable workouts sync about every 15 minutes. Foreground checks and **Sync now** share a two-minute cooldown. Possible duplicates, unrecognized activities and runs missing distance go to **Needs review**. Only a unique non-strength workout and a single matching open session can link automatically. You can keep both entries or remove a duplicate watch copy with confirmation.
+
+### Verification
+
+- Frozen install, type checks and build passed. All 191 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 105 API tests passed, including an isolated PostgreSQL database with 0012 applied twice, account separation, independent API processes, lease races, credential checks and retry schedules.
+- Used fake Garmin and COROS responses. Checked paging, token rotation, 96 polls with a limited FIT allowance, both duplicate orders, deletion, edits, plan links and disconnects. No live provider accounts were used.
+- In Chrome at 390 and 1280 px in both themes, connected a fake watch, restarted the server, signed in again and checked a run appeared once and completed its planned session. Deleted it and synced again, reviewed a watch lift and unknown activity, checked a rejected key and verified disconnect left the saved workouts intact.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Connected | ![Connected in dark mode](docs/screenshots/device-sync/connected-dark.png) | ![Connected in light mode](docs/screenshots/device-sync/connected-light.png) |
+| Reconnect | ![Reconnect in dark mode](docs/screenshots/device-sync/reconnect-dark.png) | ![Reconnect in light mode](docs/screenshots/device-sync/reconnect-light.png) |
+| Needs review | ![Needs review in dark mode](docs/screenshots/device-sync/review-dark.png) | ![Needs review in light mode](docs/screenshots/device-sync/review-light.png) |
+| Dashboard | ![Dashboard in dark mode](docs/screenshots/device-sync/dashboard-dark.png) | ![Dashboard in light mode](docs/screenshots/device-sync/dashboard-light.png) |

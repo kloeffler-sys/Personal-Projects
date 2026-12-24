@@ -1,6 +1,6 @@
 import { z } from "zod"
 import {
-  activityDetailSchema, activityLabel, formatActivityDistance, metersToMiles, sportNames, sportSessions, sportTypeSchema,
+  activityDetailSchema, activityLabel, formatActivityDistance, metersToMiles, plannedRunType, sportNames, sportSessions, sportTypeSchema,
   stairStats, usesMeters, workoutTypes as types, type ActivityDetail, type SportsDetails,
 } from "@workspace/planning"
 import type { PlannedStart } from "../lib/plans.ts"
@@ -70,7 +70,7 @@ export function newExercise(name: string, sets = [newSet()]): WorkoutExercise {
 // Manual and timed starts copy settings only. Mileage and time are targets.
 export function plannedRunSettings(plan?: PlannedStart) {
   return {
-    type: plan?.competition ? "Race" : plan?.runType ?? "Easy",
+    type: plannedRunType(plan),
     treadmill: plan?.treadmill ?? false,
     inclinePercent: (plan?.treadmill ? plan.inclinePercent : undefined) ?? "" as const,
   }

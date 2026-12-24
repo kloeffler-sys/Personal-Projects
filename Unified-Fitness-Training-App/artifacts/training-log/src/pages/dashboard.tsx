@@ -2,6 +2,7 @@ import { EditSessionLink } from "@/components/edit-session-link"
 import { useQuery } from "@tanstack/react-query"
 import { TodayPlan } from "@/components/today-plan"
 import { TodayCompleted } from "@/components/today-completed"
+import { WatchNotice } from "@/components/device-sync-provider"
 import { fetchPlans } from "@/lib/plans"
 import { coversToday, todaysPlan } from "@/lib/today"
 import { activityHref } from "@/workout/history"
@@ -95,6 +96,7 @@ export default function Dashboard() {
         </Link>}
       </header>
 
+      <WatchNotice />
       <TodayPlan day={progress.today} plan={today} loading={plans.isPending} failed={plans.isError}
         retry={() => plans.refetch()} showPlanNames={(plans.data ?? []).filter(plan => coversToday(plan, progress.today)).length > 1} />
       <TodayCompleted progress={progress} sessions={sessions} />

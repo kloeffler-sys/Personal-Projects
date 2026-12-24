@@ -3,11 +3,22 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { Encoder, Profile, Utils } from "@garmin/fitsdk";
-import { startConnection, finishConnection, previewCoros, revokeCoros } from "../src/lib/coros.ts";
+import { startConnection, finishConnection, revokeCoros } from "../src/lib/coros.ts";
+import { fetchWorkouts, ProviderError } from "../src/lib/device-providers.ts";
 
 const issuer = "https://mcpus.coros.com";
 const callback = "http://127.0.0.1:4000/api/coros/callback";
 const connection = () => ({ issuer, clientId: "app", accessToken: "token", expiresAt: Date.now() + 3600000 });
+
+async function previewCoros(credentials, options = {}) {
+  const rows = [];
+  await fetchWorkouts("coros", credentials, {
+    since: new Date(2026, 11, 9), until: new Date(2026, 11, 15, 12), manual: true,
+    seen: async () => false, saveCredentials: async () => {}, onWorkout: async row => rows.push(row),
+    ...options,
+  });
+  return rows;
+}
 
 test("public client registration uses the regional issuer, fresh state and S256-bound grants", async t => {
   const requests = [];
@@ -56,7 +67,7 @@ test("rejects insecure callback, non-COROS discovery and oversized streaming res
 const text = value => [{ type: "text", text: value }];
 
 // Exercise the SDK's actual initialization, bearer headers and tool result validation.
-function mockProvider(t, tools, refresh) {
+function mockProvider(t, tools, refresh, toolNames = []) {
   t.mock.method(globalThis, "fetch", async (url, init) => {
     assert.equal(init.redirect, "error");
     if (url.pathname === "/oauth2/token") return refresh(init.body);
@@ -69,16 +80,22 @@ function mockProvider(t, tools, refresh) {
       protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "mock", version: "1" },
     });
     if (method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (method === "tools/list") return rpc({ tools: toolNames.map(name => ({ name, inputSchema: { type: "object" } })) });
     assert.equal(method, "tools/call");
-    return rpc({ content: tools(params.name, params.arguments) });
+    const result = tools(params.name, params.arguments);
+    return result instanceof Response ? result : rpc({ content: result });
   });
 }
 
-test("reads the past week in the account timezone and skips unfinished sessions without downloading FIT", async t => {
+test("sends every COROS query parameter for the past week and skips unfinished activities without FIT", async t => {
   const start = Date.parse("2026-12-15T00:25:00Z") / 1000;
   mockProvider(t, (name, args) => {
     if (name === "querySportRecords") {
-      assert.deepEqual(args, { limit: 10 });
+      assert.deepEqual(args, {
+        startDate: "20261209", endDate: "20261215", sportTypeCodes: [65535],
+        minDistanceKm: 0, maxDistanceKm: 0, minDurationMinutes: 0, maxDurationMinutes: 0,
+        maxAveragePace: "", locationKeyword: "", limit: 10,
+      });
       return text(`Sport Records — 2026-12-09 to 2026-12-15 (2 records)
 1. Running — 2026-12-14
    Duration: 0:25:45 | Distance: 5.20 km
@@ -169,4 +186,170 @@ test("disconnect revokes both tokens and reports partial failure without exposin
   await assert.rejects(revokeCoros({ ...connection(), refreshToken: "invalid" }),
     { message: "Could not revoke COROS access." });
   assert.equal(requests.length, 4);
+});
+
+test("a rotating COROS refresh token is committed before MCP use and a lost lease stops the request", async t => {
+  const expired = () => ({ ...connection(), expiresAt: 0, refreshToken: "old", accessToken: "expired" });
+  const saved = [];
+  let queried = 0;
+  mockProvider(t, () => {
+    queried++;
+    assert.deepEqual(saved, ["rotated"]);
+    return text("Sport Records (0 records)");
+  }, () => Response.json({ access_token: "token", refresh_token: "rotated", expires_in: 3600 }));
+  await previewCoros(expired(), { saveCredentials: async next => { saved.push(next.refreshToken); } });
+  const disconnected = expired();
+  await assert.rejects(previewCoros(disconnected, {
+    saveCredentials: async () => { throw new Error("lease ended"); },
+  }), { code: "unavailable" });
+  assert.equal(disconnected.accessToken, "expired");
+  assert.equal(queried, 1);
+});
+
+test("COROS narrows a full page, expands a dense day, skips existing IDs and revisits in-progress workouts", async t => {
+  const queries = [];
+  const requested = [];
+  let live = true;
+  const session = (id, date) => id + ". Running — " + date +
+    "\n   Duration: 0:25:45 | Distance: 5.2 km\n   labelId: " + id +
+    " | sportType: 100 | startTimestamp: " + (Date.parse(date + "T10:00:00Z") / 1000 + id * 60);
+  const daily = Array.from({ length: 12 }, (_, i) => session(i + 1, "2026-12-15"));
+  mockProvider(t, (name, args) => {
+    if (name === "querySportRecords") {
+      queries.push([args.startDate, args.endDate, args.limit]);
+      const rows = args.endDate === "20261214" ? [session(13, "2026-12-14")] : daily;
+      return text(rows.slice(0, args.limit).join("\n"));
+    }
+    assert.equal(name, "queryActivityDetail");
+    requested.push(args.labelId);
+    return text(args.labelId === "3" && live ? "Status: in progress" : "Average Heart Rate: 142 bpm");
+  }, undefined, ["queryActivityDetail", "queryActivitySummary"]);
+  const seen = new Set(["2"]);
+  const options = { since: new Date(2026, 11, 14), manual: false, seen: async key => seen.has(key) };
+  const rows = await previewCoros(connection(), options);
+  assert.deepEqual(queries, [
+    ["20261214", "20261215", 10], ["20261215", "20261215", 10],
+    ["20261215", "20261215", 20], ["20261214", "20261214", 10],
+  ]);
+  assert.equal(requested.includes("2"), false);
+  assert.equal(rows.length, 11);
+  for (const row of rows) seen.add(row.sourceId);
+  assert.equal(seen.has("3"), false);
+  requested.length = 0;
+  live = false;
+  const later = await previewCoros(connection(), options);
+  assert.deepEqual(requested, ["3"]);
+  assert.equal(later[0].sourceId, "3");
+});
+
+test("96 automatic checks in a day reuse persisted compact-list hashes and reserve at most 20 FIT files", async t => {
+  const now = new Date(2026, 11, 15);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  // Simulate persisted state outside the provider. Create a new connection
+  // object on each poll so no process-local cache can make the test pass.
+  const signatures = new Map();
+  let reserved = 0, downloaded = 0, poll = 0;
+  const options = {
+    manual: false,
+    daySeen: async (date, signature) => signatures.get(date) === signature,
+    markDaySeen: async (date, signature) => { signatures.set(date, signature); },
+    reserveDownloads: async count => {
+      if (reserved + count > 20) return false;
+      reserved += count;
+      return true;
+    },
+  };
+  const encoder = new Encoder();
+  const startTime = Utils.convertDateToDateTime(now);
+  encoder.writeMesg({ mesgNum: Profile.MesgNum.SESSION, sport: "cycling", startTime, totalTimerTime: 600 });
+  const blob = Buffer.from(encoder.close()).toString("base64");
+  mockProvider(t, (name, args) => {
+    if (name === "querySportRecords") {
+      // A stable listing for the first half-day, then a changing listing.
+      return text("1. Cycling — 2026-12-15\n   Distance: " + Math.max(1, poll - 46) + " km");
+    }
+    assert.equal(name, "downloadActivityFitFiles");
+    downloaded += args.limit;
+    assert.ok(downloaded <= reserved);
+    return [{ type: "resource", resource: { uri: "https://example.org/ride.fit", blob } }];
+  });
+  for (; poll < 96; poll++) {
+    const request = previewCoros(connection(), { ...options, until: new Date() });
+    if (poll >= 67) await assert.rejects(request, { code: "quota" });
+    else await request;
+    if (poll === 47) assert.equal(downloaded, 1);
+    t.mock.timers.tick(15 * 60_000);
+  }
+  assert.equal(downloaded, 20);
+  assert.equal(reserved, 20);
+  assert.match(signatures.get("2026-12-15"), /^[a-f0-9]{64}$/);
+});
+
+test("a bad COROS workout does not block another, and diagnostics never expose provider bodies", async t => {
+  const saved = [];
+  mockProvider(t, (name, args) => {
+    if (name === "querySportRecords") return text(
+      "1. Running — 2026-12-15\n   labelId: bad | sportType: 100\n" +
+      "2. Cycling — 2026-12-15\n   labelId: good | sportType: 200 | startTimestamp: 1797337200\n  Duration: 23:50");
+    if (name === "getActivityDetail") return text("Activity details");
+    assert.equal(name, "downloadActivityFitFiles");
+    assert.equal(args.labelId, "bad");
+    return text("private diagnostics");
+  });
+  await assert.rejects(previewCoros(connection(), {
+    manual: false, reserveDownloads: async () => true, onWorkout: async row => saved.push(row.sourceId),
+  }), error => error instanceof ProviderError && error.message === "invalid_response");
+  assert.deepEqual(saved, ["good"]);
+});
+
+test("COROS Retry-After reaches the runner without the MCP error body", async t => {
+  mockProvider(t, () => new Response("private provider body", { status: 429, headers: { "Retry-After": "125" } }));
+  await assert.rejects(previewCoros(connection()), error =>
+    error instanceof ProviderError && error.code === "rate_limit" && error.retryAfterMs === 125000);
+});
+
+test("complete ID-less COROS summaries use start keys and skip FIT, including an unfinished sibling", async t => {
+  const start = Date.parse("2026-12-15T11:25:00Z") / 1000;
+  mockProvider(t, name => {
+    assert.equal(name, "querySportRecords");
+    return text("1. Running — 2026-12-15\n   Duration: 0:22:20 | Distance: 4.40 km\n" +
+      "   startTimestamp: " + start + " | endTimestamp: " + (start + 1340) +
+      "\n2. Swimming — 2026-12-15\n   Status: in progress");
+  });
+  const checked = [];
+  const rows = await previewCoros(connection(), {
+    manual: false, seen: async key => { checked.push(key); return false; },
+    daySeen: async () => false, markDaySeen: async () => {},
+    reserveDownloads: async () => assert.fail("Complete summaries do not consume FIT quota"),
+  });
+  assert.deepEqual(checked, ["2026-12-15T11:25:00Z"]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].distanceMeters, 4400);
+});
+
+test("a compact day that reaches the 10-file cap does not download identical files on the next poll", async t => {
+  let signature, requests = 0;
+  const records = Array.from({ length: 12 }, (_, i) => (i + 1) + ". Rowing — 2026-12-15\n Duration: 0:10:00");
+  mockProvider(t, (name, args) => {
+    if (name === "querySportRecords") return text(records.slice(0, args.limit).join("\n"));
+    assert.equal(name, "downloadActivityFitFiles");
+    assert.equal(args.limit, 10);
+    requests++;
+    return Array.from({ length: args.limit }, (_, i) => {
+      const encoder = new Encoder();
+      const startTime = Utils.convertDateToDateTime(new Date("2026-12-15T12:00:00Z")) + 600 * i;
+      encoder.writeMesg({ mesgNum: Profile.MesgNum.SESSION, sport: "rowing", startTime, totalTimerTime: 600 });
+      const blob = Buffer.from(encoder.close()).toString("base64");
+      return { type: "resource", resource: { uri: "https://example.org/row.fit", blob } };
+    });
+  });
+  const options = {
+    manual: false, since: new Date(2026, 11, 15),
+    daySeen: async (_, digest) => digest === signature,
+    markDaySeen: async (_, digest) => { signature = digest; },
+    reserveDownloads: async count => count === 10,
+  };
+  assert.equal((await previewCoros(connection(), options)).length, 10);
+  assert.equal((await previewCoros(connection(), options)).length, 0);
+  assert.equal(requests, 1);
 });

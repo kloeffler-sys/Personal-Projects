@@ -116,6 +116,9 @@ importers:
       '@workspace/db':
         specifier: workspace:*
         version: link:../../lib/db
+      '@workspace/devices':
+        specifier: workspace:*
+        version: link:../../lib/devices
       '@workspace/planning':
         specifier: workspace:*
         version: link:../../lib/planning
@@ -375,6 +378,9 @@ importers:
       '@tesseract.js-data/eng':
         specifier: ^1.0.0
         version: 1.0.0
+      '@workspace/devices':
+        specifier: workspace:*
+        version: link:../../lib/devices
       '@workspace/planning':
         specifier: workspace:*
         version: link:../../lib/planning
@@ -626,6 +632,15 @@ importers:
       drizzle-kit:
         specifier: ^0.31.10
         version: 0.31.10
+
+  lib/devices:
+    dependencies:
+      '@workspace/planning':
+        specifier: workspace:*
+        version: link:../planning
+      zod:
+        specifier: 'catalog:'
+        version: 3.25.76
 
   lib/planning:
     dependencies:

@@ -4,6 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Redirect, Route, Switch, Router as WouterRouter } from 'wouter';
 import { ThemeProvider } from 'next-themes';
 import { Layout } from '@/components/layout';
+import { DeviceSyncProvider } from '@/components/device-sync-provider';
 
 import WorkoutPage from '@/pages/workout';
 import { AuthGate } from '@/components/auth-gate';
@@ -68,7 +69,9 @@ function App() {
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
             <AuthGate>
-              <Router />
+              <DeviceSyncProvider>
+                <Router />
+              </DeviceSyncProvider>
             </AuthGate>
           </WouterRouter>
           <Toaster />
