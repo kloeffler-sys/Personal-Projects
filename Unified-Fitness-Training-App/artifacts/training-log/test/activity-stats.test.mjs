@@ -169,7 +169,7 @@ test("sauna stays in progress trends but is excluded from the PR picker and all 
     entry("sauna", "2026-01-03", null, null, 12),
     entry("sauna", "2025-12-30", 120),
   ]
-  assert.deepEqual(recordSports, ["strength", "run", "cycling", "swimming", "rowing", "skiing", "hiking", "elliptical", "stairmaster"])
+  assert.deepEqual(recordSports, ["strength", "run", "track", "cycling", "swimming", "rowing", "skiing", "hiking", "elliptical", "stairmaster"])
   const trends = weeklyStats(data, "sauna", 4, "2026-01-05")
   assert.equal(trends.sessionCount, 3)
   assert.equal(trends.totalSeconds, 1540)

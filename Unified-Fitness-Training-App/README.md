@@ -13,8 +13,8 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Accounts | Create an account with email and password, return to your previous screen after signing in and sign out from Settings. | No email verification or password recovery yet. |
 | Today | See all of today's sessions in time order at the top of the dashboard. Start, log, link or skip from the card. **Quick start** opens the regular workout picker. | **Rest day** appears when each active plan marks today for rest or has an empty day inside its saved window. A saved rest day still counts if you later shorten that window. You can dismiss **No active plan** in this browser. |
 | Done today | See today's saved workouts, total time, miles and lifting volume. Open or edit an entry and see which planned session it fulfilled. | Appears after the first log of the local day. The totals use actual workouts, including any extra sessions. |
-| Log Activity | Choose Strength, Run, Bike, Swim, Rowing, Skiing, Hike/Ruck, Elliptical, StairMaster, Conditioning, Sports, Mobility or Sauna and record a completed session. | Manual entries are saved when submitted. Use Workout for a timer and a recoverable draft. |
-| Edit a workout | Correct any of the 13 activities from History, Calendar or the dashboard. Reorder exercises and sets, update exact durations and review the revised totals. | Unlink a planned workout before changing its sport. You can switch among the 11 timed activities. Moving between running, strength and timed activities requires deleting and logging again. |
+| Log Activity | Choose Strength, Run, Track & Jumps, Bike, Swim, Rowing, Skiing, Hike/Ruck, Elliptical, StairMaster, Conditioning, Sports, Mobility or Sauna and record a completed session. | Manual entries are saved when submitted. Use Workout for a timer and a recoverable draft. |
+| Edit a workout | Correct any of the 14 activities from History, Calendar or the dashboard. Reorder exercises and sets, update exact durations and review the revised totals. | Unlink a planned workout before changing its sport. You can switch among the 11 timed activities. Moving between running, strength and timed activities requires deleting and logging again. |
 | Active workout | Start from a sport, scheduled session, template or previous workout. Pause and resume the timer. A scheduled workout keeps its plan link across reloads. | One draft per browser and site address. No GPS recording or cross-device sync. |
 | Strength | Compare the last weight and reps for each set, check off sets and see completed volume. Save a named session, review the details and repeat it. | Templates provide one default set pattern per exercise. Repeat a saved workout to reuse different numbers for each set. |
 | Running | Record time, distance, pace, run type, heart rate, elevation, treadmill incline, effort and notes. Review mileage and personal records. | Strava import is manual and run-focused. Live authorization and import still need testing. |
@@ -34,16 +34,24 @@ For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) 
 
 ## Log and review an activity
 
-[Log Activity](http://127.0.0.1:5173/activities/new) lists all 13 activities. Choose a sport to enter a completed session without starting a timer. On a phone, look for **+ Log Activity** at the top. On a larger screen, use the sidebar. The activity dropdown above the form lets you change sports. Leaving the page clears an unsaved manual entry.
+[Log Activity](http://127.0.0.1:5173/activities/new) lists all 14 activities. Choose a sport to enter a completed session without starting a timer. On a phone, look for **+ Log Activity** at the top. On a larger screen, use the sidebar. The activity dropdown above the form lets you change sports. Leaving the page clears an unsaved manual entry.
 
 For Rowing, Skiing, Hike/Ruck, Conditioning and Mobility, leave **Type** on **Any type** or pick a more specific name. The form remembers your last choice for that activity. Switching to or from SkiErg converts the distance already entered. For a Ruck, you can add **Weight carried (lb)** above zero and up to 500 lb, with one decimal place. Switching away from Ruck clears the weight. Mobility and Conditioning only need a time.
 
 - [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by activity, type, exercise, workout, date or notes. Searching for either “Yoga” or “Mobility” finds a yoga session. Open a row for details, **Edit** or a confirmed delete. **View sets** opens a strength session. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
 - [Progress → Trends](http://127.0.0.1:5173/progress) has an activity dropdown and a timeframe. Running and strength show all-time totals above weekly mileage and volume. The strength exercise filter changes the tonnage chart. Weekly targets count every strength workout, including unweighted sessions. Other activities show totals for the selected weeks. **By type** compares types when you log more than one for an activity. **Plans** stays separate.
-- [PRs & Goals](http://127.0.0.1:5173/prs) shows open goals across nine activities. Choose an activity in **Records** to see personal bests and set a target. The earliest qualifying effort reaches the goal. Editing or deleting that effort recalculates it. Strength uses real sets at the requested reps or more. Enter 0 lb for a bodyweight rep goal.
+- [PRs & Goals](http://127.0.0.1:5173/prs) shows open goals across ten activities. Choose an activity in **Records** to see personal bests and set a target. The earliest qualifying effort reaches the goal. Editing or deleting that effort recalculates it. Strength uses real sets at the requested reps or more. Enter 0 lb for a bodyweight rep goal.
 - **Add a result** records a past race, split or lift without creating a workout. It affects records and goals only. Use **Results you added** to edit it later. Training totals, calendars, history and exports are unchanged.
 - Distance records use the whole effort. The maximum shortfall is 1% (0.5% for Swim, Rowing and SkiErg) and the maximum overage is 6.5%. An older run more than 1% short may drop off the records list. SkiErg has separate benchmarks and rucks count toward both ruck and general hiking goals.
 - Swim distance can be entered in meters, yards or miles. The app remembers the last swim’s unit and converts the number when you switch. Older swims and unfinished drafts keep miles. Imports use meters. Pace is per 100 m for meter swims and per 100 yd otherwise. Planned distances and combined totals stay in miles.
+
+### Track & Jumps
+
+Use **Log Activity → Track & Jumps** or **Workout → More** to record sprints, track times, jumps, reactive strength and peak power. Mark timing as Hand or Gates if known. Tap it again to clear it. Enter minutes and seconds separately from 400 m up. For a 52.30-second 400 m, enter 0 and 52.30. Enter vertical and approach jumps in inches and other jumps in feet and inches.
+
+Add up to 100 attempts in a session. Duration is optional with at least one result. A repeat shows the earlier best and starts with empty attempts. The calendar marks the best attempt for each event. Turn on Track & Jumps in **Customize** to count results in At a glance or select an event in **Progress** to compare daily bests. Each event has its own records and goals. The 10 m fly is separate from the standing 10 m. The mile and longer belong under Run.
+
+Plans support weekly sessions or minutes. Watch recordings stay in their original activity unless you choose Track & Jumps in import review. Add attempts afterward by editing the session. Only workouts count toward scheduled sessions and training totals. **PRs → Add a result** is for a standalone personal best.
 
 ### At a glance
 
@@ -86,7 +94,7 @@ Open [Settings](http://127.0.0.1:5173/settings) from the sidebar or use the gear
 
 In Dashboard settings, **Reset to defaults** selects running and lifting. **Discard changes** restores the saved selection. In the matching dashboard dialog, **Cancel** leaves the saved selection alone.
 
-Choose from 13 activities. Each [At a glance](#at-a-glance) chart offers the stats for that activity. Charts cover today and the six previous local dates. Swipe, use the arrows or select a dot to change charts. The summary uses the same seven dates. The workout count and recent activity include every sport. **Progress → Trends** offers four weeks, twelve weeks, six months and one year.
+Choose from 14 activities. Each [At a glance](#at-a-glance) chart offers the stats for that activity. Charts cover today and the six previous local dates. Swipe, use the arrows or select a dot to change charts. The summary uses the same seven dates. The workout count and recent activity include every sport. **Progress → Trends** offers four weeks, twelve weeks, six months and one year.
 
 Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorites and adjust your training goals. The dashboard greets you by first name and the profile button shows your initials. Choose **Use profile favorites** in Settings to copy your favorites into the dashboard. You can change either list independently afterward. Profile settings are private to your account. Theme choice stays with the browser.
 
@@ -247,10 +255,16 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0012_device_sync.sq
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0013_goals.sql
 ```
 
-- At 0013, **apply [0014](lib/db/migrations/0014_plan_sharing.sql) before starting this version**. This adds revocable links, follow relationships and mappings to each follower’s own strength templates.
+- At 0013, apply [0014](lib/db/migrations/0014_plan_sharing.sql). This adds revocable links, follow relationships and mappings to each follower’s own strength templates.
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0014_plan_sharing.sql
+```
+
+- At 0014, **apply [0015](lib/db/migrations/0015_track_results.sql) before starting this version**. This links ordered Track & Jumps attempts to logged sessions. Existing hand-entered bests and goals stay unchanged.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0015_track_results.sql
 ```
 
 For older logs, follow the account upgrade below.
@@ -279,6 +293,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0012_device_sync.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0013_goals.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0014_plan_sharing.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0015_track_results.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

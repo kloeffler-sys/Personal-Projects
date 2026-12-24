@@ -1,4 +1,4 @@
-import { addDays, formatActivityDistance, sportMatches, type PlanSession, type SessionOutcome, type WorkoutKind, type WorkoutSummary } from "@workspace/planning"
+import { addDays, formatActivityDistance, sportMatches, trackSummary, type PlanSession, type SessionOutcome, type WorkoutKind, type WorkoutSummary } from "@workspace/planning"
 import { localDateInput } from "./training.ts"
 import { formatWorkoutDuration } from "./workout-duration.ts"
 
@@ -21,7 +21,8 @@ export function canLink(session: PlanSession, workout: { date: string; sport: st
 export function actualMetrics(workout: WorkoutSummary) {
   const { durationSeconds, distanceMiles, tonnage } = workout
   const metrics: string[] = []
-  if (durationSeconds != null) metrics.push(durationSeconds % 60
+  if (workout.results?.length) metrics.push(trackSummary(workout.results, 2))
+  if (durationSeconds != null && durationSeconds > 0) metrics.push(durationSeconds % 60
     ? formatWorkoutDuration(durationSeconds) : durationSeconds / 60 + " min")
   if (distanceMiles != null) metrics.push(formatActivityDistance(distanceMiles, workout.activityType ?? workout.kind,
     workout.activityDetail, undefined, workout.distanceUnit))

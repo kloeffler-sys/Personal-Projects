@@ -62,7 +62,7 @@ export const deviceDistanceUnit = (session: DeviceSession) => session.sport === 
 
 export function storedMiles(session: DeviceSession) {
   const { sport, activityDetail, distanceMeters } = session
-  if (!distanceMeters || sport === "strength" || sport === "mobility" || sport === "conditioning") return null
+  if (!distanceMeters || sport === "strength" || sport === "track" || sport === "mobility" || sport === "conditioning") return null
   if (sport && usesMeters(sport, activityDetail, deviceDistanceUnit(session))) return metersToMiles(distanceMeters) || null
   return Number((distanceMeters / metersPerMile).toFixed(2)) || null
 }

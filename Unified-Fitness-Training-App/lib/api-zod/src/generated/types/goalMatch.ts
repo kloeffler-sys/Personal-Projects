@@ -6,8 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { GoalMatchSource } from './goalMatchSource';
+import type { TrackTiming } from './trackTiming';
 
 export interface GoalMatch {
+  timing?: TrackTiming | null;
   source: GoalMatchSource;
   sourceId: number;
   date: string;

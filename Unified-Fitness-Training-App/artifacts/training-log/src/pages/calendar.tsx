@@ -15,7 +15,8 @@ import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, 
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { compareSessions, detailOptions, formatActivityDistance, stairStats, validDate, type ScheduledWorkout } from "@workspace/planning"
+import { compareSessions, detailOptions, formatActivityDistance, stairStats, trackSummary, validDate, type ScheduledWorkout } from "@workspace/planning"
+import { TrackAttempts } from "@/components/track-attempts"
 import { fetchPlans } from "@/lib/plans"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import { planComparison } from "@/lib/plan-links"
@@ -53,13 +54,14 @@ function loggedEvent(date: string, entry: CalendarWorkout) {
     title: workoutTitle(entry),
     ...eventColors(key),
     borderColor: "transparent",
-    extendedProps: { kind, date, category: key, wrapName: "activityType" in entry && hasTypes(entry) },
+    extendedProps: { kind, date, category: key, wrapName: "activityType" in entry && (entry.activityType === "track" || hasTypes(entry)) },
   }
 }
 
 function workoutTitle(entry: CalendarWorkout) {
   if ("type" in entry) return entry.distanceMiles.toFixed(1) + " mi • " + entry.type
   if ("activityType" in entry) {
+    if (entry.activityType === "track") return calendarActivityLabel(entry)
     const duration = entry.durationSeconds != null || hasTypes(entry)
       ? formatWorkoutDuration(entry.durationSeconds ?? entry.durationMinutes * 60) : entry.durationMinutes + "m"
     return calendarActivityLabel(entry) + " · " + duration
@@ -308,6 +310,10 @@ function CategoryChip({ entry }: { entry: CalendarWorkout }) {
 // ─── Day detail panel ─────────────────────────────────────────────────────────
 
 function timedSummary(activity: CalendarActivity) {
+  if (activity.activityType === "track") {
+    const seconds = activity.durationSeconds ?? activity.durationMinutes * 60
+    return seconds > 0 ? formatWorkoutDuration(seconds) : null
+  }
   const duration = activity.durationSeconds != null || activity.activityType === "stairmaster" || detailOptions(activity.activityType).length
     ? formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60)
     : `${activity.durationMinutes} min`
@@ -383,6 +389,9 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             {planned.map((session) => (
               <div key={session.planId + "-" + session.id}>
                 <ScheduledWorkoutCard session={session} planId={session.planId} planName={session.planName} creatorName={session.creatorName} />
+                {!!session.workout?.results?.length && <div className="mt-3 px-2">
+                  <TrackAttempts results={session.workout.results} />
+                </div>}
                 {session.workout && <div className="flex flex-wrap items-center justify-end gap-x-2">
                   {session.workout.kind === "activity" &&
                     <span className="mr-auto font-mono text-xs tabular-nums empty:hidden">{loggedDetails.get(session.workout.workoutId)}</span>}
@@ -482,8 +491,12 @@ function DayDetailPanel({ date, day, planned, onClose }: {
               <div key={activity.id} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CategoryChip entry={activity} />
-                  <span className="text-xs font-mono font-semibold tabular-nums">{timedSummary(activity)}</span>
+                  <span className="text-xs font-mono font-semibold tabular-nums empty:hidden">{timedSummary(activity)}</span>
                 </div>
+                {!!activity.results?.length && <>
+                  <p className="border-b border-border/60 pb-2 text-pretty text-sm">{trackSummary(activity.results, 2)}</p>
+                  <TrackAttempts results={activity.results} />
+                </>}
                 <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3">
                   {activity.distanceMiles != null && <span className="font-mono tabular-nums">
                     {formatActivityDistance(activity.distanceMiles, activity.activityType, activity.activityDetail,

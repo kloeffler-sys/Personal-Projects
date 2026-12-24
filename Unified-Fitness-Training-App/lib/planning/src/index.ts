@@ -30,11 +30,11 @@ function lastDayOfWindow(start: string) {
 export const dateSchema = z.string().refine(validDate, "Use a valid calendar date.")
 export const plannedRunTypes = ["Easy", "Tempo", "Interval", "Long Run", "Trail", "Other"] as const
 export const workoutTypes = [
-  "strength", "run", "cycling", "swimming", "rowing", "skiing", "hiking", "elliptical",
+  "strength", "run", "track", "cycling", "swimming", "rowing", "skiing", "hiking", "elliptical",
   "stairmaster", "conditioning", "sports", "mobility", "sauna",
 ] as const
 export const timedActivityNames = {
-  cycling: "Bike", swimming: "Swim", rowing: "Rowing", skiing: "Skiing", hiking: "Hike/Ruck",
+  track: "Track & Jumps", cycling: "Bike", swimming: "Swim", rowing: "Rowing", skiing: "Skiing", hiking: "Hike/Ruck",
   elliptical: "Elliptical", stairmaster: "StairMaster", conditioning: "Conditioning",
   sports: "Sports", mobility: "Mobility", sauna: "Sauna",
 } as const
@@ -254,6 +254,7 @@ export function compareSessions(a: PlanSession, b: PlanSession) {
 export type WorkoutKind = "run" | "lift" | "activity"
 export type PlanTarget = { planId: number; sessionId: string }
 export type WorkoutSummary = {
+  results?: import("./track.ts").TrackResult[]
   kind: WorkoutKind; workoutId: number; date: string
   durationSeconds: number | null; distanceMiles?: number | null; tonnage?: number
   activityType?: string; activityDetail?: ActivityDetail | null; distanceUnit?: SwimUnit
@@ -275,6 +276,7 @@ export type VolumeMetric = z.infer<typeof volumeMetricSchema>
 
 // The first supported unit is also the default for a newly selected sport.
 const metricsBySport = {
+  track: ["sessions", "minutes"],
   run: ["miles", "minutes", "sessions"],
   strength: ["sessions", "minutes"],
   cycling: ["minutes", "miles", "sessions"],
@@ -344,4 +346,5 @@ export function legacyFromTargets(targets: readonly VolumeTarget[]) {
     weeklyStrengthSessions: lifts == null ? null : Math.round(lifts),
   }
 }
+export * from "./track.ts"
 export * from "./performance.ts"

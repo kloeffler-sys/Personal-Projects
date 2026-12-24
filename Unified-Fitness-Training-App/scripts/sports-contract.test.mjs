@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { activityDetails, sportTypes, sportSessions, timedActivityNames, workoutTypes } from "../lib/planning/src/index.ts";
 import {
-  ActivityDetail, DashboardModality, SportType, SportSession, TrainingActivityActivityType,
+  activityDetails, goalSports, metricInfo, sportTypes, sportSessions, timedActivityNames, trackKeys, workoutTypes,
+} from "../lib/planning/src/index.ts";
+import {
+  ActivityDetail, DashboardModality, MeasureDetail, MeasureMetric, MeasureSport, SportType, SportSession,
+  TrackKey, TrackTiming, TrainingActivityActivityType,
   TrainingActivityInputActivityType, TrainingActivityUpdateActivityType,
   TrainingProfileFavoriteModalitiesItem, TrainingProfileInputFavoriteModalitiesItem,
 } from "../lib/api-client-react/src/generated/api.schemas.ts";
@@ -16,6 +19,11 @@ test("OpenAPI and the generated client use the same activities, types and sports
     ["SportType", SportType, sportTypes.map(sport => sport.value)],
     ["SportSession", SportSession, sportSessions],
     ["ActivityDetail", ActivityDetail, Object.values(activityDetails).flat().map(detail => detail.value)],
+    ["TrackKey", TrackKey, trackKeys],
+    ["TrackTiming", TrackTiming, ["hand", "gates"]],
+    ["MeasureDetail", MeasureDetail, ["ski-erg", "ruck", ...trackKeys]],
+    ["MeasureSport", MeasureSport, goalSports],
+    ["MeasureMetric", MeasureMetric, Object.keys(metricInfo)],
     ["TrainingActivity", TrainingActivityActivityType, timed, "activityType"],
     ["TrainingActivityInput", TrainingActivityInputActivityType, timed, "activityType"],
     ["TrainingActivityUpdate", TrainingActivityUpdateActivityType, timed, "activityType"],

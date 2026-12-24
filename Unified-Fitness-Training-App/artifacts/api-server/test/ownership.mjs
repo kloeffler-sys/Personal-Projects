@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { testSwimUnits } from "./swim-units.mjs";
 import { testPlanSync } from "./plan-sync.mjs";
+import { testTrackResults } from "./track-results.mjs";
 import { activityDetails, addDays, metersToMiles, milesToMeters } from "../../../lib/planning/src/index.ts";
 
 // Run inside the disposable Postgres suite. A has existing data, B is a fresh
@@ -1011,4 +1012,5 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
     });
   });
   await testPlanSync(t, { a, b, request, post, pool, date });
+  await testTrackResults(t, { a, b, request, post, pool, date });
 }

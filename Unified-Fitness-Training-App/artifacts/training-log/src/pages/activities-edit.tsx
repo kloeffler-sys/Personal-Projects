@@ -6,10 +6,9 @@ import {
   getGetLiftSessionQueryKey, getGetRunQueryKey, getGetTrainingActivityQueryKey,
 } from "@workspace/api-client-react"
 import { Button } from "@/components/ui/button"
-import { useToast } from "@/hooks/use-toast"
 import { useDiscardGuard } from "@/hooks/use-discard-guard"
 import { importInfo } from "@/lib/edit-session"
-import { checkReached } from "@/lib/goal-notice"
+import { confirmWorkout } from "@/lib/goal-notice"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { sportNames } from "@/workout/model"
 import { ActivityForm } from "./activities-new"
@@ -34,7 +33,6 @@ export default function EditActivity() {
   const from = new URLSearchParams(useSearch()).get("from")
   const [, navigate] = useLocation()
   const client = useQueryClient()
-  const { toast } = useToast()
   const { dirty, confirmLeave } = useDiscardGuard("Discard your unsaved workout changes?")
   const alert = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLElement>(null)
@@ -58,10 +56,9 @@ export default function EditActivity() {
     onSuccess(saved) {
       dirty.current = false
       invalidateTraining(client)
-      if (kind === "lift" || kind === "activity" || kind === "run") checkReached(client, { source: kind, sourceId: id })
+      if (kind === "lift" || kind === "activity" || kind === "run") confirmWorkout(client, { source: kind, sourceId: id }, saved, { title: "Workout updated", duration: 2200 })
       const detailKey = kind === "lift" ? getGetLiftSessionQueryKey : kind === "run" ? getGetRunQueryKey : getGetTrainingActivityQueryKey
       void client.invalidateQueries({ queryKey: detailKey(id) })
-      toast({ title: "Workout updated", duration: 2200 })
       navigate(destination(saved.date), { replace: true })
     },
   })

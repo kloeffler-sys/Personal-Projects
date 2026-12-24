@@ -175,6 +175,9 @@ export function parsePlanText(text: string, anchor?: string) {
     }
     if (sportType) found.push("sports")
     else found.push(...new Set(cross.map(([sport]) => sport)))
+    if (!found.length && /\b(?:sprints?|sprinting|(?:vertical|broad|long|triple|high|box)[- ]+jumps?|plyometrics|plyos)\b/i.test(title)) {
+      found.push("track")
+    }
     const key = date + "|" + (timed?.time ?? "") + "|" + title.toLowerCase()
     if (!date || found.length !== 1 || datePattern.test(title) || keys.has(key) || title.length > 120) {
       skipped++

@@ -10,6 +10,7 @@ export type TrainingActivityInputActivityType = typeof TrainingActivityInputActi
 
 
 export const TrainingActivityInputActivityType = {
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',

@@ -9,9 +9,15 @@ import type { ActivityDetail } from './activityDetail';
 import type { SportSession } from './sportSession';
 import type { SportType } from './sportType';
 import type { SwimDistanceUnit } from './swimDistanceUnit';
+import type { TrackResult } from './trackResult';
 import type { TrainingActivityActivityType } from './trainingActivityActivityType';
 
 export interface TrainingActivity {
+  /**
+     * Ordered attempts for Track & Jumps. Empty for other activities.
+     * @maxItems 100
+     */
+  results: TrackResult[];
   /** @nullable */
   clientSessionId: string | null;
   /** @nullable */

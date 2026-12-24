@@ -260,11 +260,11 @@ test("workout and profile API", { skip }, async (t) => {
   };
   const preferences = {
     primarySport: "hybrid", focusAreas: ["Endurance", "Power"], trainingDaysPerWeek: 4,
-    favoriteModalities: ["running", "rowing", "skiing", "hiking", "conditioning", "sports", "mobility", "sauna"],
+    favoriteModalities: ["running", "track", "rowing", "skiing", "hiking", "conditioning", "sports", "mobility", "sauna"],
     goalDescription: "A summer trail race",
   };
 
-  await t.test("profile edits and all 13 dashboard charts preserve each other's fields", async () => {
+  await t.test("profile edits and all 14 dashboard charts preserve each other's fields", async () => {
     const initial = await get("profile");
     assert.equal(initial.displayName, null);
     assert.deepEqual(initial.dashboardModalities, ["running", "strength"]);
@@ -273,7 +273,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal(saved.displayName, name);
     assert.deepEqual(saved.favoriteModalities, preferences.favoriteModalities);
     assert.deepEqual(saved.dashboardModalities, ["sauna"]);
-    const selection = ["strength", "running", "cycling", "swimming", "rowing", "skiing", "hiking",
+    const selection = ["strength", "running", "track", "cycling", "swimming", "rowing", "skiing", "hiking",
       "elliptical", "stairmaster", "conditioning", "sports", "mobility", "sauna"];
     const patched = await writeProfile("PATCH", { dashboardModalities: selection });
     assert.deepEqual(patched, { ...saved, dashboardModalities: selection, updatedAt: patched.updatedAt });

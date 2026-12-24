@@ -9,9 +9,15 @@ import type { ActivityDetail } from './activityDetail';
 import type { SportSession } from './sportSession';
 import type { SportType } from './sportType';
 import type { SwimDistanceUnit } from './swimDistanceUnit';
+import type { TrackResultInput } from './trackResultInput';
 import type { TrainingActivityInputActivityType } from './trainingActivityInputActivityType';
 
 export interface TrainingActivityInput {
+  /**
+     * Ordered attempts for track only. Omit on edit to keep saved results. A list replaces them all.
+     * @maxItems 100
+     */
+  results?: TrackResultInput[];
   /** Reuse the same UUID when retrying a workout save. */
   clientSessionId?: string;
   /**
@@ -53,10 +59,11 @@ export interface TrainingActivityInput {
      */
   stepsClimbed?: number | null;
   /**
-     * @minimum 1
+     * Positive duration required unless track results are present. Zero clears it for a result-only session.
+     * @minimum 0
      * @maximum 2147483647
      */
-  durationMinutes: number;
+  durationMinutes?: number;
   /**
      * @minimum 0
      * @maximum 999999.99

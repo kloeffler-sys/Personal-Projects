@@ -1,4 +1,4 @@
-import { Activity, Backpack, Bike, Dumbbell, Flame, Flower2, Footprints, HeartPulse, Kayak, Mountain, MountainSnow, Volleyball, Waves } from "lucide-react"
+import { Activity, Backpack, Bike, Dumbbell, Flame, Flower2, Footprints, HeartPulse, Kayak, Mountain, MountainSnow, Volleyball, Waves, Zap } from "lucide-react"
 import { sportStyle } from "@/lib/calendar-categories"
 import { cn } from "@/lib/utils"
 import type { Sport } from "./model"
@@ -6,6 +6,7 @@ import type { Sport } from "./model"
 export const sports = {
   strength: { icon: Dumbbell },
   run: { icon: Footprints },
+  track: { icon: Zap },
   cycling: { icon: Bike },
   swimming: { icon: Waves },
   rowing: { icon: Kayak },

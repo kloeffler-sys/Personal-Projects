@@ -7,7 +7,7 @@ import { localDateInput } from "./training.ts"
 import { types, type Sport } from "../workout/model.ts"
 
 export function tracksRecords(sport: Sport) {
-  return hasActivityDistance(sport) && sport !== "sports"
+  return sport === "track" || (hasActivityDistance(sport) && sport !== "sports")
 }
 
 export const recordSports = types.filter(tracksRecords)

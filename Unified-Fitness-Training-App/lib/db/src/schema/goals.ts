@@ -1,5 +1,7 @@
-import { date, index, integer, numeric, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
-import type { Measure } from "@workspace/planning";
+import { sql } from "drizzle-orm";
+import { check, date, index, integer, numeric, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import type { Measure, TrackTiming } from "@workspace/planning";
+import { trainingActivitiesTable } from "./training-activities";
 import { usersTable } from "./users";
 
 function measureColumns() {
@@ -25,7 +27,14 @@ export const goalsTable = pgTable("goals", {
 
 export const performanceResultsTable = pgTable("performance_results", {
   ...measureColumns(),
+  trainingActivityId: integer("training_activity_id").references(() => trainingActivitiesTable.id, { onDelete: "cascade" }),
+  orderIndex: integer("order_index"),
+  timing: text("timing").$type<TrackTiming>(),
   value: numeric("value", { precision: 12, scale: 3, mode: "number" }).notNull(),
   date: date("date", { mode: "string" }).notNull(),
   notes: text("notes"),
-}, table => [index("performance_results_user_id_idx").on(table.userId)]);
+}, table => [
+  index("performance_results_user_id_idx").on(table.userId),
+  index("performance_results_training_activity_id_idx").on(table.trainingActivityId),
+  check("performance_results_timing_check", sql`${table.timing} IN ('hand', 'gates')`),
+]);

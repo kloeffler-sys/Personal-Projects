@@ -6,6 +6,7 @@ import {
   type ActivityDetail, type ActivityDistanceUnit, type SportsDetails, type SwimUnit,
 } from "@workspace/planning"
 import { deviceMarker } from "@workspace/devices"
+import { editAttempts, trackPayload, type Attempt } from "./track-entry.ts"
 
 export type EditKind = "run" | "lift" | "activity"
 export type EditMode<Record, Payload> = {
@@ -123,7 +124,7 @@ export function stairPayload({ floorsClimbed, stepsClimbed }: StairValues) {
 }
 
 export function hasActivityDistance(sport: string) {
-  return sport !== "sauna" && sport !== "mobility" && sport !== "conditioning"
+  return sport !== "track" && sport !== "sauna" && sport !== "mobility" && sport !== "conditioning"
 }
 
 // The input always holds the displayed unit. Convert at a unit switch and
@@ -168,6 +169,7 @@ export function activityValues(activity: TrainingActivity) {
   return {
     ...sportsPayload(activity),
     ...stairValues(activity),
+    results: editAttempts(activity.results),
     activityDetail: activity.activityDetail ?? null,
     carriedWeightLbs: String(activity.carriedWeightLbs ?? ""),
     date: activity.date,
@@ -175,16 +177,19 @@ export function activityValues(activity: TrainingActivity) {
     distance: activity.distanceMiles == null ? "" as const : milesToDistance(activity.distanceMiles, unit),
     rpe: activity.rpe ?? "" as const,
     competition: activity.competition ?? false,
-    ...splitDuration(activity.durationSeconds, activity.durationMinutes), notes: importInfo(activity).notes,
+    ...splitDuration(activity.durationSeconds, activity.durationMinutes || undefined), notes: importInfo(activity).notes,
   }
 }
 
 export function activityPayload(type: TrainingActivityInput["activityType"], values: SportsDetails & StairValues & ActivityMeasures & {
   date: string; minutes: number | ""; seconds: number | ""; rpe: OptionalNumber; notes: string
-  competition: boolean
+  competition: boolean; results?: Attempt[]
 }): TrainingActivityInput {
+  const duration = timedDuration(values.minutes || 0, values.seconds || 0)
   return {
-    activityType: type, date: values.date, ...timedDuration(values.minutes || 0, values.seconds || 0),
+    activityType: type, date: values.date,
+    ...(type === "track" && !duration.durationSeconds ? { durationSeconds: null, durationMinutes: 0 } : duration),
+    ...(type === "track" && { results: trackPayload(values.results ?? []) }),
     ...(type === "sports" && sportsPayload(values)),
     ...(type === "stairmaster" && stairPayload(values)),
     ...activityMeasurements(type, values),

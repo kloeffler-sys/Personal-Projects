@@ -1,5 +1,5 @@
 import type { LiftSession, Run, TrainingActivity } from "@workspace/api-client-react"
-import { activityLabel, formatActivityDistance, stairStats, type ActivityDetail } from "@workspace/planning"
+import { activityLabel, formatActivityDistance, stairStats, trackSummary, type ActivityDetail, type TrackResult } from "@workspace/planning"
 import { trainingDate } from "../lib/training.ts"
 import { formatPace, formatTonnage } from "../lib/utils.ts"
 import { formatWorkoutDuration } from "../lib/workout-duration.ts"
@@ -23,6 +23,7 @@ export interface HistoryItem {
   distanceUnit?: TrainingActivity["distanceUnit"]
   totalTonnage?: number
   notes?: string | null
+  results?: TrackResult[]
   summary: string
   details: string
 }
@@ -71,11 +72,12 @@ export function historyItems(lifts: LiftSession[], runs: Run[], activities: Trai
     ...activities.map(activity => ({
       ...activity, kind: "activity" as const, sport: activity.activityType,
       name: activityLabel(activity.activityType, activity),
-      summary: parts(...(activity.activityType === "stairmaster" ? stairStats(activity) : []),
+      summary: parts(activity.activityType === "track" && trackSummary(activity.results ?? [], 2),
+        ...(activity.activityType === "stairmaster" ? stairStats(activity) : []),
         activity.distanceMiles != null && formatActivityDistance(activity.distanceMiles, activity.activityType,
           activity.activityDetail, undefined, activity.distanceUnit),
         activity.carriedWeightLbs != null && `${activity.carriedWeightLbs} lb`,
-        formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60),
+        !!(activity.durationSeconds || activity.durationMinutes) && formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60),
         activity.rpe != null && `RPE ${activity.rpe}/10`),
       details: "",
     })),
@@ -91,6 +93,7 @@ export function matchesHistory(item: HistoryItem, sport: HistorySport, search: s
   const query = search.trim().toLowerCase()
   // Searching for "ruck" should not match every walk via the Hike/Ruck label.
   const category = item.sport === "hiking" && !query.includes("/") ? "" : sportNames[item.sport]
-  return [item.name, item.sport, item.activityDetail, category, alias, item.summary, item.details, item.notes, item.date, shortDate(item.date)]
+  const events = item.results?.length ? trackSummary(item.results) : ""
+  return [item.name, item.sport, item.activityDetail, category, alias, item.summary, item.details, events, item.notes, item.date, shortDate(item.date)]
     .join(" ").toLowerCase().includes(query)
 }

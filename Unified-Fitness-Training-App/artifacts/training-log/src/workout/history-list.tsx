@@ -9,6 +9,7 @@ import {
 import { ArrowRight, ChevronDown, Repeat2, Search, Trash2 } from "lucide-react"
 import { ActivitySelect } from "@/components/activity-select"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
+import { TrackAttempts } from "@/components/track-attempts"
 import { detailOptions, type ActivityDetail } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -108,6 +109,7 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
               </Button>}
             </div>
             {open && <div className="space-y-2 px-4 pb-3 text-sm sm:pl-[4.5rem]">
+              {item.sport === "track" && <TrackAttempts results={item.results} />}
               {item.details && <p className={cn("break-words", item.kind === "run" && "font-mono tabular-nums")}>{item.details}</p>}
               {item.notes && <p className="whitespace-pre-wrap break-words text-muted-foreground">{item.notes}</p>}
               <div className="flex flex-wrap items-center justify-between gap-2">

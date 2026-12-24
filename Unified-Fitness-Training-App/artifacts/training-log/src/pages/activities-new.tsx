@@ -14,6 +14,8 @@ import { CarriedWeight } from "@/components/carried-weight"
 import { CompetitionField } from "@/components/competition-field"
 import { SportsFields } from "@/components/sports-fields"
 import { StairFields } from "@/components/stair-fields"
+import { TrackResults } from "@/components/track-results"
+import { attemptIssue } from "@/lib/track-entry"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -36,6 +38,7 @@ import LogRunForm from "./runs-new"
 
 const hints: Record<Sport, string> = {
   strength: "Exercises, sets and reps", run: "Distance, pace and heart rate",
+  track: "Sprints, track times, jumps and power",
   cycling: "Road, trail or indoor ride", swimming: "Pool or open water",
   rowing: "Machine or on the water", skiing: "Cross-country, downhill or SkiErg", hiking: "Trails, rucks and walks",
   elliptical: "Time, distance and effort", stairmaster: "Floors, steps and time",
@@ -130,7 +133,8 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
   onEdit?: () => void
 }) {
   const [activityType, setActivityType] = useState(initialType)
-  const initial = edit ? activityValues(edit.session) : undefined
+  const [initial] = useState(() => edit ? activityValues(edit.session) : undefined)
+  const [results, setResults] = useState(initial?.results ?? [])
   const [stairs, setStairs] = useState(() => stairValues(edit?.session))
   const [choice, setChoice] = useState<(SportsDetails & { activityDetail?: ActivityDetail | null }) | undefined>(initial ?? planned)
   const [distance, setDistance] = useState(String(initial?.distance ?? ""))
@@ -163,20 +167,22 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
       setError(missingSport)
       return
     }
-    const issue = activityType === "stairmaster" ? stairIssue(stairs) : details.activityDetail === "ruck" && carriedWeightIssue(weight)
+    const issue = activityType === "track" ? attemptIssue(results)
+      : activityType === "stairmaster" ? stairIssue(stairs) : details.activityDetail === "ruck" && carriedWeightIssue(weight)
     if (issue) return setError(issue)
     const fields = new FormData(event.currentTarget)
     const data = activityPayload(activityType, {
       ...details,
       ...stairs,
+      results,
       date: String(fields.get("date")), minutes: Number(fields.get("minutes")), seconds: Number(fields.get("seconds")),
       distance: showDistance ? distance : "", distanceUnit, carriedWeightLbs: weight,
       rpe: fields.get("rpe") ? Number(fields.get("rpe")) : "",
       competition: fields.has("competition"),
       notes: String(fields.get("notes")),
     })
-    if (!data.durationSeconds) {
-      setError("Enter a duration of at least one second.")
+    if (!data.durationSeconds && !data.results?.length) {
+      setError(activityType === "track" ? "Add a result or a duration." : "Enter a duration of at least one second.")
       return
     }
     setError("")
@@ -197,6 +203,10 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
           <ActivitySelect value={activityType} options={types.filter(type => type !== "strength" && type !== "run")}
             onValueChange={value => {
               if (value !== "strength" && value !== "run") {
+                if (activityType === "track" && value !== "track" && results.length) {
+                  if (!window.confirm("Changing activity will remove all Track & Jumps results. Continue?")) return
+                  setResults([])
+                }
                 if (value !== "stairmaster") setStairs(stairValues())
                 setChoice({})
                 setWeight("")
@@ -220,12 +230,21 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
           if (activityDetail !== "ruck") setWeight("")
         }} />
         <div className="grid gap-5 sm:grid-cols-2">
-          <label className="block min-w-0 space-y-2 text-sm font-medium">Date
+          <label className={cn("block min-w-0 space-y-2 text-sm font-medium", activityType === "track" && "sm:col-span-2")}>Date
             <Input data-testid="input-activity-date" name="date" type="date" required defaultValue={initial?.date ?? planned?.date ?? localDateInput()} />
           </label>
+          {activityType === "track" && <div className="min-w-0 sm:col-span-2">
+            <TrackResults value={results} onChange={next => {
+              setResults(next)
+              setError("")
+              edit?.changed()
+              onEdit?.()
+            }} />
+          </div>}
           <div className="grid grid-cols-2 gap-3">
             <label className="min-w-0 space-y-2 text-sm font-medium">Duration (min)
-              <Input data-testid="input-activity-duration" name="minutes" defaultValue={initial?.minutes} type="number" min="0" placeholder="0" />
+              <Input data-testid="input-activity-duration" name="minutes" defaultValue={initial?.minutes} type="number" min="0"
+                placeholder={activityType === "track" ? "Optional" : "0"} />
             </label>
             <label className="min-w-0 space-y-2 text-sm font-medium">Seconds
               <Input name="seconds" defaultValue={initial?.seconds} type="number" min="0" max="59" placeholder="0" />

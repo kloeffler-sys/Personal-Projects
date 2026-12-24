@@ -22,6 +22,7 @@ export type MeasureSport = typeof MeasureSport[keyof typeof MeasureSport];
 export const MeasureSport = {
   strength: 'strength',
   run: 'run',
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',
@@ -39,6 +40,9 @@ export const MeasureMetric = {
   distance: 'distance',
   duration: 'duration',
   weight: 'weight',
+  jump: 'jump',
+  rsi: 'rsi',
+  peak_power: 'peak_power',
   floors: 'floors',
   steps: 'steps',
   carried_weight: 'carried_weight',
@@ -50,10 +54,29 @@ export type MeasureDetail = typeof MeasureDetail[keyof typeof MeasureDetail];
 export const MeasureDetail = {
   'ski-erg': 'ski-erg',
   ruck: 'ruck',
+  'fly-10m': 'fly-10m',
+  '10m': '10m',
+  '20m': '20m',
+  '30m': '30m',
+  '40yd': '40yd',
+  '60m': '60m',
+  '100m': '100m',
+  '200m': '200m',
+  '400m': '400m',
+  '800m': '800m',
+  '1500m': '1500m',
+  'vertical-jump': 'vertical-jump',
+  'approach-jump': 'approach-jump',
+  'broad-jump': 'broad-jump',
+  'long-jump': 'long-jump',
+  'triple-jump': 'triple-jump',
+  'high-jump': 'high-jump',
+  rsi: 'rsi',
+  'peak-power': 'peak-power',
 } as const;
 
 /**
- * Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.
+ * For track, activityDetail must be the event key and determines distanceMeters. Otherwise distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.
  */
 export interface MeasureFields {
   sport: MeasureSport;
@@ -80,7 +103,7 @@ export interface MeasureFields {
 }
 
 /**
- * Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.
+ * Positive value except zero pounds for bodyweight. Track uses seconds to thousandths, centimeters, RSI or whole watts. Other times use hundredths.
  * @minimum 0
  * @maximum 999999999.999
  */
@@ -96,7 +119,19 @@ export const GoalMatchSource = {
   result: 'result',
 } as const;
 
+/**
+ * Optional timing method for timed track events only.
+ */
+export type TrackTiming = typeof TrackTiming[keyof typeof TrackTiming];
+
+
+export const TrackTiming = {
+  hand: 'hand',
+  gates: 'gates',
+} as const;
+
 export interface GoalMatch {
+  timing?: TrackTiming | null;
   source: GoalMatchSource;
   sourceId: number;
   date: string;
@@ -135,6 +170,7 @@ export type Goal = GoalInput & ({
 });
 
 export interface PerformanceResultUpdate {
+  timing?: TrackTiming | null;
   sport?: MeasureSport;
   metric?: MeasureMetric;
   activityDetail?: MeasureDetail | null;
@@ -167,6 +203,7 @@ export interface PerformanceResultUpdate {
 }
 
 export type PerformanceResultInput = MeasureFields & ({
+  timing?: TrackTiming | null;
   value: PerformanceValue;
   /** YYYY-MM-DD, no later than today */
   date: string;
@@ -194,6 +231,7 @@ export const PerformanceSource = {
 } as const;
 
 export interface Performance {
+  timing?: TrackTiming | null;
   sport: MeasureSport;
   source: PerformanceSource;
   sourceId: number;
@@ -489,10 +527,52 @@ export const ActivityDetail = {
   stretching: 'stretching',
 } as const;
 
+export type TrackKey = typeof TrackKey[keyof typeof TrackKey];
+
+
+export const TrackKey = {
+  'fly-10m': 'fly-10m',
+  '10m': '10m',
+  '20m': '20m',
+  '30m': '30m',
+  '40yd': '40yd',
+  '60m': '60m',
+  '100m': '100m',
+  '200m': '200m',
+  '400m': '400m',
+  '800m': '800m',
+  '1500m': '1500m',
+  'vertical-jump': 'vertical-jump',
+  'approach-jump': 'approach-jump',
+  'broad-jump': 'broad-jump',
+  'long-jump': 'long-jump',
+  'triple-jump': 'triple-jump',
+  'high-jump': 'high-jump',
+  rsi: 'rsi',
+  'peak-power': 'peak-power',
+} as const;
+
+export interface TrackResultInput {
+  event: TrackKey;
+  /**
+     * Seconds up to 3600, centimeters up to 2000, RSI up to 20 or whole watts up to 20000.
+     * @maximum 20000
+     * @exclusiveMinimum 0
+     */
+  value: number;
+  timing?: TrackTiming | null;
+}
+
+export type TrackResult = TrackResultInput & ({
+  id: number;
+  timing: TrackTiming | null;
+});
+
 export type TrainingActivityActivityType = typeof TrainingActivityActivityType[keyof typeof TrainingActivityActivityType];
 
 
 export const TrainingActivityActivityType = {
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',
@@ -507,6 +587,11 @@ export const TrainingActivityActivityType = {
 } as const;
 
 export interface TrainingActivity {
+  /**
+     * Ordered attempts for Track & Jumps. Empty for other activities.
+     * @maxItems 100
+     */
+  results: TrackResult[];
   /** @nullable */
   clientSessionId: string | null;
   /** @nullable */
@@ -560,6 +645,7 @@ export type TrainingActivityInputActivityType = typeof TrainingActivityInputActi
 
 
 export const TrainingActivityInputActivityType = {
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',
@@ -574,6 +660,11 @@ export const TrainingActivityInputActivityType = {
 } as const;
 
 export interface TrainingActivityInput {
+  /**
+     * Ordered attempts for track only. Omit on edit to keep saved results. A list replaces them all.
+     * @maxItems 100
+     */
+  results?: TrackResultInput[];
   /** Reuse the same UUID when retrying a workout save. */
   clientSessionId?: string;
   /**
@@ -615,10 +706,11 @@ export interface TrainingActivityInput {
      */
   stepsClimbed?: number | null;
   /**
-     * @minimum 1
+     * Positive duration required unless track results are present. Zero clears it for a result-only session.
+     * @minimum 0
      * @maximum 2147483647
      */
-  durationMinutes: number;
+  durationMinutes?: number;
   /**
      * @minimum 0
      * @maximum 999999.99
@@ -639,6 +731,7 @@ export type TrainingActivityUpdateActivityType = typeof TrainingActivityUpdateAc
 
 
 export const TrainingActivityUpdateActivityType = {
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',
@@ -653,6 +746,11 @@ export const TrainingActivityUpdateActivityType = {
 } as const;
 
 export interface TrainingActivityUpdate {
+  /**
+     * Ordered attempts for track only. Omit on edit to keep saved results. A list replaces them all.
+     * @maxItems 100
+     */
+  results?: TrackResultInput[];
   /** Revision loaded before editing. Reload on conflict. */
   updatedAt: string;
   /**
@@ -694,7 +792,8 @@ export interface TrainingActivityUpdate {
      */
   stepsClimbed?: number | null;
   /**
-     * @minimum 1
+     * Positive duration required unless track results are present. Zero clears it for a result-only session.
+     * @minimum 0
      * @maximum 2147483647
      */
   durationMinutes?: number;
@@ -744,6 +843,11 @@ export interface CalendarLift {
 }
 
 export interface CalendarActivity {
+  /**
+     * Ordered attempts for Track & Jumps. Empty for other activities.
+     * @maxItems 100
+     */
+  results: TrackResult[];
   id: number;
   activityType: string;
   activityDetail?: ActivityDetail | null;
@@ -814,6 +918,7 @@ export type DashboardModality = typeof DashboardModality[keyof typeof DashboardM
 export const DashboardModality = {
   strength: 'strength',
   running: 'running',
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',
@@ -830,7 +935,7 @@ export const DashboardModality = {
 /**
  * Ordered dashboard selection. New profiles start with running and strength.
  * @minItems 1
- * @maxItems 13
+ * @maxItems 14
  */
 export type DashboardModalities = DashboardModality[];
 
@@ -874,6 +979,7 @@ export type TrainingProfileFavoriteModalitiesItem = typeof TrainingProfileFavori
 export const TrainingProfileFavoriteModalitiesItem = {
   strength: 'strength',
   running: 'running',
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',
@@ -936,6 +1042,7 @@ export type TrainingProfileInputFavoriteModalitiesItem = typeof TrainingProfileI
 export const TrainingProfileInputFavoriteModalitiesItem = {
   strength: 'strength',
   running: 'running',
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',

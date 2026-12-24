@@ -20,7 +20,7 @@ test("Quick start puts favorites in app order and partitions all activities with
     const { primary, more } = quickStartTiles(favorites)
     assert.deepEqual(primary, expected)
     assert.deepEqual(more, types.filter(sport => !primary.includes(sport)))
-    assert.equal(new Set([...primary, ...more]).size, 13)
+    assert.equal(new Set([...primary, ...more]).size, 14)
   }
 })
 

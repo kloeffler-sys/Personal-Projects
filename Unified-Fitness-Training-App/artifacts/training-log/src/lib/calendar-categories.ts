@@ -5,6 +5,7 @@ export const CATEGORIES = [
   { key: "lift", label: "Lift", color: "#9B7BD4" },
   { key: "run", label: "Run", color: "#4FA3A5" },
   { key: "competition", label: "Race/Competition", color: "#D9534F" },
+  { key: "track", label: timedActivityNames.track, color: "#8F6A8A" },
   { key: "cycling", label: timedActivityNames.cycling, color: "#A8B060" },
   { key: "swimming", label: timedActivityNames.swimming, color: "#5AB4E5" },
   { key: "rowing", label: timedActivityNames.rowing, color: "#397EAC" },

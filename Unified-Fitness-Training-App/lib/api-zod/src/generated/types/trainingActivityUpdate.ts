@@ -9,9 +9,15 @@ import type { ActivityDetail } from './activityDetail';
 import type { SportSession } from './sportSession';
 import type { SportType } from './sportType';
 import type { SwimDistanceUnit } from './swimDistanceUnit';
+import type { TrackResultInput } from './trackResultInput';
 import type { TrainingActivityUpdateActivityType } from './trainingActivityUpdateActivityType';
 
 export interface TrainingActivityUpdate {
+  /**
+     * Ordered attempts for track only. Omit on edit to keep saved results. A list replaces them all.
+     * @maxItems 100
+     */
+  results?: TrackResultInput[];
   /** Revision loaded before editing. Reload on conflict. */
   updatedAt: string;
   /**
@@ -53,7 +59,8 @@ export interface TrainingActivityUpdate {
      */
   stepsClimbed?: number | null;
   /**
-     * @minimum 1
+     * Positive duration required unless track results are present. Zero clears it for a result-only session.
+     * @minimum 0
      * @maximum 2147483647
      */
   durationMinutes?: number;

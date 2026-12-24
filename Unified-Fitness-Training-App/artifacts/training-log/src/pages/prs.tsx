@@ -7,7 +7,7 @@ import { ActivitySelect } from "@/components/activity-select"
 import { StatsError } from "@/components/activity-stats"
 import { PerformanceDialog } from "@/components/performance-dialog"
 import { GoalList } from "@/components/pr-goals"
-import { DistanceRecords, HandResults, LiftRecords } from "@/components/pr-records"
+import { TrackRecords, DistanceRecords, HandResults, LiftRecords } from "@/components/pr-records"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { usePerformances, type Editor } from "@/lib/goals"
@@ -46,7 +46,8 @@ export default function PRs() {
               <Plus aria-hidden className="size-4" />Add a result
             </Button>
           </div>
-          {sport !== "strength" ? <DistanceRecords data={data} sport={sport} today={today} edit={setEditor} />
+          {sport === "track" ? <TrackRecords data={data} today={today} edit={setEditor} />
+            : sport !== "strength" ? <DistanceRecords data={data} sport={sport} today={today} edit={setEditor} />
             : lifts.isError ? <StatsError retry={() => lifts.refetch()} />
               : lifts.data ? <LiftRecords data={data} lifts={lifts.data} edit={setEditor} />
                 : <Skeleton className="h-48" />}

@@ -1,9 +1,10 @@
 import { Router, type IRouter } from "express";
 import { nextRevision, preserveImport, revision, staleEdit } from "../lib/session-edit";
 import { workoutDate } from "../lib/workout-date";
+import { loadTrackResults, writeTrackResults, type SavedAttempt } from "../lib/track-results";
 import { and, desc, eq, gte, lte } from "drizzle-orm";
-import { db, trainingActivitiesTable, planSessionLinksTable } from "@workspace/db";
-import { detailOptions } from "@workspace/planning";
+import { db, trainingActivitiesTable, planSessionLinksTable, performanceResultsTable as results } from "@workspace/db";
+import { detailOptions, trackResultSchema } from "@workspace/planning";
 import {
   CreateTrainingActivityBody,
   CreateTrainingActivityResponse,
@@ -27,13 +28,22 @@ const detailFields = {
   sportType: true, sportName: true, sportSession: true, floorsClimbed: true, stepsClimbed: true,
 } as const;
 const detailBody = CreateTrainingActivityBody.pick(detailFields);
-const createBody = CreateTrainingActivityBody.omit(detailFields).extend({ date: workoutDate });
-const editBody = UpdateTrainingActivityBody.omit(detailFields).extend({ updatedAt: revision, date: workoutDate.optional() })
-  .refine(({ durationMinutes, durationSeconds }) => {
-    if (durationSeconds != null) return true;
-    if (durationMinutes != null) return durationMinutes * 60 <= 2147483647;
-    return durationSeconds === undefined;
-  }, "Provide a positive duration within the supported range.");
+const resultsSchema = trackResultSchema.array().max(100).optional();
+const createBody = CreateTrainingActivityBody.omit(detailFields).extend({ date: workoutDate, results: resultsSchema });
+const editBody = UpdateTrainingActivityBody.omit(detailFields).extend({
+  updatedAt: revision, date: workoutDate.optional(), results: resultsSchema,
+});
+
+function roundedMinutes(seconds: number | null) {
+  return seconds == null ? 0 : Math.max(1, Math.round(seconds / 60));
+}
+
+function invalidSession(activityType: string, durationMinutes: number, resultCount: number) {
+  if (activityType !== "track" && resultCount) return { error: "Only Track & Jumps accepts results." };
+  if (!durationMinutes && !resultCount) return { error: activityType === "track"
+    ? "Add a result or a duration." : "Provide a positive duration." };
+  return null;
+}
 
 function activityDetails(activityType: string, input: Record<string, unknown>, saved?: typeof trainingActivitiesTable.$inferSelect) {
   // Undefined keeps the stored value on PATCH. Explicit null clears it.
@@ -64,9 +74,10 @@ function activityDetails(activityType: string, input: Record<string, unknown>, s
   return result.success ? { data: result.data } : { error: result.error.message };
 }
 
-function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect) {
+function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect, results: SavedAttempt[] = []) {
   return {
     id: activity.id,
+    results,
     clientSessionId: activity.clientSessionId,
     durationSeconds: activity.durationSeconds,
     date: activity.date,
@@ -105,7 +116,8 @@ router.get("/training-activities", async (req, res): Promise<void> => {
     .where(and(...conditions))
     .orderBy(desc(trainingActivitiesTable.date), desc(trainingActivitiesTable.createdAt));
 
-  res.json(ListTrainingActivitiesResponse.parse(activities.map(serializeActivity)));
+  const grouped = await loadTrackResults(req.userId, activities);
+  res.json(ListTrainingActivitiesResponse.parse(activities.map(a => serializeActivity(a, grouped.get(a.id)))));
 });
 
 router.post("/training-activities", async (req, res): Promise<void> => {
@@ -115,30 +127,38 @@ router.post("/training-activities", async (req, res): Promise<void> => {
     return;
   }
 
-  const details = activityDetails(parsed.data.activityType, req.body);
+  const { results: attempts = [], durationMinutes, durationSeconds, distanceMiles, ...fields } = parsed.data;
+  const minutes = durationSeconds == null ? durationMinutes ?? 0 : roundedMinutes(durationSeconds);
+  const invalid = invalidSession(fields.activityType, minutes, attempts.length);
+  if (invalid) { res.status(400).json(invalid); return; }
+  const details = activityDetails(fields.activityType, req.body);
   if (details.error) { res.status(400).json({ error: details.error }); return; }
-  const [activity] = await db
-    .insert(trainingActivitiesTable)
-    .values({
-      ...parsed.data,
+  const saved = await db.transaction(async tx => {
+    const [activity] = await tx.insert(trainingActivitiesTable).values({
+      ...fields,
       ...details.data,
       userId: req.userId,
-      distanceMiles: parsed.data.distanceMiles != null ? String(parsed.data.distanceMiles) : null,
-    })
-    .onConflictDoNothing({ target: [trainingActivitiesTable.userId, trainingActivitiesTable.clientSessionId] })
-    .returning();
-
-  if (activity) {
-    res.status(201).json(CreateTrainingActivityResponse.parse(serializeActivity(activity)));
-    return;
-  }
-  const [existing] = await db.select().from(trainingActivitiesTable)
-    .where(and(eq(trainingActivitiesTable.userId, req.userId), eq(trainingActivitiesTable.clientSessionId, parsed.data.clientSessionId!)));
-  if (!existing) {
+      durationMinutes: minutes,
+      durationSeconds,
+      distanceMiles: fields.activityType !== "track" && distanceMiles != null ? String(distanceMiles) : null,
+    }).onConflictDoNothing({ target: [trainingActivitiesTable.userId, trainingActivitiesTable.clientSessionId] }).returning();
+    if (activity) {
+      const rows = await writeTrackResults(tx, activity, attempts);
+      return { status: 201, data: serializeActivity(activity, rows) };
+    }
+    // A retry returns the committed activity, never the retried attempt list.
+    const [existing] = await tx.select().from(trainingActivitiesTable)
+      .where(and(eq(trainingActivitiesTable.userId, req.userId), eq(trainingActivitiesTable.clientSessionId, fields.clientSessionId!)))
+      .for("share");
+    if (!existing) return;
+    const grouped = await loadTrackResults(req.userId, [existing], tx);
+    return { status: 200, data: serializeActivity(existing, grouped.get(existing.id)) };
+  });
+  if (!saved) {
     res.status(409).json({ error: "Activity removed during retry" });
     return;
   }
-  res.json(CreateTrainingActivityResponse.parse(serializeActivity(existing)));
+  res.status(saved.status).json(CreateTrainingActivityResponse.parse(saved.data));
 });
 
 router.get("/training-activities/:id", async (req, res): Promise<void> => {
@@ -146,7 +166,8 @@ router.get("/training-activities/:id", async (req, res): Promise<void> => {
   if (!params.success) { res.status(400).json({ error: "Invalid activity ID" }); return; }
   const [activity] = await db.select().from(trainingActivitiesTable).where(ownedActivity(req.userId, params.data.id));
   if (!activity) { res.status(404).json({ error: "Training activity not found" }); return; }
-  res.json(serializeActivity(activity));
+  const grouped = await loadTrackResults(req.userId, [activity]);
+  res.json(serializeActivity(activity, grouped.get(activity.id)));
 });
 
 router.patch("/training-activities/:id", async (req, res): Promise<void> => {
@@ -156,8 +177,7 @@ router.patch("/training-activities/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: body.error?.message ?? "Invalid activity ID" });
     return;
   }
-  const { updatedAt, durationSeconds, durationMinutes, distanceMiles, notes, ...rest } = body.data;
-  const seconds = durationSeconds ?? (durationMinutes === undefined ? undefined : durationMinutes * 60);
+  const { updatedAt, durationSeconds, durationMinutes, distanceMiles, notes, results: attempts, ...rest } = body.data;
   const activity = await db.transaction(async tx => {
     const where = ownedActivity(req.userId, params.data.id);
     const [current] = await tx.select().from(trainingActivitiesTable).where(where).for("update");
@@ -170,18 +190,35 @@ router.patch("/training-activities/:id", async (req, res): Promise<void> => {
         .where(eq(planSessionLinksTable.trainingActivityId, current.id));
       if (link) return "linked";
     }
-    const details = activityDetails(rest.activityType ?? current.activityType, req.body, current);
+    const activityType = rest.activityType ?? current.activityType;
+    const details = activityDetails(activityType, req.body, current);
     if (details.error) return { error: details.error };
+    const editedDuration = durationSeconds !== undefined || durationMinutes !== undefined;
+    const seconds = editedDuration ? durationSeconds ?? (durationMinutes ? durationMinutes * 60 : null) : current.durationSeconds;
+    if (seconds != null && seconds > 2147483647) return { error: "Duration is too long." };
+    const minutes = editedDuration ? roundedMinutes(seconds) : current.durationMinutes;
+    // Resolve both omitted fields before checking the result-only duration exception.
+    const keep = activityType === "track" && attempts === undefined;
+    const prior = keep ? (await loadTrackResults(req.userId, [current], tx)).get(current.id) ?? [] : [];
+    const invalid = invalidSession(activityType, minutes, attempts?.length ?? prior.length);
+    if (invalid) return invalid;
     const [saved] = await tx.update(trainingActivitiesTable).set({
       ...rest,
       ...details.data,
       updatedAt: nextRevision(current.updatedAt),
       durationSeconds: seconds,
-      durationMinutes: seconds === undefined ? undefined : Math.max(1, Math.round(seconds / 60)),
-      distanceMiles: distanceMiles == null ? distanceMiles : String(distanceMiles),
+      durationMinutes: minutes,
+      distanceMiles: activityType === "track" ? null : distanceMiles == null ? distanceMiles : String(distanceMiles),
       notes: preserveImport(current.notes, notes),
     }).where(where).returning();
-    return saved;
+    if (!saved) return null;
+    if (keep && saved.date !== current.date) {
+      await tx.update(results).set({ date: saved.date }).where(and(
+        eq(results.userId, req.userId), eq(results.trainingActivityId, current.id),
+      ));
+    }
+    const rows = keep ? prior : await writeTrackResults(tx, saved, attempts ?? [], current.activityType === "track");
+    return serializeActivity(saved, rows);
   });
   if (activity === "linked") {
     res.status(409).json({ code: "linked_sport", error: "Unlink this workout from its planned session before changing the sport." });
@@ -190,7 +227,7 @@ router.patch("/training-activities/:id", async (req, res): Promise<void> => {
   if (activity === "stale") { res.status(409).json(staleEdit); return; }
   if (!activity) { res.status(404).json({ error: "Training activity not found" }); return; }
   if ("error" in activity) { res.status(400).json(activity); return; }
-  res.json(serializeActivity(activity));
+  res.json(activity);
 });
 
 router.delete("/training-activities/:id", async (req, res): Promise<void> => {
