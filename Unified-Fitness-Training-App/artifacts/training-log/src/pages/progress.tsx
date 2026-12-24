@@ -1,10 +1,13 @@
 import { sessionFetch } from "@workspace/api-client-react"
-import { useState } from "react"
+import { useLayoutEffect, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { useLocation, useSearch } from "wouter"
+import { Redirect, useLocation, useSearch } from "wouter"
 import { useHistoryState } from "wouter/use-browser-location"
 import { confirmEditNavigation } from "@/lib/edit-navigation"
 import { PlanBuilder } from "@/components/plan-builder"
+import { PlanSharingDialog, type SharingPanel } from "@/components/plan-sharing"
+import { canShare, followerLabel } from "@/lib/plan-sharing"
+import { localDateInput } from "@/lib/training"
 import { fetchPlans, fetchPrebuiltTemplates, type TrainingPlan, type PlanPhase } from "@/lib/plans"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import {
@@ -29,7 +32,7 @@ import {
   Activity, Dumbbell, LineChart as ChartIcon, Trophy, Target,
   Plus, Pencil, Trash2, ChevronDown, ChevronUp,
   Calendar, Clock, Zap, Mountain, FlameKindling, BarChart2,
-  Brain,
+  Brain, LockKeyhole, Share2, Users,
 } from "lucide-react"
 import { WeeklyTonnage, WeeklyVolume } from "@/components/weekly-volume"
 import { useToast } from "@/hooks/use-toast"
@@ -60,7 +63,7 @@ const fmtDate = (ds: string) =>
 
 // ─── Plan phase row (editable) ────────────────────────────────────────────────
 
-function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: number; onUpdated: () => void }) {
+function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: number; onUpdated?: () => void }) {
   const [editing, setEditing] = useState(false)
   const { toast } = useToast()
   async function save(patch: Partial<PlanPhase>) {
@@ -68,7 +71,7 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
     if (!response?.ok) return false
     toast({ title: phase.phaseName + " phase updated" })
     setEditing(false)
-    onUpdated()
+    onUpdated?.()
     return true
   }
   return <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
@@ -77,10 +80,10 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
         <span className="break-words text-sm font-bold">{phase.phaseName}</span>
         <span className="text-xs font-mono tabular-nums text-muted-foreground">Wk {phase.weekStart}–{phase.weekEnd}</span>
       </div>
-      {!editing && <Button variant="ghost" size="icon" aria-label={"Edit " + phase.phaseName} className="size-8 shrink-0"
+      {onUpdated && !editing && <Button variant="ghost" size="icon" aria-label={"Edit " + phase.phaseName} className="size-8 shrink-0"
         onClick={() => setEditing(true)}><Pencil className="size-3.5" /></Button>}
     </div>
-    {editing ? <PhaseEditor phase={phase} cancel={() => setEditing(false)} save={save} /> : <>
+    {onUpdated && editing ? <PhaseEditor phase={phase} cancel={() => setEditing(false)} save={save} /> : <>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium">
         {phase.volumeTargets.map(target => <span key={target.sport}>{sportNames[target.sport]} <span className="font-mono tabular-nums">{targetSummary([target])}</span></span>)}
         {phase.weeklySpeedSessions != null && <span>Speed <span className="font-mono tabular-nums">{phase.weeklySpeedSessions}/wk</span></span>}
@@ -92,10 +95,16 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
 
 // ─── Plan card ────────────────────────────────────────────────────────────────
 
-function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: (volume?: boolean) => void }) {
+function PlanCard({ plan, edit, selected }: { plan: TrainingPlan; edit: (volume?: boolean) => void; selected: boolean }) {
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(selected)
+  const [panel, setPanel] = useState<SharingPanel | null>(null)
+  useLayoutEffect(() => {
+    if (!selected) return
+    setExpanded(true)
+    document.getElementById("plan-" + plan.id)?.scrollIntoView({ block: "start" })
+  }, [selected, plan.id])
   const [editingNotes, setEditingNotes] = useState(false)
   const [notesValue, setNotesValue] = useState(plan.notes ?? "")
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -124,12 +133,12 @@ function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: (volume?: boolean)
   }
 
   return (
-    <Card className="border-border/60">
-      <CardContent className="p-5 space-y-4">
+    <Card id={"plan-" + plan.id} className="scroll-mt-4 border-border/60">
+      <CardContent className="space-y-4 p-4 [overflow-wrap:anywhere] sm:p-5">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-bold text-xl truncate">{plan.name}</h3>
+              <h3 className="font-bold text-xl">{plan.name}</h3>
               {isComplete && <Badge variant="outline" className="bg-success/15 text-success-foreground border-success/30 text-xs">Complete</Badge>}
               {plan.templateType === "prebuilt" && <Badge variant="secondary" className="text-xs">Pre-built</Badge>}
             </div>
@@ -144,19 +153,28 @@ function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: (volume?: boolean)
             <Button aria-label={expanded ? "Collapse plan" : "Expand plan"} variant="ghost" size="icon" className="size-7" onClick={() => setExpanded(!expanded)}>
               {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
             </Button>
-            {confirmDelete ? (
-              <div className="flex items-center gap-1 bg-destructive/15 border border-destructive/30 rounded px-2 py-1">
-                <span className="text-xs text-destructive font-medium">Delete?</span>
-                <Button variant="destructive" size="sm" className="h-6 text-xs px-2" onClick={() => deleteMutation.mutate()} disabled={deleteMutation.isPending}>Yes</Button>
-                <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setConfirmDelete(false)}>No</Button>
-              </div>
-            ) : (
+            {!plan.following && !confirmDelete && (
               <Button variant="ghost" size="icon" aria-label={"Delete " + plan.name} className="size-7 text-muted-foreground hover:text-destructive" onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="size-3.5" />
               </Button>
             )}
           </div>
         </div>
+
+        {plan.following ? <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-xl bg-muted/60 px-3 py-2.5 text-sm">
+          <span className="font-semibold">From {plan.following.creatorName}</span>
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            {plan.following.shareProgress ? <Users aria-hidden className="size-3.5" /> : <LockKeyhole aria-hidden className="size-3.5" />}
+            {plan.following.shareProgress ? "Sharing progress" : "Progress private"}
+          </span>
+        </div> : confirmDelete && <div className="space-y-2 rounded-xl border border-destructive/30 p-3 text-sm">
+          <p className="font-semibold">Delete this plan?</p>
+          {plan.followerCount > 0 && <p>{followerLabel(plan.followerCount)} They'll keep their copies but won't get updates.</p>}
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>No</Button>
+            <Button variant="destructive" size="sm" onClick={() => deleteMutation.mutate()} disabled={deleteMutation.isPending}>Yes</Button>
+          </div>
+        </div>}
 
         <div className="flex flex-wrap gap-1.5">
           {plan.focusAreas.map((area) => {
@@ -189,11 +207,23 @@ function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: (volume?: boolean)
             {completedCount > 0 && <span className="text-success-foreground">· <span className="font-mono tabular-nums">{completedCount}</span> completed</span>}
             {skippedCount > 0 && <span>· <span className="font-mono tabular-nums">{skippedCount}</span> skipped</span>}
           </button> : <p className="text-xs text-muted-foreground">No sessions scheduled</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => edit(true)}><Pencil className="size-3.5" /> Edit plan</Button>
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => edit()}><Calendar className="size-3.5" /> Schedule</Button>
-          </div>
+          {plan.following ?
+            <Button variant="outline" className="h-11 gap-2" onClick={() => setPanel("Sharing & leaving")}>
+              <Users aria-hidden className="size-4" />Sharing &amp; leaving
+            </Button> : <>
+            {plan.followerCount > 0 && <Button variant="ghost" size="sm" className="gap-1.5 px-1.5 text-action-selected" onClick={() => setPanel("Following")}>
+              <Users aria-hidden className="size-4" />{plan.followerCount} following
+            </Button>}
+            <div className="flex flex-wrap gap-1.5 [&>button]:gap-1.5 [&>button]:px-2.5">
+              <Button size="sm" variant="outline" onClick={() => edit(true)}><Pencil className="size-3.5" /> Edit plan</Button>
+              <Button size="sm" variant="outline" onClick={() => edit()}><Calendar className="size-3.5" /> Schedule</Button>
+              {canShare(plan, localDateInput()) && <Button size="sm" variant="outline" onClick={() => setPanel("Share plan")}>
+                <Share2 aria-hidden className="size-3.5" />Share
+              </Button>}
+            </div>
+          </>}
         </div>
+        {panel && <PlanSharingDialog plan={plan} panel={panel} close={() => setPanel(null)} />}
 
         {expanded && (
           <div className="space-y-4 pt-2 border-t border-border/40">
@@ -208,12 +238,12 @@ function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: (volume?: boolean)
                 <div className="space-y-2">
                   {plan.phases.map((phase) => (
                     <PhaseRow key={phase.id} phase={phase} planId={plan.id}
-                      onUpdated={() => queryClient.invalidateQueries({ queryKey: ["plans"] })} />
+                      onUpdated={plan.following ? undefined : () => queryClient.invalidateQueries({ queryKey: ["plans"] })} />
                   ))}
                 </div>
               </div>
             )}
-            <div className="space-y-2">
+            {!plan.following && <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plan Notes</p>
                 {!editingNotes && (
@@ -235,7 +265,7 @@ function PlanCard({ plan, edit }: { plan: TrainingPlan; edit: (volume?: boolean)
               ) : (
                 <p className="text-xs text-muted-foreground italic">No notes yet.</p>
               )}
-            </div>
+            </div>}
           </div>
         )}
       </CardContent>
@@ -249,6 +279,7 @@ function PlansTab() {
   const [, navigate] = useLocation()
   const params = new URLSearchParams(useSearch())
   const editId = Number(params.get("edit"))
+  const selected = Number(params.get("plan"))
   const step = params.get("step")
   const creating = params.get("new") === "1"
   const historyState = useHistoryState<{ createdPlan?: number } | null>()
@@ -264,6 +295,7 @@ function PlansTab() {
     window.scrollTo(0, 0)
   }
   const builderKey = creating || historyState?.createdPlan === editId ? "new" : editId + "-" + step
+  if (editing?.following) return <Redirect replace to={"/progress?tab=plans&plan=" + editing.id} />
   if (creating || editing) return <PlanBuilder key={builderKey} initialStep={step} plan={editing} templates={prebuiltTemplates}
     onCreated={id => navigate("/progress?tab=plans&edit=" + id, { replace: true, state: { createdPlan: id } })}
     onClose={() => navigate("/progress?tab=plans", { replace: true })} />
@@ -305,13 +337,13 @@ function PlansTab() {
           {activePlans.length > 0 && (
             <>
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active (<span className="font-mono tabular-nums">{activePlans.length}</span>)</p>
-              {activePlans.map((plan) => <PlanCard key={plan.id} plan={plan} edit={volume => edit(plan.id, volume)} />)}
+              {activePlans.map((plan) => <PlanCard key={plan.id} plan={plan} selected={selected === plan.id} edit={volume => edit(plan.id, volume)} />)}
             </>
           )}
           {completedPlans.length > 0 && (
             <div className="pt-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-success-foreground mb-3">Completed (<span className="font-mono tabular-nums">{completedPlans.length}</span>)</p>
-              {completedPlans.map((plan) => <PlanCard key={plan.id} plan={plan} edit={volume => edit(plan.id, volume)} />)}
+              {completedPlans.map((plan) => <PlanCard key={plan.id} plan={plan} selected={selected === plan.id} edit={volume => edit(plan.id, volume)} />)}
             </div>
           )}
         </div>

@@ -48,7 +48,11 @@ export function TodayPlan({ day, plan, loading, failed, retry, showPlanNames }: 
       </Card>
     ) : plan.kind === "sessions" ? (
       sessions.map(session => <ScheduledWorkoutCard key={session.planId + "-" + session.id}
-        planId={session.planId} session={session} planName={showPlanNames ? session.planName : undefined} today />)
+        planId={session.planId} session={session} creatorName={session.creatorName} planName={showPlanNames || session.creatorName ? session.planName : undefined} today />)
+    ) : plan.kind === "waiting" ? (
+      <Card className="px-4 py-3 font-medium [overflow-wrap:anywhere]">
+        Nothing from {plan.creators.join(", ")} yet for today
+      </Card>
     ) : plan.kind === "rest" ? (
       <Card className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">

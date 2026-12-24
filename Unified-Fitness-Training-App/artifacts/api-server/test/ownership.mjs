@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { testSwimUnits } from "./swim-units.mjs";
-import { activityDetails, metersToMiles, milesToMeters } from "../../../lib/planning/src/index.ts";
+import { testPlanSync } from "./plan-sync.mjs";
+import { activityDetails, addDays, metersToMiles, milesToMeters } from "../../../lib/planning/src/index.ts";
 
 // Run inside the disposable Postgres suite. A has existing data, B is a fresh
 // account. The callers carry separate session cookies and the trusted origin.
-export async function testOwnership(t, { a, b }) {
+export async function testOwnership(t, { a, b, c, pool, server }) {
   async function request(client, path, method = "GET", body, status = 200) {
     const response = await client(path, { method, body: JSON.stringify(body) });
     assert.equal(response.status, status, method + " /" + path);
@@ -784,4 +785,230 @@ export async function testOwnership(t, { a, b }) {
     assert.equal((await patch(walk, { activityType: "rowing" })).activityDetail, null);
   });
   await testSwimUnits(t, { request, post, create, patch, recent, onCalendar, date, b });
+
+  await t.test("plan sharing permissions, invite lifecycle and consent", async t => {
+    const inactive = { error: "This invite link isn't active. Ask for a new one." };
+    const name = (who, displayName) => request(who, "profile", "PUT", {
+      displayName, primarySport: "general", focusAreas: [], favoriteModalities: [], trainingDaysPerWeek: 4,
+    });
+    const share = plan => "plans/" + plan.id;
+    const invite = (plan, status = 200) => request(a, share(plan) + "/invite", "POST", {}, status);
+    const state = plan => request(a, share(plan) + "/sharing");
+    const preview = (who, token) => request(who, "plan-invites/preview", "POST", { token, today: date });
+    const join = (who, token, shareProgress, status = 201, today = date) =>
+      request(who, "plan-invites/join", "POST", { token, shareProgress, today }, status);
+    const del = (who, path, body) => request(who, path, "DELETE", body, 204);
+    const expired = async token => {
+      assert.deepEqual(await request(c, "plan-invites/preview", "POST", { token }, 404), inactive);
+      assert.deepEqual(await join(c, token, true, 404), inactive);
+    };
+    const keys = (row, list) => assert.deepEqual(Object.keys(row).sort(), list.split(" ").sort());
+    const draft = { name: "Run club", startDate: date, totalWeeks: 2 };
+
+    await t.test("sharing needs an active plan and display name, links rotate, and inactive tokens all look alike", async () => {
+      const noStart = await post(a, "plans", { name: "No start" });
+      const ended = await post(a, "plans", { ...draft, startDate: addDays(date, -14) });
+      await invite(noStart, 400);
+      await invite(ended, 400);
+      for (const token of [undefined, null, 12, "", "broken", "x".repeat(43), "a".repeat(44)]) await expired(token);
+      const plan = await post(a, "plans", draft);
+      await name(a, null);
+      await invite(plan, 400);
+      await name(a, "athlete-a@example.test");
+      await invite(plan, 400);
+      await name(a, "Keagan");
+      assert.deepEqual(await state(plan), { token: null, followers: [] });
+      const [one, again] = await Promise.all([invite(plan), invite(plan)]);
+      assert.deepEqual(again, one);
+      keys(one, "token");
+      assert.match(one.token, /^[A-Za-z0-9_-]{43}$/);
+      assert.equal(Buffer.from(one.token, "base64url").length, 32);
+      assert.equal((await preview(a, one.token)).own, true);
+      assert.deepEqual(await join(a, one.token, true, 409), { error: "This is your plan." });
+      await del(a, share(plan) + "/invite");
+      await expired(one.token);
+      const two = await invite(plan);
+      assert.notEqual(one.token, two.token);
+      await expired(one.token);
+      assert.equal((await preview(c, two.token)).creatorName, "Keagan");
+      // Unscheduled plans can be moved into the past after issuing a link.
+      await request(a, share(plan), "PUT", { ...draft, startDate: addDays(date, -14) });
+      await expired(two.token);
+      for (const p of [plan, noStart, ended]) await del(a, share(p));
+    });
+
+    await t.test("only the consenting follower's session statuses cross accounts and hiding takes effect immediately", async t => {
+      const privateStrings = /@example\.test|creator only|friend only|47\.891|83\.752|958\.5/;
+      const template = await post(a, "templates", {
+        name: "Legs", exercises: [{ exerciseName: "Leg press", defaultWeightLbs: 958.5 }],
+      });
+      const sessions = Array.from({ length: 9 }, (_, index) => ({
+        id: randomUUID(), sport: "run", title: "Intervals " + index, date: addDays(date, Math.max(index - 2, 0)),
+        time: "0" + index + ":00", durationMinutes: 34, notes: "Warm up", distanceMiles: 4,
+      }));
+      sessions[2] = { id: randomUUID(), sport: "strength", title: "Legs", templateId: template.id, date, time: "02:00" };
+      const plan = await post(a, "plans", {
+        ...draft, notes: "creator only plan notes", eventName: "Spring", focusAreas: ["Endurance"],
+        phases: [{ phaseName: "Build", notes: "Easy days", weekStart: 1, weekEnd: 2,
+          weeklyMileageTarget: 37, weeklyStrengthSessions: 2, weeklySpeedSessions: 1 }],
+        programming: { interval: "weeks", weeks: 2, sessions, restDays: [addDays(date, 7)] },
+      });
+      const source = share(plan);
+      const run = (who, distanceMiles, notes) =>
+        post(who, "runs", { date, distanceMiles, notes, type: "Race", durationSeconds: 7861, avgHr: 175 });
+      const creatorRun = await run(a, 47.891, "creator only run");
+      const friendRun = await run(b, 83.752, "friend only run");
+      const sessionPath = (path, i, action) => path + "/sessions/" + sessions[i].id + "/" + action;
+      const record = async (who, path, run, reason) => {
+        await request(who, sessionPath(path, 0, "link"), "PUT", { kind: "run", workoutId: run.id }, 204);
+        await request(who, sessionPath(path, 1, "skip"), "PUT", { reason }, 204);
+      };
+      await record(a, source, creatorRun, "creator only skip reason");
+      const { token } = await invite(plan);
+      // Inspect the actual HTTP logger's request bindings even at silent test level.
+      const log = [];
+      function capture(req, res) {
+        res.once("finish", () => log.push(req.log.bindings()));
+      }
+      server.on("request", capture);
+      t.after(() => server.off("request", capture));
+      const info = await preview(b, token);
+      keys(info, "creatorName name eventName startDate targetDate totalWeeks sessions remaining own copyPlanId full");
+      assert.equal(info.creatorName, "Keagan");
+      assert.equal(info.own, false);
+      assert.equal(info.copyPlanId, null);
+      assert.equal(info.sessions.length, 7);
+      assert.equal(info.remaining, 2);
+      keys(info.sessions[0], "id date time title sport durationMinutes notes distanceMiles");
+      keys(info.sessions[2], "id date time title sport");
+      assert.doesNotMatch(JSON.stringify(info), privateStrings);
+      await name(b, " ");
+      await join(b, token, true, 400);
+      await name(b, "Sam");
+      for (const consent of [undefined, null, 0, "false"]) await join(b, token, consent, 400);
+      for (const day of ["2025-02-29", addDays(date, -2), addDays(date, 2)]) await join(b, token, true, 400, day);
+      await request(b, "plan-invites/join", "POST", { token, shareProgress: true }, 400);
+      assert.deepEqual((await state(plan)).followers, []);
+      const joined = await join(b, token, false);
+      keys(joined, "copyPlanId");
+      const path = "plans/" + joined.copyPlanId;
+      assert.deepEqual(await join(b, token, true, 200), joined);
+      assert.equal((await preview(b, token)).copyPlanId, joined.copyPlanId);
+      assert.equal((await preview(c, token)).copyPlanId, null);
+      assert.ok(log.some(row => row.req.url === "/api/plan-invites/preview"));
+      assert.ok(log.some(row => row.req.url === "/api/plan-invites/join"));
+      assert.equal(JSON.stringify(log).includes(token), false);
+      const copy = await request(b, path);
+      keys(copy, "id name eventName targetDate startDate totalWeeks focusAreas templateType prebuiltKey notes createdAt updatedAt currentWeek programming daysRemaining phases following followerCount");
+      assert.deepEqual(copy.following, { creatorName: "Keagan", shareProgress: false });
+      assert.equal(copy.followerCount, 0);
+      assert.equal(copy.notes, null);
+      keys(copy.phases[0], "id planId phaseName weekStart weekEnd volumeTargets weeklyMileageTarget weeklyStrengthSessions weeklySpeedSessions notes");
+      assert.deepEqual(copy.phases[0].volumeTargets, []);
+      for (const key of ["weeklyMileageTarget", "weeklyStrengthSessions", "weeklySpeedSessions"]) assert.equal(copy.phases[0][key], null);
+      assert.equal(copy.phases[0].notes, "Easy days");
+      keys(copy.programming, "interval weeks sessions restDays savedOn");
+      assert.deepEqual(copy.programming.restDays, plan.programming.restDays);
+      keys(copy.programming.sessions[0], "id date time title sport durationMinutes distanceMiles notes status workout skipReason");
+      assert.ok(copy.programming.sessions.every(s => s.workout === null && s.skipReason === null && s.status === "planned"));
+      assert.notEqual(copy.programming.sessions[2].templateId, template.id);
+      assert.doesNotMatch(JSON.stringify(copy), privateStrings);
+      assert.equal((await request(a, source)).followerCount, 1);
+      const sharing = await state(plan);
+      keys(sharing, "token followers");
+      const [{ id }] = sharing.followers;
+      const hidden = { id, displayName: "Sam", shareProgress: false };
+      assert.deepEqual(sharing.followers, [hidden]);
+      const removal = source + "/followers/" + id;
+      for (const who of [b, c]) {
+        await request(who, source + "/sharing", "GET", undefined, 404);
+        await request(who, source + "/invite", "POST", {}, 404);
+        await request(who, source + "/invite", "DELETE", undefined, 404);
+        await request(who, removal, "DELETE", undefined, 404);
+      }
+      for (const who of [a, c]) {
+        await request(who, path + "/follow", "PATCH", { shareProgress: true }, 404);
+        await request(who, path + "/follow", "DELETE", { keepCopy: false }, 404);
+        await request(who, path, "GET", undefined, 404);
+        await request(who, path, "PUT", draft, 404);
+        await request(who, path + "/notes", "PATCH", { notes: "Hidden" }, 404);
+        await request(who, path + "/phases/" + copy.phases[0].id, "PATCH", { notes: "Hidden" }, 404);
+        await request(who, path, "DELETE", undefined, 404);
+        await request(who, sessionPath(path, 0, "skip"), "PUT", {}, 404);
+        await request(who, sessionPath(path, 0, "link"), "DELETE", undefined, 404);
+      }
+      await request(b, path + "/sharing", "GET", undefined, 404);
+      await request(b, path + "/invite", "DELETE", undefined, 404);
+      assert.deepEqual(await request(b, path + "/invite", "POST", {}, 409), { error: "Leave this shared plan before changing it." });
+      await request(b, path + "/follow", "PATCH", { shareProgress: 1 }, 400);
+      await request(b, path + "/follow", "DELETE", {}, 400);
+      await record(b, path, friendRun, "friend only skip reason");
+      assert.deepEqual((await state(plan)).followers, [hidden]);
+      const consent = shareProgress => request(b, path + "/follow", "PATCH", { shareProgress }, 204);
+      await consent(true);
+      const visible = await state(plan);
+      assert.doesNotMatch(JSON.stringify(visible), privateStrings);
+      assert.deepEqual(visible.followers, [{
+        id, displayName: "Sam", shareProgress: true,
+        sessions: sessions.map(({ id, date, title, sport }, i) => ({
+          id, date, title, sport, status: i === 0 ? "completed" : i === 1 ? "skipped" : "planned",
+        })),
+      }]);
+      await consent(false);
+      assert.deepEqual((await state(plan)).followers, [hidden]);
+      await name(b, "athlete-b@example.test");
+      assert.equal((await state(plan)).followers[0].displayName, "Athlete");
+      await name(b, "Sam");
+      await name(a, null);
+      assert.equal((await preview(c, token)).creatorName, "Plan creator");
+      assert.equal((await request(b, path)).following.creatorName, "Plan creator");
+      await name(a, "Keagan");
+      await del(a, source + "/invite");
+      await expired(token);
+      assert.deepEqual((await state(plan)).followers, [hidden]);
+      assert.ok((await request(b, path)).following);
+      await del(a, removal);
+      assert.equal((await request(b, path)).following, null);
+      assert.deepEqual((await state(plan)).followers, []);
+      assert.deepEqual(await request(b, "runs/" + friendRun.id), friendRun);
+      await del(a, source);
+      await del(b, path);
+      await del(a, "runs/" + creatorRun.id);
+      await del(b, "runs/" + friendRun.id);
+      await del(a, "templates/" + template.id);
+    });
+
+    await t.test("two simultaneous joins compete for the fiftieth slot, retries keep the existing consent", async () => {
+      await name(c, "Riley");
+      const plan = await post(a, "plans", draft);
+      const { token } = await invite(plan);
+      await pool.query(`
+        WITH people AS (
+          INSERT INTO users(email,password_hash)
+            SELECT 'club-' || i || '@example.test','unused' FROM generate_series(1,49) i RETURNING id
+        ), copies AS (
+          INSERT INTO training_plans(user_id,name) SELECT id,'Club' FROM people RETURNING id,user_id
+        )
+        INSERT INTO plan_follows(source_plan_id,copy_plan_id,user_id,share_progress,joined_on)
+          SELECT $1,id,user_id,false,$2 FROM copies
+      `, [plan.id, date]);
+      const results = await Promise.all([b, c].map(client => client("plan-invites/join", {
+        method: "POST", body: JSON.stringify({ token, today: date, shareProgress: false }),
+      })));
+      assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
+      const winner = results[0].status === 201 ? b : c;
+      const loser = winner === b ? c : b;
+      const joined = await results.find(r => r.status === 201).json();
+      assert.deepEqual(await results.find(r => r.status === 409).json(), { error: "This plan is full." });
+      assert.equal((await preview(loser, token)).full, true);
+      assert.deepEqual(await join(winner, token, true, 200), joined);
+      assert.equal((await request(winner, "plans/" + joined.copyPlanId)).following.shareProgress, false);
+      assert.equal((await state(plan)).followers.length, 50);
+      await del(a, share(plan));
+      await expired(token);
+      assert.equal((await request(winner, "plans/" + joined.copyPlanId)).following, null);
+      await del(winner, "plans/" + joined.copyPlanId);
+    });
+  });
+  await testPlanSync(t, { a, b, request, post, pool, date });
 }

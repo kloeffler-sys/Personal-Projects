@@ -15,6 +15,7 @@ import { useDiscardGuard } from "@/hooks/use-discard-guard"
 import { draftKey, hasEditsOutsideWindow, planRevision } from "@/lib/plan-draft"
 import { clearOccupiedRestDays } from "@/lib/plan-days"
 import { savePlan, type PrebuiltTemplate, type TrainingPlan } from "@/lib/plans"
+import { followerLabel } from "@/lib/plan-sharing"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
 import { randomUuid } from "@/lib/uuid"
@@ -63,7 +64,9 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
   const [skipped, setSkipped] = useState(0)
   const [error, setError] = useState("")
   const weeks = target ? weeksBetween(start, target) : manualWeeks
-  const validWeeks = Number.isInteger(weeks) && weeks >= 1 && weeks <= 104
+  // Keeping an older completed session can extend a detached copy past the normal limit.
+  const maxWeeks = Math.max(104, initial?.totalWeeks ?? 0)
+  const validWeeks = Number.isInteger(weeks) && weeks >= 1 && weeks <= maxWeeks
   const end = target || (validDate(start) && validWeeks ? addDays(start, weeks * 7 - 1) : "")
   const outline = useMemo(() => alignPhases(phases, weeks), [phases, weeks])
   // Use the same aligned phases and explicitly entered goals on screen and on save.
@@ -196,7 +199,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
     if (!custom && !key) return setError("Choose a template.")
     if (!name.trim()) return setError("Give your plan a name.")
     if (!validDate(start)) return setError("Choose a start date.")
-    if (!validWeeks) return setError("Choose a duration of 1–104 weeks, with the target on or after the start.")
+    if (!validWeeks) return setError(`Choose a duration of 1–${maxWeeks} weeks, with the target on or after the start.`)
     if (!focus.length) return setError("Choose at least one focus.")
     if (!custom) return persist()
     if (step === 0) setMarks(restDays)
@@ -251,6 +254,9 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
         <CardTitle className="min-w-0 truncate text-lg">{plan ? "Edit " + name : "Create a plan"}</CardTitle>
         <Button variant="ghost" size="icon" aria-label="Close plan builder" disabled={save.isPending} onClick={close}><X className="size-4" /></Button>
       </div>
+      {!!latest?.followerCount && <p className="text-sm text-muted-foreground">
+        {followerLabel(latest.followerCount)} They get your changes when you save.
+      </p>}
       {custom && <ol aria-label="Plan steps" className="flex gap-2 text-xs font-semibold">
         {steps.map((label, i) => <li key={label} className={i === 1 ? "flex-[1.65]" : "flex-1"}>
           <button type="button" aria-current={i === step ? "step" : undefined} disabled={save.isPending}
@@ -281,9 +287,9 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
           <label className="min-w-0 space-y-1 text-sm">Target date<Input type="date" min={start} value={target} onChange={e => setTarget(e.target.value)} /></label>
         </div>
         {target ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm font-medium">
-          {validWeeks ? weeks + (weeks === 1 ? " week" : " weeks") + " · Includes both dates and any partial week." : "Target must be on or after the start and within 104 weeks."}
+          {validWeeks ? weeks + (weeks === 1 ? " week" : " weeks") + " · Includes both dates and any partial week." : `Target must be on or after the start and within ${maxWeeks} weeks.`}
         </p> : <label className="flex flex-wrap items-center gap-2 text-sm">Weeks
-          <Input type="number" min="1" max="104" className="w-20" value={manualWeeks || ""} onChange={e => setManualWeeks(Number(e.target.value))} />
+          <Input type="number" min="1" max={maxWeeks} className="w-20" value={manualWeeks || ""} onChange={e => setManualWeeks(Number(e.target.value))} />
           <span className="text-xs text-muted-foreground">Or set a target date to calculate this automatically.</span>
         </label>}
         <fieldset className="space-y-2">

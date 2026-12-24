@@ -19,3 +19,14 @@ test("rejects external, ambiguous and recursive sign-in destinations", () => {
     assert.equal(returnPath(input), "/", String(input))
   }
 })
+
+test("invite links stay in a fragment through sign-in and account creation", () => {
+  const invite = "/join#" + "Z".repeat(43)
+  assert.equal(returnPath(invite), invite)
+  for (const signup of [false, true]) {
+    const page = new URL(authPath(signup, invite), "https://app.invalid")
+    assert.equal(page.searchParams.get("returnTo"), "/join")
+    assert.equal(returnPath(page.searchParams.get("returnTo") + page.hash), invite)
+    assert.doesNotMatch(page.pathname + page.search, /ZZ/)
+  }
+})

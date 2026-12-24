@@ -84,3 +84,13 @@ test("completedToday filters by logged day then sorts newest first, breaking tie
   assert.deepEqual(completedToday(items, "2026-03-10"), [])
   assert.equal(items.length, 5)
 })
+
+test("a followed plan credits the creator and never sends the athlete to schedule it", () => {
+  const copy = {...second, following:{creatorName:"Sam",shareProgress:false}}
+  assert.deepEqual(todaysPlan([copy],today),{kind:"waiting",creators:["Sam"]})
+  assert.deepEqual(todaysPlan([copy, {...second,id:3}],today),{kind:"unscheduled",plans:[{...second,id:3}]})
+  const scheduled = todaysPlan([schedule(copy,session("S","10:00"))],today)
+  assert.equal(scheduled.sessions[0].creatorName,"Sam")
+  assert.equal(scheduled.sessions[0].planId,copy.id)
+  assert.equal(todaysPlan([{...copy,programming:{...copy.programming,restDays:[today]}}],today).kind,"rest")
+})

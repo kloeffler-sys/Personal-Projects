@@ -58,7 +58,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   const signup = path === "/create-account"
   const entry = signup || path === "/sign-in"
-  const target = returnPath(new URLSearchParams(search).get("returnTo"))
+  const destination = returnPath(new URLSearchParams(search).get("returnTo"))
+  const target = destination === "/join" ? destination + location.hash : destination
   if (import.meta.env.PROD && session.data === undefined &&
       (session.isPaused || !navigator.onLine || session.error instanceof TypeError)) {
     return <main className="grid min-h-dvh place-items-center p-6 text-center">

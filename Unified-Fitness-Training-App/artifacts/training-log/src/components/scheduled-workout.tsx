@@ -78,9 +78,9 @@ function PlannedExercises({ id, title }: { id: number; title: string }) {
   </details>
 }
 
-type Props = { planId: number; session: ScheduledWorkout; planName?: string; readOnly?: boolean; today?: boolean }
+type Props = { planId: number; session: ScheduledWorkout; planName?: string; creatorName?: string; readOnly?: boolean; today?: boolean }
 
-export function ScheduledWorkoutCard({ planId, session, planName, readOnly = false, today = false }: Props) {
+export function ScheduledWorkoutCard({ planId, session, planName, creatorName, readOnly = false, today = false }: Props) {
   const status = sessionStatus(session)
   const completed = status === "completed"
   const skipped = status === "skipped"
@@ -120,7 +120,8 @@ export function ScheduledWorkoutCard({ planId, session, planName, readOnly = fal
     </div>}
     {planName && <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
       <span className="min-w-0 truncate text-muted-foreground">{planName}</span>
-      <Link href={"/progress?tab=plans&edit=" + planId} className="shrink-0 font-medium text-action-selected hover:underline">Edit plan</Link>
+      {creatorName ? <span className="max-w-[65%] text-right font-medium [overflow-wrap:anywhere]">From {creatorName}</span>
+        : <Link href={"/progress?tab=plans&edit=" + planId} className="shrink-0 font-medium text-action-selected hover:underline">Edit plan</Link>}
     </div>}
   </article>
 }

@@ -12,6 +12,7 @@ import prsRouter from "./prs";
 import goalsRouter from "./goals";
 import calendarRouter from "./calendar";
 import planLinksRouter from "./plan-links";
+import planSharingRouter from "./plan-sharing";
 import plansRouter from "./plans";
 import profileRouter from "./profile";
 import trainingActivitiesRouter from "./training-activities";
@@ -38,6 +39,7 @@ router.use(goalsRouter);
 router.use(calendarRouter);
 router.use(plansRouter);
 router.use(planLinksRouter);
+router.use(planSharingRouter);
 router.use(profileRouter);
 router.use(trainingActivitiesRouter);
 

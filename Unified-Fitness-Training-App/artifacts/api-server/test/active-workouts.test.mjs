@@ -72,7 +72,7 @@ test("workout and profile API", { skip }, async (t) => {
   await once(server, "listening");
   const base = `http://127.0.0.1:${server.address().port}/api/`;
   await testUpgrade(t, pool);
-  const { a, b } = await testAccounts(t, { base, pool, router: api.router });
+  const { a, b, c } = await testAccounts(t, { base, pool, router: api.router });
   await testDevices(t, pool, api.deviceRouter);
   await testDeviceLog(t, {pool,api});
   await testDeviceSync(t, {pool,api,a,b,outfile});
@@ -788,6 +788,6 @@ test("workout and profile API", { skip }, async (t) => {
       [["2030-03-04", 1, 0], ["2030-03-11", 1, 0]]);
   });
 
-  await testOwnership(t, { base, a, b, pool });
+  await testOwnership(t, { base, a, b, c, pool, server });
   await testRestDays(t, b);
 });

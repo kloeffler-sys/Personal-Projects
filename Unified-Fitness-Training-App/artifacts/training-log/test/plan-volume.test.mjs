@@ -257,3 +257,14 @@ test("no remaining sessions for the sport leaves current and future projections 
     assert.ok(rows.every(p => p.scheduled === null && p.projected === null && p.missing === null))
   }
 })
+
+test("weekly charts prefer a personal plan even when a followed copy just synced",()=>{
+  const following = {creatorName:"Sam",shareProgress:true}
+  const follow = {...plan, following, updatedAt:"2026-03-14T13:00:00Z", phases:[], programming:{
+    sessions:[{sport:"run",date:"2026-03-20",status:"planned"}],
+  }}
+  const empty={...plan,phases:[]}
+  for(const plans of [[plan,follow],[follow,plan]]) assert.equal(activePlanForSport(plans,"run","2026-03-14"),plan)
+  assert.equal(activePlanForSport([empty,follow],"run","2026-03-14"),follow)
+  assert.equal(activePlanForSport([empty,follow],"strength","2026-03-14"),null)
+})

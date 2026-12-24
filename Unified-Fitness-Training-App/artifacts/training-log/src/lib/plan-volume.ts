@@ -61,7 +61,9 @@ export function activePlanForSport(plans: TrainingPlan[], sport: Sport | null, t
   for (const plan of plans) {
     if (startOfPlan(plan) > today || endOfPlan(plan) < today) continue
     if (sport && !hasWeeklyTarget(plan, sport) && !plan.programming?.sessions.some(s => stillScheduled(s, sport, today))) continue
-    if (!best || Date.parse(plan.updatedAt) > Date.parse(best.updatedAt)) best = plan
+    // A creator's edits must not switch the athlete's chart away from their own targets.
+    if (!best || (best.following && !plan.following) ||
+        (!!best.following === !!plan.following && Date.parse(plan.updatedAt) > Date.parse(best.updatedAt))) best = plan
   }
   return best
 }

@@ -90,6 +90,23 @@ Choose from 13 activities. Each [At a glance](#at-a-glance) chart offers the sta
 
 Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorites and adjust your training goals. The dashboard greets you by first name and the profile button shows your initials. Choose **Use profile favorites** in Settings to copy your favorites into the dashboard. You can change either list independently afterward. Profile settings are private to your account. Theme choice stays with the browser.
 
+### Share a plan with friends
+
+On **Progress → Plans**, choose **Share** on one of your own plans with a start date that hasn't ended. Set your display name and choose **Create link**. Copy it or use the device's share sheet. Friends need an account on the same server. A link made on localhost, a home network or Tailscale only works for people who can reach that address. The current private installation does not provide public hosting, email verification or password reset.
+
+Open a link to preview up to seven upcoming sessions. Pick **Share my progress** or **Keep it private** and choose **Join plan**. The plan appears in Today, Calendar and Plans. Use **Sharing & leaving** to change consent or leave. Turning sharing on covers the plan's sessions since the join date. From a plan you created, select the follower count to see a Monday–Sunday summary.
+
+| Viewer | Visible information |
+| --- | --- |
+| Signed-in person with a working link | Creator display name, plan and event names, dates and length, upcoming session IDs, dates, times, titles, sport, programmed duration, distance and session notes. The preview also indicates capacity and your own membership. |
+| Friend who joins | The preview information plus plan focus and template type, phases and their notes, rest days, schedule details and sport settings from joining onward. Strength templates include names, exercises in order, sets and reps. Each friend gets a personal template when first scheduled. Later edits and weights are private. |
+| Creator with consent | Friend's display name and each session's ID, planned date, title, sport and completion status since joining. There are no actual workout measurements, logged dates, skip reasons, email addresses or other profile data. |
+| Creator without consent | Display name and **Progress private**. No sessions or counts. |
+
+The creator's plan notes, weekly targets, results and lifting weights stay private. Other followers aren't listed to friends. Put only information for the group into names and session or phase notes.
+
+Changes apply when the creator saves. Reload the plan to see them. Copies keep past sessions and rest days, plus any session you completed or skipped. The creator controls the rest of the schedule. Personal plans take priority in weekly charts. Turning off a link prevents new joins. Removing a follower or deleting the original leaves an editable copy. A friend who leaves can keep that copy or remove it. Logged workouts and personal templates remain either way.
+
 ### Scheduled strength templates
 
 In the plan builder, choosing Strength opens **Choose a workout**. Search by exercise or template name. You can create a template here without leaving the plan, or close the picker to schedule a plain strength session. Choosing a template supplies a default session name. A name you type stays yours. Duplicate and Copy week keep the selection.
@@ -224,10 +241,16 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0011_cross_training
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0012_device_sync.sql
 ```
 
-- At 0012, **apply [0013](lib/db/migrations/0013_goals.sql) before starting this version**. This adds athlete goals and hand-entered results, plus an optional unit on swims. It leaves existing workouts unchanged.
+- At 0012, apply [0013](lib/db/migrations/0013_goals.sql). This adds athlete goals and hand-entered results, plus an optional unit on swims. It leaves existing workouts unchanged.
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0013_goals.sql
+```
+
+- At 0013, **apply [0014](lib/db/migrations/0014_plan_sharing.sql) before starting this version**. This adds revocable links, follow relationships and mappings to each follower’s own strength templates.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0014_plan_sharing.sql
 ```
 
 For older logs, follow the account upgrade below.
@@ -255,6 +278,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0011_cross_training.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0012_device_sync.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0013_goals.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0014_plan_sharing.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

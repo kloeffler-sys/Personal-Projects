@@ -13,3 +13,4 @@ export * from "./training-profile";
 export * from "./plan-session-links";
 export * from "./devices";
 export * from "./goals";
+export * from "./plan-sharing";

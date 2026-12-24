@@ -1,7 +1,12 @@
 import { Router, type IRouter } from "express";
-import { and, eq, desc, asc, inArray } from "drizzle-orm";
-import { withOutcomes } from "./plan-links";
-import { db, trainingPlansTable, trainingPlanPhasesTable, planSessionLinksTable as links, workoutTemplatesTable } from "@workspace/db";
+import { and, eq, desc, asc, inArray, count } from "drizzle-orm";
+import { loadOutcomes, withOutcomes } from "./plan-links";
+import {
+  db, trainingPlansTable, trainingPlanPhasesTable, planSessionLinksTable as links,
+  planFollowsTable as follows, trainingProfileTable as profile, workoutTemplatesTable,
+} from "@workspace/db";
+import { detachFollowers, isFollowed, readonlyPlanError, sharingName, syncFollowers } from "../lib/plan-sync";
+import type { Tx } from "../lib/plan-links";
 import { isDeepStrictEqual } from "node:util";
 import {
   addDays, compareSessions, dateSchema, legacyFromTargets, outlineError, programmingSchema,
@@ -38,7 +43,7 @@ const upsertPlanSchema = z.object({
   eventName: z.string().nullable().optional(),
   targetDate: dateSchema.nullable().optional(),
   startDate: dateSchema.nullable().optional(),
-  totalWeeks: z.number().int().min(1).max(104).default(12),
+  totalWeeks: z.number().int().min(1).default(12),
   focusAreas: z.array(z.string()).default([]),
   templateType: z.enum(["custom", "prebuilt"]).default("custom"),
   prebuiltKey: z.string().nullable().optional(),
@@ -94,10 +99,13 @@ function ownedPlan(userId: number, planId: number) {
   return and(eq(trainingPlansTable.userId, userId), eq(trainingPlansTable.id, planId));
 }
 
-const revisionFields = {
-  id: trainingPlansTable.id, updatedAt: trainingPlansTable.updatedAt, programming: trainingPlansTable.programming,
-};
-type PlanRevision = Pick<typeof trainingPlansTable.$inferSelect, keyof typeof revisionFields>;
+async function lockForEdit(tx: Tx, userId: number, id: number) {
+  const [plan] = await tx.select().from(trainingPlansTable).where(ownedPlan(userId, id)).for("update");
+  if (!plan) return { status: 404, error: "Plan not found." };
+  if (await isFollowed(tx, id)) return { status: 409, error: readonlyPlanError };
+  return { plan };
+}
+type PlanRevision = Pick<typeof trainingPlansTable.$inferSelect, "updatedAt" | "programming">;
 
 // Older schedules used the plan revision as their best available save date.
 // Preserve that date before a quick note or phase edit changes the revision.
@@ -112,41 +120,68 @@ function quickRevision(plan: PlanRevision) {
   };
 }
 
+// Read plan metadata in batches, including for the Plans page and calendar.
+async function fullPlans(userId: number, id?: number) {
+  const plans = await db.select().from(trainingPlansTable)
+    .where(id == null ? eq(trainingPlansTable.userId, userId) : ownedPlan(userId, id))
+    .orderBy(desc(trainingPlansTable.createdAt));
+  if (!plans.length) return [];
+  const ids = plans.map(p => p.id);
+  const [phases, outcomes, following, counts] = await Promise.all([
+    db.select().from(trainingPlanPhasesTable).where(inArray(trainingPlanPhasesTable.planId, ids))
+      .orderBy(asc(trainingPlanPhasesTable.weekStart)),
+    loadOutcomes(userId, plans.filter(p => p.programming.sessions.length).map(p => p.id)),
+    db.select({ id: follows.copyPlanId, shareProgress: follows.shareProgress, name: profile.displayName }).from(follows)
+      .innerJoin(trainingPlansTable, eq(follows.sourcePlanId, trainingPlansTable.id))
+      .leftJoin(profile, eq(profile.userId, trainingPlansTable.userId))
+      .where(and(eq(follows.userId, userId), inArray(follows.copyPlanId, ids))),
+    db.select({ id: follows.sourcePlanId, count: count() }).from(follows)
+      .where(inArray(follows.sourcePlanId, ids)).groupBy(follows.sourcePlanId),
+  ]);
+  const creators = new Map(following.map(row => [row.id, {
+    creatorName: sharingName(row.name) ?? "Plan creator", shareProgress: row.shareProgress,
+  }]));
+  const followers = new Map(counts.map(row => [row.id, row.count]));
+  const outlines = new Map<number, StoredPhase[]>();
+  for (const phase of phases) {
+    const outline = outlines.get(phase.planId) ?? [];
+    outline.push(phase);
+    outlines.set(phase.planId, outline);
+  }
+  return plans.map(plan => {
+    const today = localDay();
+    const startDate = plan.startDate ?? localDay(plan.createdAt);
+    const currentWeek = plan.targetDate && today > plan.targetDate
+      ? plan.totalWeeks + 1 : weeksBetween(startDate, today);
+    const daysRemaining = plan.targetDate
+      ? Math.max(0, (Date.parse(plan.targetDate) - Date.parse(today)) / 86400000)
+      : null;
+
+    return {
+      id: plan.id,
+      name: plan.name,
+      eventName: plan.eventName,
+      targetDate: plan.targetDate,
+      startDate: plan.startDate,
+      totalWeeks: plan.totalWeeks,
+      focusAreas: (plan.focusAreas as string[]) ?? [],
+      templateType: plan.templateType,
+      prebuiltKey: plan.prebuiltKey,
+      notes: plan.notes,
+      createdAt: plan.createdAt.toISOString(),
+      updatedAt: plan.updatedAt.toISOString(),
+      currentWeek,
+      programming: withOutcomes(plan.id, plan.programming, outcomes),
+      daysRemaining,
+      phases: (outlines.get(plan.id) ?? []).map(serializePhase),
+      following: creators.get(plan.id) ?? null,
+      followerCount: followers.get(plan.id) ?? 0,
+    };
+  });
+}
+
 async function getFullPlan(userId: number, planId: number) {
-  const [plan] = await db.select().from(trainingPlansTable).where(ownedPlan(userId, planId));
-  if (!plan) return null;
-  const phases = await db
-    .select()
-    .from(trainingPlanPhasesTable)
-    .where(eq(trainingPlanPhasesTable.planId, plan.id))
-    .orderBy(asc(trainingPlanPhasesTable.weekStart));
-
-  const today = localDay();
-  const startDate = plan.startDate ?? localDay(plan.createdAt);
-  const currentWeek = plan.targetDate && today > plan.targetDate
-    ? plan.totalWeeks + 1 : weeksBetween(startDate, today);
-  const daysRemaining = plan.targetDate
-    ? Math.max(0, (Date.parse(plan.targetDate) - Date.parse(today)) / 86400000)
-    : null;
-
-  return {
-    id: plan.id,
-    name: plan.name,
-    eventName: plan.eventName,
-    targetDate: plan.targetDate,
-    startDate: plan.startDate,
-    totalWeeks: plan.totalWeeks,
-    focusAreas: (plan.focusAreas as string[]) ?? [],
-    templateType: plan.templateType,
-    prebuiltKey: plan.prebuiltKey,
-    notes: plan.notes,
-    createdAt: plan.createdAt.toISOString(),
-    updatedAt: plan.updatedAt.toISOString(),
-    currentWeek,
-    programming: await withOutcomes(userId, plan.id, plan.programming),
-    daysRemaining,
-    phases: phases.map(serializePhase),
-  };
+  return (await fullPlans(userId, planId))[0] ?? null;
 }
 
 async function insertPhases(tx: Pick<typeof db, "insert">, planId: number, phases: z.infer<typeof phaseSchema>[]) {
@@ -260,38 +295,38 @@ router.get("/plans/prebuilt-templates", (_req, res): void => {
 
 // GET /plans
 router.get("/plans", async (req, res): Promise<void> => {
-  const plans = await db.select({ id: trainingPlansTable.id }).from(trainingPlansTable)
-    .where(eq(trainingPlansTable.userId, req.userId)).orderBy(desc(trainingPlansTable.createdAt));
-  const full = await Promise.all(plans.map((p) => getFullPlan(req.userId, p.id)));
-  res.json(full.filter(Boolean));
+  res.json(await fullPlans(req.userId));
 });
 
 // The schedule and its complete outline are saved together. Never let a
 // shorter programming interval erase previously scheduled or past sessions.
 async function savePlan(userId: number, body: unknown, id?: number) {
-  const parsed = upsertPlanSchema.safeParse(body);
-  if (!parsed.success) return { error: parsed.error.issues[0]!.message, status: 400 };
-  const { phases, programming, updatedAt, protectOutcomes, ...values } = parsed.data;
-  const { startDate, targetDate, templateType, prebuiltKey } = values;
-  if (startDate && targetDate) {
-    values.totalWeeks = weeksBetween(startDate, targetDate);
-    if (!values.totalWeeks || values.totalWeeks > 104) {
-      return { error: "Use a target on or after the start, within 104 weeks.", status: 400 };
-    }
-  }
-  if (templateType === "prebuilt" && prebuiltKey && !values.focusAreas.length) {
-    values.focusAreas = PREBUILT_TEMPLATES[prebuiltKey]?.focusAreas ?? [];
-  }
-  if (phases) {
-    const error = outlineError(phases, values.totalWeeks);
-    if (error) return { error, status: 400 };
-  } else if (templateType === "custom" && programming) {
-    return { error: "Include your plan outline.", status: 400 };
-  }
   return db.transaction(async tx => {
-    const existing = id === undefined ? undefined :
-      (await tx.select().from(trainingPlansTable).where(ownedPlan(userId, id)).for("update"))[0];
-    if (id !== undefined && !existing) return { error: "Plan not found.", status: 404 };
+    const locked = id === undefined ? undefined : await lockForEdit(tx, userId, id);
+    if (locked?.error) return locked;
+    const existing = locked?.plan;
+    const parsed = upsertPlanSchema.safeParse(body);
+    if (!parsed.success) return { error: parsed.error.issues[0]!.message, status: 400 };
+    const { phases, programming, updatedAt, protectOutcomes, ...values } = parsed.data;
+    const { startDate, targetDate, templateType, prebuiltKey } = values;
+    // A detached copy may be longer after accommodating protected sessions.
+    const limit = Math.max(104, existing?.totalWeeks ?? 0);
+    if (values.totalWeeks > limit) return { error: "Use at most " + limit + " weeks.", status: 400 };
+    if (startDate && targetDate) {
+      values.totalWeeks = weeksBetween(startDate, targetDate);
+      if (!values.totalWeeks || values.totalWeeks > limit) {
+        return { error: "Use a target on or after the start, within " + limit + " weeks.", status: 400 };
+      }
+    }
+    if (templateType === "prebuilt" && prebuiltKey && !values.focusAreas.length) {
+      values.focusAreas = PREBUILT_TEMPLATES[prebuiltKey]?.focusAreas ?? [];
+    }
+    if (phases) {
+      const error = outlineError(phases, values.totalWeeks);
+      if (error) return { error, status: 400 };
+    } else if (templateType === "custom" && programming) {
+      return { error: "Include your plan outline.", status: 400 };
+    }
     if (existing && updatedAt && updatedAt !== existing.updatedAt.toISOString()) {
       return { error: "This plan has changed. Reopen it before making edits.", status: 409 };
     }
@@ -374,6 +409,7 @@ async function savePlan(userId: number, body: unknown, id?: number) {
       if (existing) await tx.delete(trainingPlanPhasesTable).where(eq(trainingPlanPhasesTable.planId, existing.id));
       await insertPhases(tx, saved!.id, phases ?? generatePhases(values.totalWeeks, values.focusAreas));
     }
+    if (existing) await syncFollowers(tx, saved!, localDay(now));
     return { id: saved!.id, status: existing ? 200 : 201 };
   });
 }
@@ -403,16 +439,16 @@ router.put("/plans/:id", async (req, res) => {
 router.patch("/plans/:id/notes", async (req, res): Promise<void> => {
   const id = parseInt(req.params["id"]!, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const parsed = phaseSchema.pick({ notes: true }).safeParse(req.body);
-  if (!parsed.success || parsed.data.notes === undefined) { res.status(400).json({ error: "Invalid notes" }); return; }
-  const updated = await db.transaction(async tx => {
-    const where = ownedPlan(req.userId, id);
-    const [plan] = await tx.select(revisionFields).from(trainingPlansTable).where(where).for("update");
-    if (!plan) return false;
-    await tx.update(trainingPlansTable).set({ notes: parsed.data.notes, ...quickRevision(plan) }).where(where);
-    return true;
+  const failure = await db.transaction(async tx => {
+    const locked = await lockForEdit(tx, req.userId, id);
+    if (!locked.plan) return locked;
+    const parsed = phaseSchema.pick({ notes: true }).safeParse(req.body);
+    if (!parsed.success || parsed.data.notes === undefined) return { status: 400, error: "Invalid notes" };
+    await tx.update(trainingPlansTable).set({ notes: parsed.data.notes, ...quickRevision(locked.plan) })
+      .where(ownedPlan(req.userId, id));
+    return null;
   });
-  if (!updated) { res.status(404).json({ error: "Plan not found" }); return; }
+  if (failure) { res.status(failure.status).json({ error: failure.error }); return; }
   res.json({ ok: true });
 });
 
@@ -439,29 +475,28 @@ router.patch("/plans/:id/phases/:phaseId", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid plan or phase" });
     return;
   }
-  const parsed = phasePatch.safeParse(preferVolumeTargets(req.body));
-  if (!parsed.success || !Object.keys(parsed.data).length) {
-    res.status(400).json({ error: "Check your phase targets." });
-    return;
-  }
-  const patch = parsed.data;
-  const found = await db.transaction(async tx => {
+  const failure = await db.transaction(async tx => {
     // Lock in the same order as a full plan edit, and update its revision so
     // a stale editor cannot overwrite changes made in the quick editor.
-    const [plan] = await tx.select(revisionFields).from(trainingPlansTable)
-      .where(ownedPlan(req.userId, planId)).for("update");
-    if (!plan) return false;
+    const locked = await lockForEdit(tx, req.userId, planId);
+    if (!locked.plan) return locked;
+    const { plan } = locked;
+    const parsed = phasePatch.safeParse(preferVolumeTargets(req.body));
+    if (!parsed.success || !Object.keys(parsed.data).length) return { status: 400, error: "Check your phase targets." };
+    const patch = parsed.data;
     const match = and(eq(trainingPlanPhasesTable.id, phaseId), eq(trainingPlanPhasesTable.planId, plan.id));
     const [phase] = await tx.select().from(trainingPlanPhasesTable).where(match).for("update");
-    if (!phase) return false;
+    if (!phase) return { status: 404, error: "Phase not found" };
     await tx.update(trainingPlanPhasesTable).set({
       ...volumeColumns(patchedTargets(phase, patch)),
       notes: patch.notes, weeklySpeedSessions: patch.weeklySpeedSessions,
     }).where(match);
-    await tx.update(trainingPlansTable).set(quickRevision(plan)).where(ownedPlan(req.userId, plan.id));
-    return true;
+    const [saved] = await tx.update(trainingPlansTable).set(quickRevision(plan))
+      .where(ownedPlan(req.userId, plan.id)).returning();
+    await syncFollowers(tx, saved!, localDay());
+    return null;
   });
-  if (!found) { res.status(404).json({ error: "Phase not found" }); return; }
+  if (failure) { res.status(failure.status).json({ error: failure.error }); return; }
   res.json({ ok: true });
 });
 
@@ -469,8 +504,14 @@ router.patch("/plans/:id/phases/:phaseId", async (req, res): Promise<void> => {
 router.delete("/plans/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params["id"]!, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const [deleted] = await db.delete(trainingPlansTable).where(ownedPlan(req.userId, id)).returning();
-  if (!deleted) { res.status(404).json({ error: "Plan not found" }); return; }
+  const failure = await db.transaction(async tx => {
+    const locked = await lockForEdit(tx, req.userId, id);
+    if (!locked.plan) return locked;
+    await detachFollowers(tx, id);
+    await tx.delete(trainingPlansTable).where(ownedPlan(req.userId, id));
+    return null;
+  });
+  if (failure) { res.status(failure.status).json({ error: failure.error }); return; }
   res.sendStatus(204);
 });
 
