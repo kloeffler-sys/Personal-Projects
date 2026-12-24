@@ -18,13 +18,13 @@ const action = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded
 const detail = "block text-xs text-muted-foreground tabular-nums"
 
 function RaceEntry({ race, edit }: { race: Race; edit: string }) {
-  const { workout, event, finish, difference, distance, pace, delta } = race
+  const { workout, event, finish, status, distance, pace, delta } = race
   const { kind, sport, date } = workout
   const name = event?.name ?? (kind === "run" ? "Run" : workout.name)
   const course = event && eventDistance(event)
   const goal = event && eventGoal(event)
   const timed = !!event?.goalTimeSeconds
-  const session = sport === "track" || kind === "lift"
+  const showResult = (sport === "track" || kind === "lift") && (!timed || !finish)
   const info = [shortDate(date), name !== sportNames[sport] && sportNames[sport]].filter(Boolean)
   const logged = course && distance !== course ? distance : ""
   return <li data-testid={"race-" + race.key} className="grid min-w-0 items-center gap-x-4 gap-y-2 px-4 py-3.5 text-sm [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1fr)_minmax(14rem,1fr)_9rem] lg:px-5 xl:grid-cols-[minmax(0,1fr)_minmax(14rem,1fr)_9rem_6rem]">
@@ -42,10 +42,10 @@ function RaceEntry({ race, edit }: { race: Race; edit: string }) {
       </span>
     </Link>
     <dl className="grid grid-cols-2 gap-2 tabular-nums">
-      <div className={session && !timed ? "col-span-2" : ""}>
-        <dt className={detail}>{session && !timed ? "Result" : "Finish"}</dt>
+      <div className={showResult && !timed ? "col-span-2" : ""}>
+        <dt className={detail}>{showResult ? "Result" : "Finish"}</dt>
         <dd>
-          {session && !timed ? <span className="font-medium">{workout.summary || "Completed"}</span> : <>
+          {showResult ? <span className="font-medium">{workout.summary || "Completed"}</span> : <>
             <span className="font-mono text-lg font-bold">{finish || "—"}</span>
             {(logged || pace) && <span className={detail + " flex flex-wrap gap-x-2"}>
               {logged && <span>{logged}</span>}{pace && <span>{pace}</span>}
@@ -53,7 +53,7 @@ function RaceEntry({ race, edit }: { race: Race; edit: string }) {
           </>}
         </dd>
       </div>
-      {(!session || timed) && <div>
+      {(!showResult || timed) && <div>
         <dt className={detail}>Goal time</dt>
         <dd>
           <span className="font-mono text-lg font-semibold">{event?.goalTimeSeconds ? formatClock(event.goalTimeSeconds) : "—"}</span>
@@ -68,8 +68,8 @@ function RaceEntry({ race, edit }: { race: Race; edit: string }) {
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 -mb-1 lg:flex-col lg:items-end xl:contents">
       {delta !== null ? <span className={"inline-flex items-center gap-1 justify-self-start rounded-md px-2 py-1 text-xs font-semibold tabular-nums " +
         (delta <= 0 ? "bg-primary/10 text-action-selected" : "bg-muted text-foreground")}>
-        {delta <= 0 && <Check className="size-3.5 shrink-0" aria-hidden />}{difference}
-      </span> : <span className={detail}>{!event ? "No event linked" : goal?.goal ? "Written goal" : "No time goal"}</span>}
+        {delta <= 0 && <Check className="size-3.5 shrink-0" aria-hidden />}{status}
+      </span> : <span className={detail}>{status}</span>}
       <Link href={edit} className={action + " -mr-2 lg:justify-self-end"}>
         {event ? <><Pencil aria-hidden className="size-3.5" />Edit result</> : <><Link2 aria-hidden className="size-4" />Link event</>}
       </Link>

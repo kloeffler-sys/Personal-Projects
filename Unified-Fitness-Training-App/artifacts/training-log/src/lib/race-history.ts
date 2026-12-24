@@ -44,7 +44,10 @@ export function raceHistory(today: string, events: RaceEvent[], runs: Run[], lif
       distanceUnit: event?.distanceUnit ?? workout.distanceUnit ?? null,
       goalTimeSeconds: event?.goalTimeSeconds ?? null,
     }, actual)
-    return { key, workout, event, ...comparison }
+    const status = comparison.difference || (!event ? "No event linked"
+      : event.goalTimeSeconds ? "No finish time"
+      : event.goal?.trim() ? "Written goal" : "No time goal")
+    return { key, workout, event, ...comparison, status }
   })
   const missing = events.filter(event => !event.result && event.date < today)
     .sort((a, b) => b.date.localeCompare(a.date))
