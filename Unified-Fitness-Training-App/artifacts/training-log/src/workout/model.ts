@@ -55,7 +55,7 @@ export const draftSchema = z.object({
   lookupSwimUnit: z.literal(true).optional(),
   carriedWeightLbs: z.string().default(""),
   floorsClimbed: z.string().default(""), stepsClimbed: z.string().default(""),
-  distance: z.string(), runType: z.string(), treadmill: z.boolean(), incline: z.string(),
+  distance: z.string(), runType: z.string(), plannedType: z.string().optional(), treadmill: z.boolean(), incline: z.string(),
   rpe: z.string(), reference: z.string(),
 }).refine(draft => (draft.planId === undefined) === (draft.sessionId === undefined))
 export type Workout = z.infer<typeof draftSchema>
@@ -126,6 +126,7 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
   }
   if (source.plan) {
     result.planId = source.plan.planId
+    if (sport === "run") result.plannedType = result.runType
     result.sessionId = source.plan.sessionId
     result.name = sport === "strength" ? source.plan.title.slice(0, 120) : source.plan.title
     const target = plannedTargets(source.plan)
@@ -160,7 +161,7 @@ export function isRaceWorkout(workout: Workout) {
 }
 
 export function changeWorkoutRace(workout: Workout, change: Pick<Workout, "runType"> | Pick<Workout, "competition">): Workout {
-  const next = { ...workout, ...change }
+  const next = { ...workout, ...change, ...("runType" in change && { plannedType: undefined }) }
   return isRaceWorkout(next) ? next : { ...next, eventId: null }
 }
 
@@ -275,6 +276,7 @@ export function finishPayload(w: Workout, now = Date.now()) {
   const rpe = w.rpe ? Number(w.rpe) : undefined
   if (w.sport === "run") {
     return { kind: "run" as const, body: { ...fields, rpe, type: w.runType,
+      ...(w.plannedType === w.runType && { typeSource: "plan" as const }),
       distanceMiles: Number(w.distance), treadmill: w.treadmill,
       inclinePercent: w.treadmill && w.incline ? Number(w.incline) : null } }
   }

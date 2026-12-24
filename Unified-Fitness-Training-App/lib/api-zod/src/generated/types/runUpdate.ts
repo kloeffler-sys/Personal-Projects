@@ -8,6 +8,8 @@
 import type { EventId } from './eventId';
 
 export interface RunUpdate {
+  /** The athlete deliberately chose this type, even if the value stayed the same. */
+  typePicked?: boolean;
   eventId?: EventId | null;
   /** Revision loaded before editing. Reload on conflict. */
   updatedAt: string;

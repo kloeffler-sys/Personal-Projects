@@ -3,6 +3,7 @@ import { nextRevision, preserveImport, revision, staleEdit } from "../lib/sessio
 import { eventIdFor, syncEventResult } from "../lib/event-results";
 import { workoutDate } from "../lib/workout-date";
 import { eq, and, gte, lte, desc, getTableColumns } from "drizzle-orm";
+import { deviceMarker } from "@workspace/devices";
 import { db, runsTable } from "@workspace/db";
 import {
   ListRunsQueryParams,
@@ -16,7 +17,8 @@ import {
 const router: IRouter = Router();
 const workoutFields = { ...getTableColumns(runsTable), eventId: eventIdFor("runId") };
 const createBody = CreateRunBody.extend({ date: workoutDate });
-const editBody = UpdateRunBody.extend({ updatedAt: revision, date: workoutDate.optional() });
+const editBody = UpdateRunBody.extend({ updatedAt: revision, date: workoutDate.optional() })
+  .refine(body => !body.typePicked || !!body.type, "Choose a run type.");
 
 function computePace(distanceMiles: string | number, durationSeconds: number): number | null {
   const d = typeof distanceMiles === "string" ? parseFloat(distanceMiles) : distanceMiles;
@@ -36,6 +38,8 @@ function serializeRun(run: typeof runsTable.$inferSelect & { eventId: number | n
     avgHr: run.avgHr,
     maxHr: run.maxHr,
     type: run.type,
+    typeSource: run.typeSource,
+    typeConfirmed: run.typeConfirmed,
     treadmill: run.treadmill,
     inclinePercent: run.inclinePercent != null ? parseFloat(String(run.inclinePercent)) : null,
     elevationGainFeet: run.elevationGainFeet,
@@ -79,11 +83,13 @@ router.post("/runs", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const { eventId, distanceMiles, durationSeconds, inclinePercent, ...rest } = parsed.data;
+  const { eventId, typeSource, distanceMiles, durationSeconds, inclinePercent, ...rest } = parsed.data;
   const result = await db.transaction(async tx => {
     const [run] = await tx.insert(runsTable).values({
       ...rest,
       userId: req.userId,
+      typeSource: typeSource === "plan" ? "plan"
+        : typeSource === "import" && rest.notes?.match(deviceMarker) ? "import" : "athlete",
       distanceMiles: String(distanceMiles),
       durationSeconds,
       inclinePercent: inclinePercent != null ? String(inclinePercent) : null,
@@ -130,14 +136,21 @@ router.patch("/runs/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: body.error.message });
     return;
   }
-  const { eventId, updatedAt, distanceMiles, inclinePercent, notes, ...rest } = body.data;
+  const { eventId, updatedAt, distanceMiles, inclinePercent, notes, type, typePicked, ...rest } = body.data;
   const run = await db.transaction(async tx => {
     const where = and(eq(runsTable.userId, req.userId), eq(runsTable.id, params.data.id));
     const [current] = await tx.select().from(runsTable).where(where).for("update");
     if (!current) return null;
-    if (updatedAt !== current.updatedAt.toISOString()) return "stale";
+    // The only revision an edit may cross is automatic classification.
+    // An unchanged picker in that older form must not undo detection.
+    const previous = updatedAt !== current.updatedAt.toISOString();
+    if (previous && updatedAt !== current.detectedFromAt?.toISOString()) return "stale";
+    const picked = type !== undefined && (typePicked || type !== (previous ? current.detectedFromType : current.type));
     const [saved] = await tx.update(runsTable).set({
       ...rest,
+      ...(picked && { type, typeSource: "athlete" as const, typeConfirmed: true }),
+      detectedFromAt: null,
+      detectedFromType: null,
       updatedAt: nextRevision(current.updatedAt),
       distanceMiles: distanceMiles?.toString(),
       inclinePercent: rest.treadmill === false ? null : inclinePercent == null ? inclinePercent : String(inclinePercent),

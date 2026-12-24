@@ -555,7 +555,20 @@ export interface ErrorResponse {
   code?: string;
 }
 
+export type RunTypeSource = typeof RunTypeSource[keyof typeof RunTypeSource];
+
+
+export const RunTypeSource = {
+  athlete: 'athlete',
+  plan: 'plan',
+  import: 'import',
+  detected: 'detected',
+} as const;
+
 export interface Run {
+  typeSource?: RunTypeSource | null;
+  /** The athlete has confirmed their choice for this run. */
+  typeConfirmed?: boolean;
   eventId?: EventId | null;
   /** @nullable */
   clientSessionId: string | null;
@@ -586,7 +599,21 @@ export interface Run {
   updatedAt: string;
 }
 
+/**
+ * Defaults to athlete. Import requires a watch marker.
+ */
+export type RunInputTypeSource = typeof RunInputTypeSource[keyof typeof RunInputTypeSource];
+
+
+export const RunInputTypeSource = {
+  athlete: 'athlete',
+  plan: 'plan',
+  import: 'import',
+} as const;
+
 export interface RunInput {
+  /** Defaults to athlete. Import requires a watch marker. */
+  typeSource?: RunInputTypeSource;
   eventId?: EventId | null;
   /** Reuse the same UUID when retrying a workout save. */
   clientSessionId?: string;
@@ -638,6 +665,8 @@ export interface RunInput {
 }
 
 export interface RunUpdate {
+  /** The athlete deliberately chose this type, even if the value stayed the same. */
+  typePicked?: boolean;
   eventId?: EventId | null;
   /** Revision loaded before editing. Reload on conflict. */
   updatedAt: string;
@@ -1169,6 +1198,13 @@ export interface NotificationPreferences {
   weeklySummary: boolean;
 }
 
+export interface HighestHeartRate {
+  /** @nullable */
+  bpm: number | null;
+  /** @nullable */
+  date: string | null;
+}
+
 export type TrainingProfilePrimarySport = typeof TrainingProfilePrimarySport[keyof typeof TrainingProfilePrimarySport];
 
 
@@ -1211,6 +1247,12 @@ export const TrainingProfileFavoriteModalitiesItem = {
 } as const;
 
 export interface TrainingProfile {
+  /**
+     * @minimum 120
+     * @maximum 230
+     * @nullable
+     */
+  maxHeartRate?: number | null;
   id: number;
   /**
      * @maxLength 60
@@ -1274,6 +1316,12 @@ export const TrainingProfileInputFavoriteModalitiesItem = {
 } as const;
 
 export interface TrainingProfileInput {
+  /**
+     * @minimum 120
+     * @maximum 230
+     * @nullable
+     */
+  maxHeartRate?: number | null;
   /**
      * Trimmed on save. A blank or null name clears the display name.
      * @maxLength 60
@@ -1722,6 +1770,13 @@ today?: TodayParameter;
  * Filter tonnage trend by exercise name
  */
 exerciseName?: string;
+};
+
+export type GetHighestHeartRateParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
 };
 
 export type ListTrainingActivitiesParams = {

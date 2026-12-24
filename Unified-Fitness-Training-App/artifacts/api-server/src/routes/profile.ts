@@ -11,6 +11,8 @@ import {
   UpdateNotificationPreferencesBody,
   UpdateNotificationPreferencesResponse,
 } from "@workspace/api-zod";
+import { performanceDay } from "../lib/performances";
+import { highestHeartRate, recheckRunTypes } from "../lib/workout-detection";
 
 const router: IRouter = Router();
 
@@ -56,6 +58,7 @@ function serializeProfile(profile: typeof trainingProfileTable.$inferSelect) {
   return {
     id: profile.userId,
     displayName: profile.displayName,
+    maxHeartRate: profile.maxHeartRate,
     dashboardModalities: profile.dashboardModalities,
     notificationPreferences: profile.notificationPreferences,
     primarySport: profile.primarySport,
@@ -70,6 +73,15 @@ function serializeProfile(profile: typeof trainingProfileTable.$inferSelect) {
 router.get("/profile", async (req, res): Promise<void> => {
   const profile = await ensureProfile(req.userId);
   res.json(GetTrainingProfileResponse.parse(serializeProfile(profile)));
+});
+
+router.get("/profile/heart-rate", async (req, res): Promise<void> => {
+  const today = performanceDay(req.query.today);
+  if (!today) {
+    res.status(400).json({ error: "Check the date." });
+    return;
+  }
+  res.json(await highestHeartRate(req.userId, today));
 });
 
 type ProfileChanges =
@@ -95,7 +107,10 @@ router.put("/profile", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  res.json(UpdateTrainingProfileResponse.parse(await saveProfile(req.userId, parsed.data)));
+  const previous = parsed.data.maxHeartRate === undefined ? undefined : (await ensureProfile(req.userId)).maxHeartRate;
+  const profile = await saveProfile(req.userId, parsed.data);
+  if (previous !== undefined && previous !== profile.maxHeartRate) await recheckRunTypes(req.userId);
+  res.json(UpdateTrainingProfileResponse.parse(profile));
 });
 
 router.patch("/profile", async (req, res): Promise<void> => {

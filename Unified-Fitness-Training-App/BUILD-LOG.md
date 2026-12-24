@@ -776,3 +776,26 @@ The dashboard now shows up to two suggestions between Done today and Last 7 days
 | Training buddy | ![Dashboard tips in dark mode](docs/screenshots/training-buddy/card-390-dark.png) | ![Dashboard tips in light mode](docs/screenshots/training-buddy/card-390-light.png) |
 | Why? | ![Explanation and study in dark mode](docs/screenshots/training-buddy/why-390-dark.png) | ![Explanation and study in light mode](docs/screenshots/training-buddy/why-390-light.png) |
 | Profile | ![Training tips setting in dark mode](docs/screenshots/training-buddy/profile-390-dark.png) | ![Training tips setting in light mode](docs/screenshots/training-buddy/profile-390-light.png) |
+
+## December 24, 2026 · Detect intervals, tempo and heart rate drift
+
+Recorded runs, rides and rows now show a summary above the graphs. Numbered bands line up with the repeats table. Steady efforts can show the change in heart rate relative to pace or cycling power. Profile can show the highest reliable ten-second reading from the last year. The athlete decides whether to use it.
+
+Apply [0021](lib/db/migrations/0021_workout_detection.sql) before starting this version. Only eligible watch imports can get a type automatically. A later change to max heart rate can recheck those decisions. The athlete can always correct a type. Opening an older analysis after a rules update only refreshes the summary.
+
+The rules ignore the five seconds on either side of a stop and require a real recovery before counting another effort. Tempo requires usable pace for at least 85% of a counted minute and checks the first and last minute against each other to avoid labeling a progression run.
+
+### Verification
+
+- The frozen install and production build passed. All 408 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 209 API tests passed using disposable PostgreSQL databases.
+- Seeded one-second and five-second recordings covered interval boundaries, hill repeats, walking, strides, stops, tempo blocks, progression, sensor failures and drift. The four-hour, one-second recording finished in under one second.
+- Checked a synthetic FIT import in Chrome and WebKit at 390 and 1360 px in dark and light. The run became Interval and appeared under Interval in Progress. Selecting repeat 3 highlighted both graphs. Checked Change, Keep Easy, Use Interval, reload, missing maximum, Profile validation, drift details, rides with and without power and an indoor row.
+- API checks covered a second sync after an athlete’s correction, simultaneous edits, notes-only edits, separate accounts, race and plan links, duplicate review and a failed analysis. Ran migration 0021 twice on old data, including a file edited before the first sync.
+- All checks used generated workouts. No real watch account, personal activity file or physical phone was used.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Interval run | ![Interval run in dark mode](docs/screenshots/workout-detection/interval-390-dark.png) | ![Interval run in light mode](docs/screenshots/workout-detection/interval-390-light.png) |
+| Tempo run | ![Tempo run in dark mode](docs/screenshots/workout-detection/tempo-390-dark.png) | ![Tempo run in light mode](docs/screenshots/workout-detection/tempo-390-light.png) |
+| Easy run with drift | ![Easy run with drift in dark mode](docs/screenshots/workout-detection/easy-390-dark.png) | ![Easy run with drift in light mode](docs/screenshots/workout-detection/easy-390-light.png) |
+| Unclear effort | ![Unclear effort in dark mode](docs/screenshots/workout-detection/unclear-390-dark.png) | ![Unclear effort in light mode](docs/screenshots/workout-detection/unclear-390-light.png) |

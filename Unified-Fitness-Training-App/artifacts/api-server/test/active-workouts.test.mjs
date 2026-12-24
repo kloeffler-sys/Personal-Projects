@@ -10,6 +10,7 @@ import { testUpgrade, testAccounts } from "./accounts.mjs";
 import { testOwnership } from "./ownership.mjs";
 import { testDevices } from "./devices.mjs";
 import { testDeviceLog } from "./device-log.mjs";
+import { testWorkoutDetection } from "./workout-detection.mjs";
 import { testRecordings } from "./recordings.mjs";
 import { testDeviceSync } from "./device-sync.mjs";
 import { testRestDays } from "./rest-days.mjs";
@@ -61,7 +62,7 @@ test("workout and profile API", { skip }, async (t) => {
   const outfile = join(dir, "app.cjs");
   await build({
     stdin: {
-      contents: 'export { default as app } from "./src/app"; export { default as deviceRouter } from "./src/routes/devices"; export { pool, db } from "@workspace/db"; export * as deviceLog from "./src/lib/device-log"; export * as sync from "./src/lib/device-sync"; export * as recordings from "./src/lib/workout-recordings"; export * as keys from "./src/lib/device-credentials"; export { ProviderError } from "./src/lib/device-providers"; export { default as router } from "./src/routes";',
+      contents: 'export { default as app } from "./src/app"; export { default as deviceRouter } from "./src/routes/devices"; export { pool, db } from "@workspace/db"; export * as deviceLog from "./src/lib/device-log"; export * as sync from "./src/lib/device-sync"; export * as recordings from "./src/lib/workout-recordings"; export { withAnalysis } from "@workspace/devices"; export * as keys from "./src/lib/device-credentials"; export { ProviderError } from "./src/lib/device-providers"; export { default as router } from "./src/routes";',
       resolveDir: join(import.meta.dirname, ".."),
     },
     bundle: true, platform: "node", format: "cjs", external: ["pg-native", "@node-rs/argon2"], outfile,
@@ -78,6 +79,7 @@ test("workout and profile API", { skip }, async (t) => {
   await testDeviceLog(t, {pool,api});
   await testDeviceSync(t, {pool,api,a,b,outfile});
   await testRecordings(t, {pool,api,a,b,outfile});
+  await testWorkoutDetection(t, {pool,api,a,b});
   const owner = (await (await a("auth/me")).json()).id;
   const get = async (path) => {
     const response = await a(path);

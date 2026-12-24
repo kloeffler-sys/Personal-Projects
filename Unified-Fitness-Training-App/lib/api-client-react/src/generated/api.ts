@@ -34,6 +34,7 @@ import type {
   ExerciseInput,
   ExerciseUpdate,
   GetCalendarParams,
+  GetHighestHeartRateParams,
   GetLiftPRsParams,
   GetLiftStatsParams,
   GetPreviousLiftSetsParams,
@@ -43,6 +44,7 @@ import type {
   GoalInput,
   GoalUpdate,
   HealthStatus,
+  HighestHeartRate,
   InvalidEventResponse,
   InvalidPerformanceResponse,
   InvalidStatsPeriodResponse,
@@ -2071,6 +2073,90 @@ export const useUpdateDashboardSettings = <TError = ErrorType<ErrorResponse>,
       > => {
       return useMutation(getUpdateDashboardSettingsMutationOptions(options));
     }
+
+export const getGetHighestHeartRateUrl = (params?: GetHighestHeartRateParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/profile/heart-rate?${stringifiedParams}` : `/api/profile/heart-rate`
+}
+
+/**
+ * @summary Highest reliable heart rate sustained for ten seconds in the last twelve months
+ */
+export const getHighestHeartRate = async (params?: GetHighestHeartRateParams, options?: RequestInit): Promise<HighestHeartRate> => {
+
+  return customFetch<HighestHeartRate>(getGetHighestHeartRateUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetHighestHeartRateQueryKey = (params?: GetHighestHeartRateParams,) => {
+    return [
+    `/api/profile/heart-rate`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetHighestHeartRateQueryOptions = <TData = Awaited<ReturnType<typeof getHighestHeartRate>>, TError = ErrorType<ErrorResponse>>(params?: GetHighestHeartRateParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getHighestHeartRate>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetHighestHeartRateQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getHighestHeartRate>>> = ({ signal }) => getHighestHeartRate(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getHighestHeartRate>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetHighestHeartRateQueryResult = NonNullable<Awaited<ReturnType<typeof getHighestHeartRate>>>
+export type GetHighestHeartRateQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Highest reliable heart rate sustained for ten seconds in the last twelve months
+ */
+
+export function useGetHighestHeartRate<TData = Awaited<ReturnType<typeof getHighestHeartRate>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetHighestHeartRateParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getHighestHeartRate>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetHighestHeartRateQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getUpdateNotificationPreferencesUrl = () => {
 

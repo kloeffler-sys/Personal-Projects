@@ -1,5 +1,8 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { getGetRunQueryKey, type Run } from "@workspace/api-client-react"
+import { invalidateTraining } from "@/lib/invalidate-training"
+import { WorkoutPattern } from "./workout-pattern"
 import { Link } from "wouter"
 import { FileUp, Loader2 } from "lucide-react"
 import { deviceNames, type DeviceProvider, type WorkoutRecording } from "@workspace/devices"
@@ -13,7 +16,7 @@ import { WorkoutGraphs } from "./workout-graphs"
 import { panel } from "@/workout/shared"
 
 type Props = RecordingMatch & SportUnits & {
-  id: number; kind: EditKind; provider?: string
+  id: number; kind: EditKind; provider?: string; run?: Run | null
   avgHr?: number | null; maxHr?: number | null; elevationGainFeet?: number | null
 }
 
@@ -77,16 +80,26 @@ export function RecordingSection(workout: Props) {
     staleTime: q => q.state.data?.status === "ready" ? Infinity : 0,
     queryFn: ({ signal }) => getRecording(kind,id,signal,setLoading),
   })
-  if (workout.provider === "Strava") return <MoreStats workout={workout} />
   const result = query.data
+  const client = useQueryClient()
+  const applied = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (kind !== "run" || result?.status !== "ready" || !result.runUpdatedAt || applied.current === result.runUpdatedAt) return
+    applied.current = result.runUpdatedAt
+    invalidateTraining(client)
+    void client.invalidateQueries({ queryKey: getGetRunQueryKey(id) })
+  }, [kind, id, client, result])
+  if (workout.provider === "Strava") return <MoreStats workout={workout} />
   const provider = result?.provider ?? loading
   const name = provider && provider !== "file" ? deviceNames[provider] : workout.provider
   const recording = result?.status === "ready" ? result.recording : undefined
+  const detection = result?.status === "ready" ? result.detection : null
   const status = result?.status
   const unavailable = status === "not_connected" || status === "needs_reconnect"
   return <>
+    {detection && <WorkoutPattern detection={detection} run={workout.run} />}
     <MoreStats workout={workout} recording={recording} />
-    {recording ? <WorkoutGraphs recording={recording} sport={sport} distanceUnit={distanceUnit} /> :
+    {recording ? <WorkoutGraphs detection={detection} recording={recording} sport={sport} distanceUnit={distanceUnit} /> :
       query.isFetching ? <div role="status" className={panel + " flex h-56 items-center justify-center gap-2 text-sm text-muted-foreground"}>
         <Loader2 className="size-4 animate-spin" />{loading ? "Getting your graphs from " + deviceNames[loading] + "…" : "Checking for graphs…"}
       </div> :

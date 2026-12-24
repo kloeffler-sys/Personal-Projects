@@ -39,7 +39,8 @@ const formSchema = z.object({
   path: ["durationMinutes"], message: "Enter a duration of at least one second.",
 })
 
-export default function LogRunForm({ planned, edit, race }: { planned?: PlannedStart; edit?: EditMode<Run, RunInput>; race?: RaceEvent }) {
+export default function LogRunForm({ planned, edit, race }: { planned?: PlannedStart; edit?: EditMode<Run, RunInput & { typePicked?: boolean }>; race?: RaceEvent }) {
+  const [typePicked, setTypePicked] = useState(false)
   const [eventId, setEventId] = useState(edit?.session.eventId ?? race?.id ?? null)
   const { clientSessionId, mutation } = useLoggedWorkout(planned, "run", "Run saved")
   const [, setLocation] = useLocation()
@@ -73,8 +74,8 @@ export default function LogRunForm({ planned, edit, race }: { planned?: PlannedS
 
   function onSubmit(values: z.infer<typeof formSchema>) {
     const data = { ...runPayload(values), eventId: values.type === "Race" ? eventId : null }
-    if (edit) return edit.save(data)
-    createRun.mutate({ data: { ...data, clientSessionId } }, {
+    if (edit) return edit.save({ ...data, typePicked })
+    createRun.mutate({ data: { ...data, clientSessionId, typeSource: planned && !typePicked && !race ? "plan" : "athlete" } }, {
       onSuccess: saved => {
         setLocation(activityHref("run", saved.id), { replace: true })
       },
@@ -112,7 +113,7 @@ export default function LogRunForm({ planned, edit, race }: { planned?: PlannedS
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Run Type</FormLabel>
-                      <Select onValueChange={value => { field.onChange(value); edit?.changed() }} value={field.value}>
+                      <Select onValueChange={value => { setTypePicked(true); field.onChange(value); edit?.changed() }} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select type" />
@@ -120,7 +121,8 @@ export default function LogRunForm({ planned, edit, race }: { planned?: PlannedS
                         </FormControl>
                         <SelectContent>
                           {Array.from(new Set([...runTypes, field.value])).map(t => (
-                            <SelectItem key={t} value={t}>{t}</SelectItem>
+                            <SelectItem key={t} value={t} onPointerUp={() => setTypePicked(true)}
+                              onKeyDown={e => { if (e.key === "Enter" || e.key === " ") setTypePicked(true) }}>{t}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>

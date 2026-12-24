@@ -1,6 +1,6 @@
 import { Decoder, Profile, Stream, Utils, type FitMessages, type SessionMesg, type LapMesg } from "@garmin/fitsdk"
 import { deviceSport } from "./sessions.ts"
-import { normalizeRecording, type Sample, type Pause, type WorkoutRecording } from "./recording.ts"
+import { lapIntensities, normalizeRecording, type Sample, type Pause, type WorkoutRecording } from "./recording.ts"
 
 export const fitDate = (time: number | Date | "min") =>
   time instanceof Date ? time : time === "min" ? new Date(NaN) : Utils.convertDateTimeToDate(time)
@@ -152,12 +152,12 @@ export function fitRecording(messages: FitMessages, startTimeMs?: number, sportO
     const duration = lap.totalTimerTime || lap.totalElapsedTime || (seconds(lap.timestamp) - start)
     if (!(start >= 0 && start < end && duration > 0)) return []
     const speed = lap.enhancedAvgSpeed || lap.avgSpeed
-    return [{ start, duration: Math.min(end - start, duration), distance: lap.totalDistance,
+    return [{ start, intensity: lapIntensities.find(v => v === lap.intensity), duration: Math.min(end - start, duration), distance: lap.totalDistance,
       averageHeartRate: lap.avgHeartRate, maxHeartRate: lap.maxHeartRate, averageCadence: average(lap),
       averagePace: speed && 1000 / speed }]
   })
   return normalizeRecording({
-    sport, laps, pauses: timerPauses(messages, seconds, end),
+    sport, treadmill: session.subSport === "treadmill", laps, pauses: timerPauses(messages, seconds, end),
     samples: sport === "swimming" && messages.lengthMesgs?.length
       ? poolSamples(samples, messages, seconds, end, session.poolLength) : samples,
     stats: {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { WorkoutRecording } from "@workspace/devices";
+import { lapIntensities, type WorkoutRecording } from "@workspace/devices";
 
 const range = (max: number, min = 0) => z.number().finite().min(min).max(max);
 const seconds = range(31 * 86400);
@@ -26,6 +26,7 @@ const stats = z.object({
   distanceMeters: distance.optional(),
 }).strict();
 const lap = z.object({
+  intensity: z.enum(lapIntensities).optional(),
   ...averages,
   start: seconds, duration: seconds, distance: distance.optional(), averagePace: seconds.optional(),
 }).strict();

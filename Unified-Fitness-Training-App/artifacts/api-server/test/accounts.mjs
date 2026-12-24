@@ -293,6 +293,39 @@ export async function testUpgrade(t, pool) {
     await pool.query("DELETE FROM workout_recordings WHERE run_id=$1", [run.id]);
     await pool.query("DELETE FROM device_activities WHERE id=$1", [receipt.id]);
   });
+
+  await t.test("0021 backfills only unedited watch imports and preserves a later choice on rerun", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0021_workout_detection.sql", import.meta.url), "utf8");
+    await pool.query(`ALTER TABLE runs DROP COLUMN type_source, DROP COLUMN type_confirmed,
+      DROP COLUMN detected_from_at, DROP COLUMN detected_from_type;
+      ALTER TABLE training_profile DROP COLUMN max_heart_rate;`);
+    const [{ user_id }] = (await pool.query("SELECT user_id FROM runs LIMIT 1")).rows;
+    const ids = [];
+    for (const key of ["new", "edited", "manual", "trail", "editedBeforeSync", "confirmed"]) {
+      const [{ id }] = (await pool.query(`INSERT INTO runs(user_id, date, distance_miles, duration_seconds, type, notes)
+        VALUES ($1, '2026-12-04', 3, 1800, $2, $3) RETURNING id`,
+        [user_id, key === "trail" ? "Trail" : "Other", key === "manual" ? null : "Imported from Garmin · 2026-12-04T11:00:00Z"])).rows;
+      ids.push(id);
+      if (key === "editedBeforeSync") {
+        await pool.query("UPDATE runs SET updated_at = created_at + interval '1 minute' WHERE id=$1", [id]);
+      }
+      await pool.query(`INSERT INTO device_activities
+        (user_id, provider, activity_key, start_time, state, workout_kind, workout_id, workout_updated_at)
+        SELECT user_id, 'garmin', $2, '2026-12-04T11:00:00Z', 'imported', 'run', id,
+          date_trunc('milliseconds', updated_at) - $3::interval FROM runs WHERE id=$1`,
+        [id, key, key === "edited" ? "1 second" : "0 seconds"]);
+    }
+    const sources = async () => (await pool.query("SELECT type_source FROM runs WHERE id=ANY($1) ORDER BY id", [ids]))
+      .rows.map(r => r.type_source);
+    await pool.query(sql);
+    assert.deepEqual(await sources(), ["import", null, null, null, null, "import"]);
+    await pool.query("UPDATE runs SET type_source='athlete', type_confirmed=true WHERE id=$1", [ids.at(-1)]);
+    await pool.query(sql);
+    assert.deepEqual(await sources(), ["import", null, null, null, null, "athlete"]);
+    await assert.rejects(pool.query("UPDATE training_profile SET max_heart_rate=231"), { code: "23514" });
+    await pool.query("DELETE FROM device_activities WHERE workout_id=ANY($1)", [ids]);
+    await pool.query("DELETE FROM runs WHERE id=ANY($1)", [ids]);
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {

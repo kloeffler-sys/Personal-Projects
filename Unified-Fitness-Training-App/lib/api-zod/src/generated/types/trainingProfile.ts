@@ -12,6 +12,12 @@ import type { TrainingProfileFocusAreasItem } from './trainingProfileFocusAreasI
 import type { TrainingProfilePrimarySport } from './trainingProfilePrimarySport';
 
 export interface TrainingProfile {
+  /**
+     * @minimum 120
+     * @maximum 230
+     * @nullable
+     */
+  maxHeartRate?: number | null;
   id: number;
   /**
      * @maxLength 60

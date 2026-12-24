@@ -207,6 +207,7 @@ router.post("/strava/import", async (req, res): Promise<void> => {
     avgHr: a.average_heartrate != null ? Math.round(a.average_heartrate) : null,
     maxHr: a.max_heartrate != null ? Math.round(a.max_heartrate) : null,
     type: mapStravaType(a),
+    typeSource: "import" as const,
     elevationGainFeet: Math.round(metersToFeet(a.total_elevation_gain)),
     notes: a.name || null,
     stravaId: String(a.id),

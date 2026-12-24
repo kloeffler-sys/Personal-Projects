@@ -132,7 +132,7 @@ export default function WorkoutDetail({ kind }: { kind: EditKind }) {
     </section>}
     {result.eventId && <LinkedRace eventId={result.eventId} />}
     {!!activity?.results.length && <TrackAttempts results={activity.results} />}
-    <RecordingSection key={kind+id} {...{kind,id,sport,provider,distanceUnit,durationSeconds:seconds,notes:result.notes,date:result.date}}
+    <RecordingSection run={run} key={kind+id} {...{kind,id,sport,provider,distanceUnit,durationSeconds:seconds,notes:result.notes,date:result.date}}
         avgHr={run?.avgHr} maxHr={run?.maxHr} elevationGainFeet={run?.elevationGainFeet} />
     {lift && <LiftExercises session={lift} refetch={query.refetch} />}
     <AlertDialog open={deleting} onOpenChange={open => { if (!deletion.isPending) setDeleting(open) }}>

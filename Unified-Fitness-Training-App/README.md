@@ -39,7 +39,7 @@ For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) 
 
 For Rowing, Skiing, Hike/Ruck, Conditioning and Mobility, leave **Type** on **Any type** or pick a more specific name. The form remembers your last choice for that activity. Switching to or from SkiErg converts the distance already entered. For a Ruck, you can add **Weight carried (lb)** above zero and up to 500 lb, with one decimal place. Switching away from Ruck clears the weight. Mobility and Conditioning only need a time.
 
-- [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by activity, type, exercise, workout, date or notes. Searching for either “Yoga” or “Mobility” finds a yoga session. Open a row for details, **Edit** or a confirmed delete. **View sets** opens a strength session. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
+- [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by activity, type, exercise, workout, date or notes. Searching for either “Yoga” or “Mobility” finds a yoga session. Open a row for details, **Edit** or a confirmed delete. A strength workout shows the exercises and sets you saved. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
 - [Progress → Trends](http://127.0.0.1:5173/progress) uses one timeframe for the cards, tables and charts. The default is **Last 12 Weeks**. Choose 4 or 12 weeks, 6 months (26 weeks), a year (52 weeks) or **All time**. Changing activities keeps your choice. Each period begins on a Monday and ends today in your local time. Future workouts and scheduled training never add to your totals.
   - **All time** starts with the first workout of the selected activity. Charts show at least four weeks and at most 260 weeks of history. A note appears if earlier workouts count toward totals but fall outside the chart. **Show plan ahead** can still display upcoming targets and sessions.
   - **Strength** shows the best lifts, estimated one-rep max and total volume within the period. The exercise filter applies only to weekly tonnage. Choose **All time** to see personal records or visit [PRs & Goals](http://127.0.0.1:5173/prs). Weekly targets count every strength workout, including unweighted sessions.
@@ -273,6 +273,15 @@ Drag across heart rate or pace to read both at once. Use the left and right arro
 - Saved recordings remain available after disconnect or key expiry. A workout logged by hand can use **Add activity file**. If an imported workout has a start marker, choose a file that starts within five seconds. Otherwise match the date and sport, with duration within two minutes or 10%, whichever is greater. Strava runs use their existing summary only.
 - The athlete's account stores stats, laps or splits and up to 2,000 chart points for elapsed time, distance, heart rate, speed, cadence, elevation and power. The app discards GPS positions and the original file. Shared plans never include recordings. Deleting the workout removes its recording.
 
+#### What this looks like
+
+Open a recorded run, ride or row to see what the app found. Select a numbered repeat to highlight it across the graphs. Steady efforts can show heart rate drift with the two halves side by side. Rides need measured power for drift. Hilly routes, stops and unreliable heart rate can limit comparisons.
+
+In [Profile](http://127.0.0.1:5173/profile?focus=heart-rate), you can enter a **Max heart rate** of 120–230 bpm. **Use** copies the highest reliable ten-second reading from the past 12 months. Check it and save your preferences. Without a maximum, you can still see repeats and drift. Saving a different maximum rechecks eligible runs.
+
+- A watch run imported as Other can become Interval, Tempo, Easy or Long Run. **Change** lets you correct it. The app preserves manual entries, planned sessions, linked races, Trail and any type you chose. When it suggests a different type, select **Use** or **Keep** to decide for that run.
+- The [rules and limits](lib/devices/src/detection.ts) are product choices. The app analyzes the full recording before reducing it for the graph. Opening an older workout uses the readings already saved. The result and rule version stay with the private recording. A rules update can refresh the summary without changing the logged type.
+
 ### Import from Garmin or COROS
 
 Open [Settings → Connected apps](http://localhost:5173/settings/connected-apps) on the Mac. A connection belongs to your account and still works after signing out, switching browsers or restarting the API.
@@ -410,6 +419,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0019_event_results.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0020_workout_recordings.sql
 ```
 
+- At 0020, **apply [0021_workout_detection.sql](lib/db/migrations/0021_workout_detection.sql) before starting the new version**. It adds optional max heart rate, recording analysis and the source of a run’s type. It marks only verified unedited watch imports as eligible and leaves existing run types alone. It is safe to run twice.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0021_workout_detection.sql
+```
+
 For older logs, follow the account upgrade below.
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
@@ -442,6 +457,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0018_event_goals.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0019_event_results.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0020_workout_recordings.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0021_workout_detection.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

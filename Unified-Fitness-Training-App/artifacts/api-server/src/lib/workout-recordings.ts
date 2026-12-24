@@ -2,20 +2,21 @@ import { and, desc, eq, exists, gte, lt, lte, ne, notExists, or, sql } from "dri
 import {
   db, deviceActivitiesTable as receipts, deviceConnectionsTable as connections,
   runsTable as runs, liftSessionsTable as lifts, trainingActivitiesTable as activities,
-  workoutRecordingsTable as recordings,
+  workoutRecordingsTable as recordings, trainingProfileTable as profiles,
 } from "@workspace/db";
-import { deviceMarker, recordedStart, type DeviceProvider, type WorkoutRecording } from "@workspace/devices";
+import { deviceMarker, recordedStart, transientDetection, type DeviceProvider, type WorkoutRecording } from "@workspace/devices";
 import type { WorkoutKind } from "@workspace/planning";
 import { acquireDeviceLease, connectionOwner } from "./device-lease";
 import { fetchRecording, ProviderError } from "./device-providers";
 import type { Tx } from "./plan-links";
+import { analyzeRecording, currentDetection, savedSeries, type Analysis, type DetectionInput } from "./workout-detection";
 import { recordingSchema } from "./recording-schema";
 
 type Target = { kind: WorkoutKind; id: number };
 type Saved = typeof recordings.$inferSelect;
 type Receipt = typeof receipts.$inferSelect;
 type Watch = { provider: DeviceProvider; startTime: Date; key?: string };
-type Ready = { status: "ready"; recording: WorkoutRecording; provider: Saved["source"] };
+type Ready = Analysis & { status: "ready"; recording: WorkoutRecording; provider: Saved["source"] };
 type Status = Ready | {
   status: "none" | "can_load" | "not_from_watch" | "not_connected" | "needs_reconnect" | "busy" | "limit" | "error";
   provider?: DeviceProvider;
@@ -28,10 +29,15 @@ const workoutKind = (kind: NonNullable<Receipt["workoutKind"]>): WorkoutKind => 
 const byTarget = (userId: number, { kind, id }: Target) =>
   and(eq(recordings.userId, userId), eq(recordings[columns[kind]], id));
 
-function cached(row: Saved): Status {
-  const { source, version, stats, laps, readings, splitType } = row;
+async function cached(store: typeof db | Tx, target: Target, row: Saved,
+  context?: { sport: string; max: number | null }): Promise<Status> {
+  const { source } = row;
   if (row.state === "none") return { status: "none", provider: source === "file" ? undefined : source };
-  return { status: "ready", provider: source, recording: recordingSchema.parse({ version, stats, laps, readings, splitType }) };
+  const recording = savedSeries(row);
+  const previous = context && currentDetection(row.detection, row.detectionVersion, context.sport);
+  const analysis = previous && previous.maxHeartRate === context?.max
+    ? { detection: previous } : await analyzeRecording(store, row.userId, target, recording);
+  return { status: "ready", provider: source, recording, ...analysis };
 }
 
 function watchFromReceipt(row: Pick<Receipt, "startTime" | "activityKey" | "provider">): Watch {
@@ -44,13 +50,15 @@ function watchFromReceipt(row: Pick<Receipt, "startTime" | "activityKey" | "prov
 async function lookup(userId: number, target: Target): Promise<Status | Watch | undefined> {
   const table = tables[target.kind];
   const [row] = await db.select({
-    notes: table.notes, saved: recordings,
+    notes: table.notes, saved: recordings, max: profiles.maxHeartRate,
     ...(target.kind === "run" ? { stravaId: runs.stravaId } : {}),
+    ...(target.kind === "activity" ? { sport: activities.activityType } : {}),
   }).from(table)
+    .leftJoin(profiles, eq(profiles.userId, table.userId))
     .leftJoin(recordings, and(eq(recordings.userId, table.userId), eq(recordings[columns[target.kind]], table.id)))
     .where(and(eq(table.userId, userId), eq(table.id, target.id)));
   if (!row) return;
-  if (row.saved) return cached(row.saved);
+  if (row.saved) return cached(db, target, row.saved, { sport: row.sport ?? target.kind, max: row.max });
   // A Strava activity title is arbitrary text, even when it looks like a marker.
   if (row.stravaId != null) return { status: "not_from_watch" };
   const [receipt] = await db.select({
@@ -87,18 +95,19 @@ export async function recordingStatus(userId: number, target: Target) {
 // Recheck ownership after network IO. Serialize writers on the workout itself,
 // including a file upload racing a provider download or a duplicate review.
 export async function saveRecording(tx: Tx, userId: number, target: Target, source: Saved["source"],
-  recording: WorkoutRecording | null): Promise<Status | undefined> {
+  recording: WorkoutRecording | null, full?: DetectionInput): Promise<Status | undefined> {
   const table = tables[target.kind];
   const [owned] = await tx.select({ id: table.id }).from(table)
     .where(and(eq(table.userId, userId), eq(table.id, target.id))).for("update");
   if (!owned) return;
   const [existing] = await tx.select().from(recordings).where(byTarget(userId, target));
-  if (existing?.state === "ready" || (existing && !recording)) return cached(existing);
+  if (existing?.state === "ready" || (existing && !recording)) return cached(tx, target, existing);
   const data = recording ? { state: "ready" as const, source, ...recording }
     : { state: "none" as const, source, version: 1 };
   if (existing) await tx.update(recordings).set(data).where(byTarget(userId, target));
   else await tx.insert(recordings).values({ ...data, userId, [columns[target.kind]]: target.id });
-  return recording ? { status: "ready", provider: source, recording }
+  return recording ? { status: "ready", provider: source, recording,
+    ...await analyzeRecording(tx, userId, target, recording, full) }
     : { status: "none", provider: source === "file" ? undefined : source };
 }
 
@@ -116,13 +125,14 @@ export async function moveWatchRecording(tx: Tx, userId: number, kind: WorkoutKi
 
 // A compact COROS day may include both new workouts and ones already in the log.
 export async function saveSyncedRecording(tx: Tx, userId: number, key: string, input: WorkoutRecording) {
+  const full = transientDetection(input);
   const parsed = recordingSchema.safeParse(input);
   if (!parsed.success) return;
   const [receipt] = await tx.select({ id: receipts.workoutId, kind: receipts.workoutKind }).from(receipts)
     .where(and(eq(receipts.userId, userId), eq(receipts.provider, "coros"),
       eq(receipts.activityKey, key), ne(receipts.state, "dismissed")));
   if (receipt?.id && receipt.kind) {
-    await saveRecording(tx, userId, { kind: workoutKind(receipt.kind), id: receipt.id }, "coros", parsed.data);
+    await saveRecording(tx, userId, { kind: workoutKind(receipt.kind), id: receipt.id }, "coros", parsed.data, full);
   }
 }
 
@@ -143,8 +153,9 @@ export async function loadRecording(userId: number, target: Target, fetcher = fe
       key: watch.key, startTime: watch.startTime,
       saveCredentials: lease.saveCredentials, reserveDownloads: lease.reserveDownloads,
     });
+    const full = raw ? transientDetection(raw) : undefined;
     const recording = raw === null ? null : recordingSchema.parse(raw);
-    return await lease.withLease(tx => saveRecording(tx, userId, target, provider, recording));
+    return await lease.withLease(tx => saveRecording(tx, userId, target, provider, recording, full));
   } catch (error) {
     if (automatic) {
       await lease.withLease(tx => tx.update(receipts).set({ recordingFailures: sql`${receipts.recordingFailures} + 1` })
