@@ -23,7 +23,8 @@ export function actualMetrics(workout: WorkoutSummary) {
   const metrics: string[] = []
   if (durationSeconds != null) metrics.push(durationSeconds % 60
     ? formatWorkoutDuration(durationSeconds) : durationSeconds / 60 + " min")
-  if (distanceMiles != null) metrics.push(formatActivityDistance(distanceMiles, workout.activityType ?? workout.kind, workout.activityDetail))
+  if (distanceMiles != null) metrics.push(formatActivityDistance(distanceMiles, workout.activityType ?? workout.kind,
+    workout.activityDetail, undefined, workout.distanceUnit))
   if (tonnage != null) metrics.push(tonnage.toLocaleString() + " lb")
   return metrics.join(" · ")
 }
@@ -36,7 +37,8 @@ export function plannedTargets({ distanceMiles, durationMinutes }: Pick<PlanSess
 export function planComparison(durationMinutes: number | undefined, workout: WorkoutSummary, distanceMiles?: number) {
   const targets = plannedTargets({ durationMinutes, distanceMiles })
   const actual = distanceMiles != null && workout.distanceMiles != null && workout.durationSeconds != null
-    ? formatActivityDistance(workout.distanceMiles, workout.activityType ?? workout.kind, workout.activityDetail) + " in " + formatWorkoutDuration(workout.durationSeconds)
+    ? formatActivityDistance(workout.distanceMiles, workout.activityType ?? workout.kind, workout.activityDetail,
+      undefined, workout.distanceUnit) + " in " + formatWorkoutDuration(workout.durationSeconds)
     : actualMetrics(workout)
   return [targets && "Planned " + targets, actual ? "Did " + actual : "Completed"]
     .filter(Boolean).join(" · ")

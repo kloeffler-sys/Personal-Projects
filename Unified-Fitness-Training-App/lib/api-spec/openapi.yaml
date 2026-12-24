@@ -22,6 +22,8 @@ tags:
     description: Dashboard and stats
   - name: calendar
     description: Monthly training log
+  - name: goals
+    description: Goals and personal records
   - name: export
     description: Data export
 
@@ -752,7 +754,7 @@ paths:
       operationId: updateTrainingActivity
       tags: [activities]
       summary: Update a timed activity
-      description: Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession. Switching away from StairMaster clears floorsClimbed and stepsClimbed.
+      description: Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession. Switching away from StairMaster clears floorsClimbed and stepsClimbed. Switching away from Swim clears distanceUnit.
       parameters:
         - name: id
           in: path
@@ -862,8 +864,401 @@ paths:
               schema:
                 type: string
 
+  /goals:
+    get:
+      operationId: listGoals
+      tags: [goals]
+      summary: Goals with current best and earliest qualifying performances
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      responses:
+        "200":
+          description: Signed-in athlete's goals and calculated progress
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Goal" } }
+        "400": { $ref: "#/components/responses/InvalidPerformance" }
+    post:
+      operationId: createGoal
+      tags: [goals]
+      summary: Set a goal
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalInput" }
+      responses:
+        "201":
+          description: Created goal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Goal" }
+        "400": { $ref: "#/components/responses/InvalidPerformance" }
+
+  /goals/{id}:
+    parameters:
+      - $ref: "#/components/parameters/PerformanceId"
+    patch:
+      operationId: updateGoal
+      tags: [goals]
+      summary: Change the target, reps or target date
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalUpdate" }
+      responses:
+        "200":
+          description: Updated goal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Goal" }
+        "400": { $ref: "#/components/responses/InvalidPerformance" }
+        "404": { $ref: "#/components/responses/MissingPerformance" }
+    delete:
+      operationId: deleteGoal
+      tags: [goals]
+      summary: Delete a goal without changing workouts or results
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/MissingPerformance" }
+
+  /results:
+    get:
+      operationId: listResults
+      tags: [goals]
+      summary: List personal results added by hand
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      responses:
+        "200":
+          description: Signed-in athlete's manual results
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PerformanceResult" } }
+        "400": { $ref: "#/components/responses/InvalidPerformance" }
+    post:
+      operationId: createResult
+      tags: [goals]
+      summary: Log a personal result without adding a workout
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PerformanceResultInput" }
+      responses:
+        "201":
+          description: Created result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PerformanceResult" }
+        "400": { $ref: "#/components/responses/InvalidPerformance" }
+
+  /results/{id}:
+    parameters:
+      - $ref: "#/components/parameters/PerformanceId"
+    patch:
+      operationId: updateResult
+      tags: [goals]
+      summary: Edit a result added by hand
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PerformanceResultUpdate" }
+      responses:
+        "200":
+          description: Updated result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PerformanceResult" }
+        "400": { $ref: "#/components/responses/InvalidPerformance" }
+        "404": { $ref: "#/components/responses/MissingPerformance" }
+    delete:
+      operationId: deleteResult
+      tags: [goals]
+      summary: Delete a result added by hand
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/MissingPerformance" }
+
+  /prs/performances:
+    get:
+      operationId: listPerformances
+      tags: [goals]
+      summary: Normalized workouts, sets and manual results for matching records
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      responses:
+        "200":
+          description: Signed-in athlete's performances through the requested local day
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Performance" } }
+        "400": { $ref: "#/components/responses/InvalidPerformance" }
+
+  /prs/runs:
+    get:
+      operationId: getRunPRs
+      tags: [goals]
+      summary: Longest run and fastest full times at the standard distances
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      responses:
+        "200":
+          description: Running records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunPRs" }
+        "400": { $ref: "#/components/responses/InvalidPerformance" }
+
+  /prs/lifts:
+    get:
+      operationId: getLiftPRs
+      tags: [goals]
+      summary: Heaviest sets, estimated one-rep max and logged session volume
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      responses:
+        "200":
+          description: Records by exercise
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/LiftPR" } }
+        "400": { $ref: "#/components/responses/InvalidPerformance" }
+
 components:
+  parameters:
+    Today:
+      name: today
+      in: query
+      description: Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+      schema: { type: string }
+    PerformanceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1, maximum: 2147483647 }
+  responses:
+    InvalidPerformance:
+      description: Invalid measure, value or date
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    MissingPerformance:
+      description: Goal or result not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
+    SwimDistanceUnit:
+      type: string
+      enum: [m, yd]
+      description: Whole meters or yards on a swim. Null means miles. Cleared on non-swims.
+
+    MeasureSport:
+      type: string
+      enum: [strength, run, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster]
+
+    MeasureMetric:
+      type: string
+      enum: [time, distance, duration, weight, floors, steps, carried_weight]
+
+    MeasureDetail:
+      type: string
+      enum: [ski-erg, ruck]
+
+    MeasureFields:
+      type: object
+      required: [sport, metric]
+      description: Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.
+      properties:
+        sport: { $ref: "#/components/schemas/MeasureSport" }
+        metric: { $ref: "#/components/schemas/MeasureMetric" }
+        activityDetail:
+          anyOf: [{ $ref: "#/components/schemas/MeasureDetail" }, { type: "null" }]
+        distanceMeters: { type: ["number", "null"], minimum: 0.01, maximum: 99999999.99, multipleOf: 0.01 }
+        exerciseName: { type: ["string", "null"], minLength: 1, maxLength: 150 }
+        reps: { type: ["integer", "null"], minimum: 1, maximum: 1000 }
+
+    PerformanceValue:
+      type: number
+      minimum: 0
+      maximum: 999999999.999
+      multipleOf: 0.001
+      description: Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.
+
+    GoalMatch:
+      type: object
+      required: [source, sourceId, date, value]
+      properties:
+        source: { type: string, enum: [run, lift, activity, result] }
+        sourceId: { type: integer }
+        date: { type: string }
+        value: { type: number }
+
+    GoalUpdate:
+      type: object
+      properties:
+        targetValue: { $ref: "#/components/schemas/PerformanceValue" }
+        targetDate: { type: ["string", "null"], description: "YYYY-MM-DD" }
+        reps: { type: integer, minimum: 1, maximum: 1000 }
+
+    GoalInput:
+      allOf:
+        - $ref: "#/components/schemas/MeasureFields"
+        - type: object
+          required: [targetValue]
+          properties:
+            targetValue: { $ref: "#/components/schemas/PerformanceValue" }
+            targetDate: { type: ["string", "null"], description: "YYYY-MM-DD" }
+
+    Goal:
+      allOf:
+        - $ref: "#/components/schemas/GoalInput"
+        - type: object
+          required: [id, createdAt, updatedAt, best, reached]
+          properties:
+            id: { type: integer }
+            createdAt: { type: string }
+            updatedAt: { type: string }
+            best:
+              anyOf: [{ $ref: "#/components/schemas/GoalMatch" }, { type: "null" }]
+            reached:
+              anyOf: [{ $ref: "#/components/schemas/GoalMatch" }, { type: "null" }]
+
+    PerformanceResultUpdate:
+      type: object
+      properties:
+        sport: { $ref: "#/components/schemas/MeasureSport" }
+        metric: { $ref: "#/components/schemas/MeasureMetric" }
+        activityDetail:
+          anyOf: [{ $ref: "#/components/schemas/MeasureDetail" }, { type: "null" }]
+        distanceMeters: { type: ["number", "null"], minimum: 0.01, maximum: 99999999.99, multipleOf: 0.01 }
+        exerciseName: { type: ["string", "null"], minLength: 1, maxLength: 150 }
+        reps: { type: ["integer", "null"], minimum: 1, maximum: 1000 }
+        value: { $ref: "#/components/schemas/PerformanceValue" }
+        date: { type: string, description: "YYYY-MM-DD, no later than today" }
+        notes: { type: ["string", "null"], maxLength: 2000 }
+
+    PerformanceResultInput:
+      allOf:
+        - $ref: "#/components/schemas/MeasureFields"
+        - type: object
+          required: [value, date]
+          properties:
+            value: { $ref: "#/components/schemas/PerformanceValue" }
+            date: { type: string, description: "YYYY-MM-DD, no later than today" }
+            notes: { type: ["string", "null"], maxLength: 2000 }
+
+    PerformanceResult:
+      allOf:
+        - $ref: "#/components/schemas/PerformanceResultInput"
+        - type: object
+          required: [id, createdAt, updatedAt]
+          properties:
+            id: { type: integer }
+            createdAt: { type: string }
+            updatedAt: { type: string }
+
+    Performance:
+      type: object
+      required: [sport, source, sourceId, date]
+      properties:
+        sport: { $ref: "#/components/schemas/MeasureSport" }
+        source: { type: string, enum: [run, lift, activity, result] }
+        sourceId: { type: integer }
+        date: { type: string }
+        activityDetail: { type: ["string", "null"] }
+        distanceMeters: { type: ["number", "null"] }
+        distanceUnit:
+          anyOf: [{ $ref: "#/components/schemas/SwimDistanceUnit" }, { type: "null" }]
+        duration: { type: ["number", "null"] }
+        weight: { type: ["number", "null"] }
+        reps: { type: ["integer", "null"] }
+        exerciseName: { type: ["string", "null"] }
+        floors: { type: ["integer", "null"] }
+        steps: { type: ["integer", "null"] }
+        carried_weight: { type: ["number", "null"] }
+        runType: { type: ["string", "null"] }
+        metric:
+          anyOf: [{ $ref: "#/components/schemas/MeasureMetric" }, { type: "null" }]
+        value: { type: ["number", "null"] }
+
+    RunPR:
+      type: object
+      required: [id, date, distanceMiles, durationSeconds, type, source, sourceId]
+      properties:
+        id: { type: integer }
+        date: { type: string }
+        distanceMiles: { type: number }
+        durationSeconds: { type: ["number", "null"] }
+        type: { type: string }
+        source: { type: string, enum: [run, result] }
+        sourceId: { type: integer }
+
+    RunPRs:
+      type: object
+      required: [longestRun, fastestDistances]
+      properties:
+        longestRun:
+          anyOf: [{ $ref: "#/components/schemas/RunPR" }, { type: "null" }]
+        fastestDistances:
+          type: array
+          items:
+            type: object
+            required: [label, targetMiles, run]
+            properties:
+              label: { type: string }
+              targetMiles: { type: number }
+              run:
+                anyOf: [{ $ref: "#/components/schemas/RunPR" }, { type: "null" }]
+
+    LiftSetPR:
+      type: object
+      required: [weightLbs, reps, date, sessionId, source, sourceId]
+      properties:
+        weightLbs: { type: number }
+        reps: { type: integer }
+        date: { type: string }
+        sessionId: { type: ["integer", "null"] }
+        source: { type: string, enum: [lift, result] }
+        sourceId: { type: integer }
+
+    LiftVolumePR:
+      type: object
+      required: [tonnage, date, sessionId, source, sourceId]
+      properties:
+        tonnage: { type: number }
+        date: { type: string }
+        sessionId: { type: integer }
+        source: { type: string, enum: [lift] }
+        sourceId: { type: integer }
+
+    LiftPR:
+      type: object
+      required: [exerciseName, maxWeight, best1RM, maxSessionTonnage]
+      properties:
+        exerciseName: { type: string }
+        maxWeight: { $ref: "#/components/schemas/LiftSetPR" }
+        best1RM:
+          allOf:
+            - $ref: "#/components/schemas/LiftSetPR"
+            - type: object
+              required: [estimated]
+              properties:
+                estimated: { type: number }
+        maxSessionTonnage:
+          anyOf: [{ $ref: "#/components/schemas/LiftVolumePR" }, { type: "null" }]
+
     HealthStatus:
       type: object
       required: [status]
@@ -958,6 +1353,8 @@ components:
         activityType: { type: string, enum: [cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
         activityDetail:
           anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
+        distanceUnit:
+          anyOf: [{ $ref: "#/components/schemas/SwimDistanceUnit" }, { type: "null" }]
         carriedWeightLbs: { type: ["number", "null"], minimum: 0.1, maximum: 500, multipleOf: 0.1, description: "Only stored for a ruck." }
         sportType:
           anyOf: [{ $ref: "#/components/schemas/SportType" }, { type: "null" }]
@@ -984,6 +1381,8 @@ components:
         activityType: { type: string, enum: [cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
         activityDetail:
           anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
+        distanceUnit:
+          anyOf: [{ $ref: "#/components/schemas/SwimDistanceUnit" }, { type: "null" }]
         carriedWeightLbs: { type: ["number", "null"], minimum: 0.1, maximum: 500, multipleOf: 0.1, description: "Only stored for a ruck." }
         sportType:
           anyOf: [{ $ref: "#/components/schemas/SportType" }, { type: "null" }]
@@ -1008,6 +1407,8 @@ components:
         activityType: { type: string, enum: [cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
         activityDetail:
           anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
+        distanceUnit:
+          anyOf: [{ $ref: "#/components/schemas/SwimDistanceUnit" }, { type: "null" }]
         carriedWeightLbs: { type: ["number", "null"], minimum: 0.1, maximum: 500, multipleOf: 0.1, description: "Only stored for a ruck." }
         sportType:
           anyOf: [{ $ref: "#/components/schemas/SportType" }, { type: "null" }]
@@ -1078,6 +1479,8 @@ components:
         activityType: { type: string }
         activityDetail:
           anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
+        distanceUnit:
+          anyOf: [{ $ref: "#/components/schemas/SwimDistanceUnit" }, { type: "null" }]
         carriedWeightLbs: { type: ["number", "null"], minimum: 0.1, maximum: 500, multipleOf: 0.1, description: "Only stored for a ruck." }
         sportType:
           anyOf: [{ $ref: "#/components/schemas/SportType" }, { type: "null" }]

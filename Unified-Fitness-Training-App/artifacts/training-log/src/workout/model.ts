@@ -1,13 +1,14 @@
 import { z } from "zod"
 import {
-  activityDetailSchema, activityLabel, formatActivityDistance, metersToMiles, plannedRunType, sportNames, sportSessions, sportTypeSchema,
-  stairStats, usesMeters, workoutTypes as types, type ActivityDetail, type SportsDetails,
+  activityDetailSchema, activityDistanceUnit, activityLabel, distanceToMiles, formatActivityDistance,
+  plannedRunType, sportNames, sportSessions, sportTypeSchema, stairStats, swimUnitSchema,
+  workoutTypes as types, type ActivityDetail, type SportsDetails,
 } from "@workspace/planning"
 import type { PlannedStart } from "../lib/plans.ts"
 import { plannedTargets } from "../lib/plan-links.ts"
 import {
   activityMeasurements, carriedWeightIssue, convertDistance, hasActivityDistance,
-  sportsPayload, stairIssue, stairPayload, stairValues,
+  sportsPayload, stairIssue, stairPayload, stairValues, swimUnit,
 } from "../lib/edit-session.ts"
 import type { LiftSessionDetail, PreviousLiftExercise, Run, TrainingActivity, TrainingProfile } from "@workspace/api-client-react"
 import { templateExercises, type WorkoutTemplate } from "../lib/workout-templates.ts"
@@ -46,6 +47,8 @@ export const draftSchema = z.object({
   sportName: z.string().max(40).nullable().default(null),
   sportSession: z.enum(sportSessions).nullable().default(null),
   activityDetail: activityDetailSchema.nullable().default(null),
+  distanceUnit: swimUnitSchema.default(null),
+  lookupSwimUnit: z.literal(true).optional(),
   carriedWeightLbs: z.string().default(""),
   floorsClimbed: z.string().default(""), stepsClimbed: z.string().default(""),
   distance: z.string(), runType: z.string(), treadmill: z.boolean(), incline: z.string(),
@@ -88,6 +91,8 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
   }
   const result: Workout = {
     id: randomUuid(), date: localDateInput(new Date(now)), sport, ...details,
+    distanceUnit: sport === "swimming" ? swimUnit(previousActivity) : null,
+    ...(sport === "swimming" && !previousActivity && { lookupSwimUnit: true as const }),
     carriedWeightLbs: details.activityDetail === "ruck" ? String(previousActivity?.carriedWeightLbs ?? "") : "",
     name: activityLabel(sport, details),
     startedAt: now, accumulatedMs: 0, exercises: [],
@@ -109,7 +114,8 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
     const previous = "run" in source ? source.run : source.activity
     const seconds = previous.durationSeconds ?? ("durationMinutes" in previous ? previous.durationMinutes * 60 : 0)
     const stairs = "activity" in source && sport === "stairmaster" ? stairStats(source.activity) : []
-    const distance = previous.distanceMiles ? formatActivityDistance(previous.distanceMiles, sport, details.activityDetail, String(previous.distanceMiles)) : ""
+    const distance = previous.distanceMiles ? formatActivityDistance(previous.distanceMiles, sport,
+      details.activityDetail, String(previous.distanceMiles), result.distanceUnit) : ""
     result.reference = [...stairs, distance, clock(seconds)].filter(Boolean).join(" · ")
   }
   if (source.plan) {
@@ -137,7 +143,8 @@ export function changeWorkoutDetail(workout: Workout, activityDetail: ActivityDe
   return {
     ...workout, activityDetail,
     name: workout.name === activityLabel(sport, workout) ? activityLabel(sport, { activityDetail }) : workout.name,
-    distance: convertDistance(workout.distance, usesMeters(sport, workout.activityDetail), usesMeters(sport, activityDetail)),
+    distance: convertDistance(workout.distance, activityDistanceUnit(sport, workout.activityDetail, workout.distanceUnit),
+      activityDistanceUnit(sport, activityDetail, workout.distanceUnit)),
     carriedWeightLbs: activityDetail === "ruck" ? workout.carriedWeightLbs : "",
   }
 }
@@ -208,11 +215,12 @@ export function finishIssue(w: Workout): string | null {
     }
     if (w.distance && hasActivityDistance(w.sport)) {
       const distance = Number(w.distance)
-      if (usesMeters(w.sport, w.activityDetail)) {
-        if (!/^\d+$/.test(w.distance) || distance <= 0 || metersToMiles(distance) > 999999.99)
-          return "Enter a positive whole number of meters."
+      const unit = activityDistanceUnit(w.sport, w.activityDetail, w.distanceUnit)
+      if (unit !== "mi") {
+        if (!/^\d+$/.test(w.distance) || distance <= 0 || distanceToMiles(distance, unit) > 999999.99)
+          return "Enter a positive whole number of " + (unit === "m" ? "meters." : "yards.")
       } else {
-        const decimals = w.sport === "run" ? 3 : w.sport === "skiing" ? 5 : 2
+        const decimals = w.sport === "run" ? 3 : w.sport === "skiing" || w.sport === "swimming" ? 5 : 2
         if (!new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`).test(w.distance) || distance <= 0 || distance >= 100000)
           return `Use a positive distance with up to ${decimals} decimals.`
       }

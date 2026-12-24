@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, lte, or, sum } from "drizzle-orm";
 import { db, deviceActivitiesTable as receipts, deviceConnectionsTable as connections, deviceDownloadsTable as downloads } from "@workspace/db";
-import { normalizeDeviceSession, recordedStart, storedMiles, type DeviceProvider, type DeviceSession } from "@workspace/devices";
+import { deviceDistanceUnit, normalizeDeviceSession, recordedStart, storedMiles, type DeviceProvider, type DeviceSession } from "@workspace/devices";
 import { activityLabel, formatActivityDistance } from "@workspace/planning";
 import { KeyUnavailable, seal, unseal } from "./device-credentials";
 import { disconnectProvider, fetchWorkouts, ProviderError, type Credentials } from "./device-providers";
@@ -33,7 +33,7 @@ export async function disconnectDevice(userId: number, provider: DeviceProvider)
 function label(session: DeviceSession) {
   const miles = storedMiles(session);
   const name = activityLabel(session.sport!, session);
-  return (miles ? formatActivityDistance(miles, session.sport!, session.activityDetail) + " " : "") +
+  return (miles ? formatActivityDistance(miles, session.sport!, session.activityDetail, undefined, deviceDistanceUnit(session)) + " " : "") +
     (session.sport === "run" ? "run" : name);
 }
 

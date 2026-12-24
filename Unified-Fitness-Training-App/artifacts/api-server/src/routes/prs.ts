@@ -1,165 +1,110 @@
 import { Router, type IRouter } from "express";
-import { desc, eq } from "drizzle-orm";
-import { db, runsTable, liftSetsTable, exercisesTable, liftSessionsTable } from "@workspace/db";
+import type { LiftPR, LiftSetPR, LiftVolumePR, RunPR, RunPRs } from "@workspace/api-zod";
+import {
+  benchmarks, bestPerformance, exerciseKey, metersToMiles, type Measure, type Performance,
+} from "@workspace/planning";
+import { loadPerformances, performanceDay, readLiftSets, readResults } from "../lib/performances";
 
 const router: IRouter = Router();
+const invalidToday = { error: "Use a valid local day for today." };
 
-// ─── Standard race distances ───────────────────────────────────────────────────
-
-const STANDARD_DISTANCES = [
-  { label: "1 Mile",        targetMiles: 1.0,    toleranceMiles: 0.06 },
-  { label: "2 Mile",        targetMiles: 2.0,    toleranceMiles: 0.1  },
-  { label: "5K",            targetMiles: 3.107,  toleranceMiles: 0.2  },
-  { label: "10K",           targetMiles: 6.214,  toleranceMiles: 0.35 },
-  { label: "Half Marathon", targetMiles: 13.109, toleranceMiles: 0.6  },
-  { label: "Marathon",      targetMiles: 26.219, toleranceMiles: 0.8  },
-] as const;
-
-// ─── GET /prs/runs ─────────────────────────────────────────────────────────────
-
-router.get("/prs/runs", async (req, res): Promise<void> => {
-  const allRuns = await db.select().from(runsTable).where(eq(runsTable.userId, req.userId)).orderBy(desc(runsTable.date));
-
-  if (allRuns.length === 0) {
-    res.json({
-      longestRun: null,
-      fastestDistances: STANDARD_DISTANCES.map((d) => ({ label: d.label, targetMiles: d.targetMiles, run: null })),
-    });
-    return;
-  }
-
-  // Longest run by distance
-  const longestRun = allRuns.reduce((best, r) =>
-    parseFloat(String(r.distanceMiles)) > parseFloat(String(best.distanceMiles)) ? r : best,
-  );
-
-  // Fastest at each standard distance (minimum durationSeconds within tolerance band)
-  const fastestDistances = STANDARD_DISTANCES.map(({ label, targetMiles, toleranceMiles }) => {
-    const candidates = allRuns.filter((r) => {
-      const dist = parseFloat(String(r.distanceMiles));
-      return dist >= targetMiles - toleranceMiles && dist <= targetMiles + toleranceMiles;
-    });
-    if (candidates.length === 0) return { label, targetMiles, run: null };
-
-    const fastest = candidates.reduce((best, r) =>
-      r.durationSeconds < best.durationSeconds ? r : best,
-    );
-    return {
-      label,
-      targetMiles,
-      run: {
-        id: fastest.id,
-        date: fastest.date,
-        durationSeconds: fastest.durationSeconds,
-        distanceMiles: parseFloat(String(fastest.distanceMiles)),
-        type: fastest.type,
-      },
-    };
-  });
-
-  res.json({
-    longestRun: {
-      id: longestRun.id,
-      date: longestRun.date,
-      distanceMiles: parseFloat(String(longestRun.distanceMiles)),
-      durationSeconds: longestRun.durationSeconds,
-      type: longestRun.type,
-    },
-    fastestDistances,
-  });
+router.get("/prs/performances", async (req, res) => {
+  const today = performanceDay(req.query.today);
+  if (!today) return res.status(400).json(invalidToday);
+  return res.json(await loadPerformances(req.userId, today));
 });
 
-// ─── GET /prs/lifts ────────────────────────────────────────────────────────────
+router.get("/prs/runs", async (req, res) => {
+  const today = performanceDay(req.query.today);
+  if (!today) return res.status(400).json(invalidToday);
+  const entries = await loadPerformances(req.userId, today, ["run"]);
 
-router.get("/prs/lifts", async (req, res): Promise<void> => {
-  // Single joined query: sets → exercises → sessions
-  const rows = await db
-    .select({
-      exerciseName: exercisesTable.exerciseName,
-      sessionId: liftSessionsTable.id,
-      sessionDate: liftSessionsTable.date,
-      setId: liftSetsTable.id,
-      weightLbs: liftSetsTable.weightLbs,
-      reps: liftSetsTable.reps,
-    })
-    .from(liftSetsTable)
-    .innerJoin(exercisesTable, eq(liftSetsTable.exerciseId, exercisesTable.id))
-    .innerJoin(liftSessionsTable, eq(exercisesTable.sessionId, liftSessionsTable.id))
-    .where(eq(liftSessionsTable.userId, req.userId));
+  const record = (metric: "distance" | "time", distanceMeters?: number): RunPR | null => {
+    const best = bestPerformance({ sport: "run", metric, distanceMeters }, entries, today);
+    if (!best || (best.source !== "run" && best.source !== "result")) return null;
+    const entry = entries.find(p => p.source === best.source && p.sourceId === best.sourceId)!;
+    return {
+      id: best.sourceId, date: best.date, source: best.source, sourceId: best.sourceId,
+      distanceMiles: metersToMiles(metric === "distance" ? best.value : entry.distanceMeters!),
+      durationSeconds: metric === "time" ? best.value : entry.duration ?? null,
+      type: entry.runType ?? "Added by hand",
+    };
+  };
 
-  if (rows.length === 0) {
-    res.json([]);
-    return;
+  const records: RunPRs = {
+    longestRun: record("distance"),
+    fastestDistances: benchmarks.filter(b => b.sport === "run").map(({ label, meters }) => ({
+      label, targetMiles: metersToMiles(meters), run: record("time", meters),
+    })),
+  };
+  return res.json(records);
+});
+
+type LiftEntry = Performance & {
+  source: "lift" | "result"; exerciseName: string; reps: number; weight: number; createdAt: Date;
+};
+
+function liftRecord(entries: LiftEntry[], today: string): LiftPR {
+  // Chronological order preserves the first date on ties and the last spelling.
+  entries.sort((a, b) => a.date.localeCompare(b.date) || +a.createdAt - +b.createdAt);
+  const exerciseName = entries.at(-1)!.exerciseName.trim();
+  const measure: Measure = { sport: "strength", metric: "weight", exerciseName, reps: 1 };
+  const best = bestPerformance(measure, entries, today)!;
+  // For a bodyweight-only exercise the record is the highest rep count.
+  const match = best.value === 0 ? bestPerformance(measure, entries, today, 0)! : best;
+  const max = entries.find(s => s.source === match.source && s.sourceId === match.sourceId &&
+    (best.value === 0 ? s.reps : s.weight) === match.value)!;
+  const set = (entry: LiftEntry): LiftSetPR => ({
+    source: entry.source, sourceId: entry.sourceId, sessionId: entry.source === "lift" ? entry.sourceId : null,
+    weightLbs: entry.weight, reps: entry.reps, date: entry.date,
+  });
+  const estimated = (entry: LiftEntry) => entry.weight * (1 + entry.reps / 30);
+  let strongest = best.value === 0 ? max : entries[0]!;
+  const volumes = new Map<number, LiftVolumePR>();
+  for (const entry of entries) {
+    if (estimated(entry) > estimated(strongest)) strongest = entry;
+    if (entry.source !== "lift") continue;
+    const { sourceId, date } = entry;
+    const session = volumes.get(sourceId) ?? { source: "lift", sourceId, sessionId: sourceId, date, tonnage: 0 };
+    session.tonnage += entry.weight * entry.reps;
+    volumes.set(sourceId, session);
   }
-
-  // Group by exercise name
-  const byExercise = new Map<string, typeof rows>();
-  for (const row of rows) {
-    if (!byExercise.has(row.exerciseName)) byExercise.set(row.exerciseName, []);
-    byExercise.get(row.exerciseName)!.push(row);
+  let volume: LiftVolumePR | null = null;
+  for (const session of volumes.values()) {
+    if (!volume || session.tonnage > volume.tonnage) volume = session;
   }
+  return {
+    exerciseName, maxWeight: set(max),
+    best1RM: { ...set(strongest), estimated: Math.round(estimated(strongest)) },
+    maxSessionTonnage: volume && { ...volume, tonnage: Math.round(volume.tonnage) },
+  };
+}
 
-  const result: unknown[] = [];
-
-  for (const [exerciseName, sets] of byExercise) {
-    // Max weight lifted in a single set
-    let maxWeightRow = sets[0]!;
-    for (const s of sets) {
-      if (parseFloat(String(s.weightLbs)) > parseFloat(String(maxWeightRow.weightLbs))) {
-        maxWeightRow = s;
-      }
-    }
-
-    // Best estimated 1RM — Epley: weight × (1 + reps / 30)
-    let best1RMRow = sets[0]!;
-    let best1RMValue = parseFloat(String(sets[0]!.weightLbs)) * (1 + sets[0]!.reps / 30);
-    for (const s of sets) {
-      const est = parseFloat(String(s.weightLbs)) * (1 + s.reps / 30);
-      if (est > best1RMValue) {
-        best1RMValue = est;
-        best1RMRow = s;
-      }
-    }
-
-    // Best single-session tonnage for this exercise
-    const sessionTonnage = new Map<number, { tonnage: number; date: string }>();
-    for (const s of sets) {
-      const prev = sessionTonnage.get(s.sessionId) ?? { tonnage: 0, date: s.sessionDate };
-      prev.tonnage += parseFloat(String(s.weightLbs)) * s.reps;
-      sessionTonnage.set(s.sessionId, prev);
-    }
-    let maxTonnageSessId = sets[0]!.sessionId;
-    let maxTonnageValue = 0;
-    for (const [sid, { tonnage }] of sessionTonnage) {
-      if (tonnage > maxTonnageValue) { maxTonnageValue = tonnage; maxTonnageSessId = sid; }
-    }
-    const maxTonnageSess = sessionTonnage.get(maxTonnageSessId)!;
-
-    result.push({
-      exerciseName,
-      maxWeight: {
-        weightLbs: parseFloat(String(maxWeightRow.weightLbs)),
-        reps: maxWeightRow.reps,
-        date: maxWeightRow.sessionDate,
-        sessionId: maxWeightRow.sessionId,
-      },
-      best1RM: {
-        estimated: Math.round(best1RMValue),
-        weightLbs: parseFloat(String(best1RMRow.weightLbs)),
-        reps: best1RMRow.reps,
-        date: best1RMRow.sessionDate,
-        sessionId: best1RMRow.sessionId,
-      },
-      maxSessionTonnage: {
-        tonnage: Math.round(maxTonnageValue),
-        date: maxTonnageSess.date,
-        sessionId: maxTonnageSessId,
-      },
+router.get("/prs/lifts", async (req, res) => {
+  const today = performanceDay(req.query.today);
+  if (!today) return res.status(400).json(invalidToday);
+  const [sets, manual] = await Promise.all([
+    readLiftSets(req.userId, today), readResults(req.userId, today, ["strength"]),
+  ]);
+  const groups = new Map<string, LiftEntry[]>();
+  function add(entry: LiftEntry) {
+    const key = exerciseKey(entry.exerciseName);
+    if (!key || entry.reps < 1) return;
+    const group = groups.get(key) ?? [];
+    group.push(entry);
+    groups.set(key, group);
+  }
+  for (const set of sets) {
+    add({ ...set, sport: "strength", source: "lift", weight: Number(set.weight) });
+  }
+  for (const { id, date, createdAt, value, reps, exerciseName } of manual) {
+    if (exerciseName && reps) add({
+      sport: "strength", metric: "weight", exerciseName, reps, weight: value, value,
+      source: "result", sourceId: id, date, createdAt,
     });
   }
-
-  result.sort((a: any, b: any) => a.exerciseName.localeCompare(b.exerciseName));
-  res.json(result);
+  const records = [...groups.values()].map(entries => liftRecord(entries, today));
+  return res.json(records.sort((a, b) => a.exerciseName.localeCompare(b.exerciseName)));
 });
 
 export default router;

@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react"
-import { canImport, storedMiles, type DeviceSession, type DeviceSport, type ReviewRow } from "@workspace/devices"
+import { canImport, deviceDistanceUnit, storedMiles, type DeviceSession, type DeviceSport, type ReviewRow } from "@workspace/devices"
 import { activityLabel, detailOptions, formatActivityDistance } from "@workspace/planning"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { SportsFields } from "@/components/sports-fields"
@@ -24,7 +24,7 @@ export function DeviceReviewRow({ row, disabled, onChange, batch }: Props) {
     <span className="block break-words text-sm font-semibold">{title}</span>
     <span className="block text-xs text-muted-foreground">
       {row.date} · {formatWorkoutDuration(row.durationSeconds)}
-      {miles ? " · " + formatActivityDistance(miles, row.sport ?? "", row.activityDetail, String(miles)) : ""}
+      {miles ? " · " + formatActivityDistance(miles, row.sport ?? "", row.activityDetail, String(miles), deviceDistanceUnit(row)) : ""}
     </span>
   </span>
   if (!onChange) return summary

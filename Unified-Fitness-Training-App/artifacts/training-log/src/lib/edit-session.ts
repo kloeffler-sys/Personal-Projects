@@ -1,7 +1,10 @@
 import type {
   LiftSessionDetail, LiftSessionReplacement, Run, RunInput, TrainingActivity, TrainingActivityInput,
 } from "@workspace/api-client-react"
-import { detailOptions, metersToMiles, milesToMeters, sportsPayload, usesMeters, type ActivityDetail, type SportsDetails } from "@workspace/planning"
+import {
+  activityDistanceUnit, detailOptions, distanceToMiles, milesToDistance, sportsPayload,
+  type ActivityDetail, type ActivityDistanceUnit, type SportsDetails, type SwimUnit,
+} from "@workspace/planning"
 import { deviceMarker } from "@workspace/devices"
 
 export type EditKind = "run" | "lift" | "activity"
@@ -125,9 +128,13 @@ export function hasActivityDistance(sport: string) {
 
 // The input always holds the displayed unit. Convert at a unit switch and
 // at the API boundary, never just relabel an existing value.
-export function convertDistance(value: string, fromMeters: boolean, toMeters: boolean) {
-  if (!value || fromMeters === toMeters || !Number.isFinite(Number(value))) return value
-  return String(toMeters ? milesToMeters(Number(value)) : metersToMiles(Number(value)))
+export function convertDistance(value: string, from: ActivityDistanceUnit, to: ActivityDistanceUnit) {
+  if (!value || from === to || !Number.isFinite(Number(value))) return value
+  return String(milesToDistance(distanceToMiles(Number(value), from), to))
+}
+
+export function swimUnit(previous?: { distanceUnit?: SwimUnit }): SwimUnit {
+  return previous ? previous.distanceUnit ?? null : "m"
 }
 
 export function carriedWeightIssue(value: string) {
@@ -138,6 +145,7 @@ export function carriedWeightIssue(value: string) {
 
 type ActivityMeasures = {
   activityDetail?: ActivityDetail | null
+  distanceUnit?: SwimUnit
   carriedWeightLbs?: string
   distance: number | string
 }
@@ -146,22 +154,25 @@ export function activityMeasurements(sport: string, values: ActivityMeasures) {
   const options = detailOptions(sport)
   const activityDetail = options.find(option => option.value === values.activityDetail)?.value ?? null
   const distance = values.distance === "" || !hasActivityDistance(sport) ? null : Number(values.distance)
+  const unit = activityDistanceUnit(sport, activityDetail, values.distanceUnit)
   return {
+    ...(sport === "swimming" && values.distanceUnit !== undefined && { distanceUnit: values.distanceUnit }),
     ...(options.length > 0 && { activityDetail }),
     ...(activityDetail === "ruck" && { carriedWeightLbs: values.carriedWeightLbs ? Number(values.carriedWeightLbs) : null }),
-    distanceMiles: distance != null && usesMeters(sport, activityDetail) ? metersToMiles(distance) : distance,
+    distanceMiles: distance == null ? null : distanceToMiles(distance, unit),
   }
 }
 
 export function activityValues(activity: TrainingActivity) {
+  const unit = activityDistanceUnit(activity.activityType, activity.activityDetail, activity.distanceUnit)
   return {
     ...sportsPayload(activity),
     ...stairValues(activity),
     activityDetail: activity.activityDetail ?? null,
     carriedWeightLbs: String(activity.carriedWeightLbs ?? ""),
     date: activity.date,
-    distance: activity.distanceMiles == null ? "" as const : usesMeters(activity.activityType, activity.activityDetail)
-      ? milesToMeters(activity.distanceMiles) : activity.distanceMiles,
+    distanceUnit: activity.distanceUnit,
+    distance: activity.distanceMiles == null ? "" as const : milesToDistance(activity.distanceMiles, unit),
     rpe: activity.rpe ?? "" as const,
     competition: activity.competition ?? false,
     ...splitDuration(activity.durationSeconds, activity.durationMinutes), notes: importInfo(activity).notes,

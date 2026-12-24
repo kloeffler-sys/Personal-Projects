@@ -87,6 +87,10 @@ export async function testDeviceSync(parent, { pool, api, a, b, outfile }) {
       assert.equal((await run(fake)).skipped, true);
       const runs = await (await a("runs")).json();
       assert.equal(runs.length, 1);
+      const changes = await (await a("devices/status?after=0")).json();
+      assert.deepEqual(changes.imported, [{ source: "run", sourceId: runs[0].id, importedAt: changes.latestImportAt }]);
+      assert.deepEqual((await (await a("devices/status")).json()).imported, []);
+      assert.deepEqual((await (await b("devices/status?after=0")).json()).imported, []);
       const {items} = await (await a("devices/review")).json();
       assert.equal(items[0].reason, "choose_activity");
       assert.deepEqual((await (await b("devices/review")).json()).items, []);
@@ -105,6 +109,38 @@ export async function testDeviceSync(parent, { pool, api, a, b, outfile }) {
       });
       assert.equal(fault.failed, true);
       assert.equal(fault.added.length, 1);
+    });
+    await t.test("watch preview and review additions share a private cursor for goal notices", async () => {
+      const status = async after => (await (await a("devices/status?after=" + after)).json());
+      const before = await status(0);
+      assert.equal((await a("devices/status?after=invalid")).status, 400);
+      const pending = { ...entry, sport: null, sportLabel: "Unknown", distanceMeters: 400,
+        sourceId: "pool", startTime: "2026-12-11T15:00:00Z", durationSeconds: 355 };
+      await api.db.transaction(tx => api.deviceLog.saveDeviceActivity(tx, user, "garmin", pending));
+      const [item] = (await (await a("devices/review")).json()).items;
+      assert.deepEqual((await status(before.latestImportAt)).imported, []);
+      const preview = { ...entry, sourceId: "lift", sport: "strength", startTime: "2026-12-11T16:00:00Z" };
+      assert.equal((await (await post(a, "garmin/import", { session: preview })).json()).added, true);
+      const first = await status(before.latestImportAt);
+      assert.equal(first.imported.length, 1);
+      assert.equal(first.imported[0].source, "lift");
+      assert.equal((await (await post(a, "garmin/import", { session: preview })).json()).added, false);
+      assert.deepEqual((await status(first.latestImportAt)).imported, []);
+      const target = await a("goals?today=2026-12-11", { method: "POST", body: JSON.stringify({
+        sport: "swimming", metric: "time", distanceMeters: 400, targetValue: 360,
+      }) });
+      assert.equal(target.status, 201);
+      const { id } = await target.json();
+      assert.equal((await post(a, "review/" + item.id, { action: "add", sport: "swimming" })).status, 204);
+      const second = await status(first.latestImportAt);
+      assert.ok(second.latestImportAt > first.latestImportAt);
+      const [goal] = await (await a("goals?today=2026-12-11")).json();
+      assert.deepEqual(second.imported, [{ source: "activity", sourceId: goal.reached.sourceId, importedAt: second.latestImportAt }]);
+      assert.deepEqual((await status(before.latestImportAt)).imported, [...first.imported, ...second.imported]);
+      assert.deepEqual((await (await b("devices/status?after=0")).json()).imported, []);
+      for (const path of ["goals/" + id, "training-activities/" + goal.reached.sourceId, "lift-sessions/" + first.imported[0].sourceId]) {
+        assert.equal((await a(path, { method: "DELETE" })).status, 204);
+      }
     });
     await t.test("backoff tops out at six hours, honors Retry-After, and keeps the cursor on renewal", async () => {
       const fail = code => run(async () => { throw new ProviderError(code, code === "rate_limit" ? 500000 : undefined); });

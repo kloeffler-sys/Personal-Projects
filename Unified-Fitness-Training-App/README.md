@@ -40,7 +40,10 @@ For Rowing, Skiing, Hike/Ruck, Conditioning and Mobility, leave **Type** on **An
 
 - [Workout → History](http://127.0.0.1:5173/workout?tab=history) combines every activity in date order. Select an activity or search by activity, type, exercise, workout, date or notes. Searching for either “Yoga” or “Mobility” finds a yoga session. Open a row for details, **Edit** or a confirmed delete. **View sets** opens a strength session. Use **Repeat** to start a fresh version. While the timer is active, you can browse past workouts and return to the current session without replacing it.
 - [Progress → Trends](http://127.0.0.1:5173/progress) has an activity dropdown and a timeframe. Running and strength show all-time totals above weekly mileage and volume. The strength exercise filter changes the tonnage chart. Weekly targets count every strength workout, including unweighted sessions. Other activities show totals for the selected weeks. **By type** compares types when you log more than one for an activity. **Plans** stays separate.
-- [PRs](http://127.0.0.1:5173/prs) offers nine activities. Running keeps its distance benchmarks and strength shows records by exercise. Other endurance sessions show longest duration, farthest recorded distance and best full-session average speed, or pace per 100 yards for swimming and per 500 meters for rowing. Hike/Ruck includes **Heaviest ruck**. SkiErg sessions count toward Skiing time but are excluded from its farthest and fastest records. Speed and pace need a recorded distance. Conditioning, Sports, Mobility and Sauna are available in logging, history and trends and have no PR categories.
+- [PRs & Goals](http://127.0.0.1:5173/prs) shows open goals across nine activities. Choose an activity in **Records** to see personal bests and set a target. The earliest qualifying effort reaches the goal. Editing or deleting that effort recalculates it. Strength uses real sets at the requested reps or more. Enter 0 lb for a bodyweight rep goal.
+- **Add a result** records a past race, split or lift without creating a workout. It affects records and goals only. Use **Results you added** to edit it later. Training totals, calendars, history and exports are unchanged.
+- Distance records use the whole effort. The maximum shortfall is 1% (0.5% for Swim, Rowing and SkiErg) and the maximum overage is 6.5%. An older run more than 1% short may drop off the records list. SkiErg has separate benchmarks and rucks count toward both ruck and general hiking goals.
+- Swim distance can be entered in meters, yards or miles. The app remembers the last swim’s unit and converts the number when you switch. Older swims and unfinished drafts keep miles. Imports use meters. Pace is per 100 m for meter swims and per 100 yd otherwise. Planned distances and combined totals stay in miles.
 
 ### At a glance
 
@@ -215,10 +218,16 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0010_stair_climbing
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0011_cross_training.sql
 ```
 
-- At 0011, **apply [0012](lib/db/migrations/0012_device_sync.sql) before starting this version**. This creates per-athlete watch connections, import receipts and COROS download reservations. Reconnect any temporary connections once after upgrading.
+- At 0011, apply [0012](lib/db/migrations/0012_device_sync.sql). This creates per-athlete watch connections, import receipts and COROS download reservations. Reconnect any temporary connections once after upgrading.
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0012_device_sync.sql
+```
+
+- At 0012, **apply [0013](lib/db/migrations/0013_goals.sql) before starting this version**. This adds athlete goals and hand-entered results, plus an optional unit on swims. It leaves existing workouts unchanged.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0013_goals.sql
 ```
 
 For older logs, follow the account upgrade below.
@@ -245,6 +254,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0010_stair_climbing.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0011_cross_training.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0012_device_sync.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0013_goals.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

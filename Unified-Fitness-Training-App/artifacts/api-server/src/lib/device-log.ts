@@ -118,9 +118,14 @@ async function saveOrReview(tx: Tx, receipt: Receipt, session: DeviceSession, co
     if (!saved) [saved] = await readLog(tx, userId, { kind, clientSessionId });
   }
   if (!saved || !kind) throw new Error("Workout could not be confirmed.");
+  // lockLog serializes writes per athlete, including reviewed rows created long
+  // before they were accepted. Give only new workouts a distinct import time so
+  // a later sync of a previously imported file cannot repeat a goal notice.
+  const importedAt = inserted ? sql`greatest(date_trunc('milliseconds', clock_timestamp()),
+    (select max(imported_at) + interval '1 millisecond' from device_activities where user_id = ${userId}))` : null;
   await tx.update(receipts).set({
     state: "imported", reason: null, summary: null, workoutKind: kind, workoutId: saved.id,
-    importedAt: new Date(), workoutUpdatedAt: saved.updatedAt,
+    importedAt, workoutUpdatedAt: saved.updatedAt,
   }).where(owned(receipt));
   return inserted ? "imported" as const : "existing" as const;
 }

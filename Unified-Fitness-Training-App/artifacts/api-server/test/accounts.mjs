@@ -15,7 +15,7 @@ export async function testUpgrade(t, pool) {
       const sql = await readFile(migration, "utf8");
       for (const table of parents) await db.query("ALTER TABLE " + table + " DROP COLUMN user_id");
       await db.query(`
-        DROP TABLE device_downloads, device_activities, device_connections, user_sessions, users;
+        DROP TABLE goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
         ALTER TABLE training_profile ADD COLUMN id integer PRIMARY KEY DEFAULT 1;
         ALTER TABLE strava_tokens ADD CONSTRAINT strava_tokens_athlete_id_unique UNIQUE(athlete_id);
         ALTER TABLE runs ADD CONSTRAINT runs_strava_id_unique UNIQUE(strava_id);
@@ -119,6 +119,28 @@ export async function testUpgrade(t, pool) {
     await pool.query(sql);
     await pool.query(sql);
     assert.deepEqual(await snapshot(), original);
+  });
+
+  await t.test("0013 preserves legacy miles and existing goals and results on rerun", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0013_goals.sql", import.meta.url), "utf8");
+    await pool.query("ALTER TABLE training_activities DROP COLUMN distance_unit");
+    const rows = async table => (await pool.query("SELECT * FROM " + table + " ORDER BY id")).rows;
+    const original = await rows("training_activities");
+    await pool.query(sql);
+    const expected = original.map(row => ({ ...row, distance_unit: null }));
+    assert.deepEqual(await rows("training_activities"), expected);
+    await pool.query(`
+      INSERT INTO goals(user_id, sport, metric, target_value, distance_meters)
+        SELECT id, 'swimming', 'time', 360, 400 FROM users;
+      INSERT INTO performance_results(user_id, sport, metric, value, date, notes)
+        SELECT id, 'run', 'distance', 35405.568, '2025-01-01', 'Legacy race' FROM users
+    `);
+    const goals = await rows("goals");
+    const results = await rows("performance_results");
+    await pool.query(sql);
+    assert.deepEqual(await rows("training_activities"), expected);
+    assert.deepEqual(await rows("goals"), goals);
+    assert.deepEqual(await rows("performance_results"), results);
   });
 }
 

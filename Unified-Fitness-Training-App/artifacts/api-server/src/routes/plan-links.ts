@@ -23,7 +23,7 @@ export async function withOutcomes(userId: number, planId: number, programming: 
     run: { id: runs.id, date: runs.date, seconds: runs.durationSeconds, miles: runs.distanceMiles },
     activity: {
       id: activities.id, date: activities.date, seconds: activities.durationSeconds,
-      minutes: activities.durationMinutes, miles: activities.distanceMiles,
+      minutes: activities.durationMinutes, miles: activities.distanceMiles, distanceUnit: activities.distanceUnit,
       activityType: activities.activityType, activityDetail: activities.activityDetail,
     },
     lift: { id: lifts.id, date: lifts.date, seconds: lifts.durationSeconds },
@@ -50,6 +50,7 @@ export async function withOutcomes(userId: number, planId: number, programming: 
     else if (activity) outcomes.set(sessionId, { status, skipReason: null, workout: {
       kind: "activity", workoutId: activity.id, date: activity.date, durationSeconds: activity.seconds ?? activity.minutes * 60,
       activityType: activity.activityType, activityDetail: activity.activityDetail,
+      ...(activity.distanceUnit && { distanceUnit: activity.distanceUnit }),
       distanceMiles: activity.miles == null ? null : Number(activity.miles),
     } });
   }

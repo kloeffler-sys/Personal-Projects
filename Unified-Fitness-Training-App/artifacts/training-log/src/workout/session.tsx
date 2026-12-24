@@ -1,8 +1,11 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useLocation, useSearch } from "wouter"
 import { useQueryClient } from "@tanstack/react-query"
-import { createLiftSession, createRun, createTrainingActivity } from "@workspace/api-client-react"
-import { activityLabel, usesMeters } from "@workspace/planning"
+import {
+  createLiftSession, createRun, createTrainingActivity, getListTrainingActivitiesQueryKey, useListTrainingActivities,
+} from "@workspace/api-client-react"
+import { activityDistanceUnit, activityLabel, distanceToMiles, swimPaceSeconds } from "@workspace/planning"
+import { ActivityDistance } from "@/components/activity-distance"
 import { AlertTriangle, Check, Pause, Play, Trash2 } from "lucide-react"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { CarriedWeight } from "@/components/carried-weight"
@@ -16,7 +19,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { linkAfterSave } from "@/lib/plans"
 import { sportColor } from "@/lib/calendar-categories"
-import { hasActivityDistance } from "@/lib/edit-session"
+import { hasActivityDistance, swimUnit } from "@/lib/edit-session"
+import { checkReached } from "@/lib/goal-notice"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { cn, formatTonnage } from "@/lib/utils"
 import { changeWorkoutDetail, changeWorkoutSportDetails, finishIssue, finishPayload, toggleTimer, totals, type Workout } from "./model"
@@ -38,21 +42,22 @@ function ActivityFields({ workout, update }: Props) {
 }
 
 function Distance({ workout, update }: Props) {
-  const meters = usesMeters(workout.sport, workout.activityDetail)
-  return <label className="block space-y-2 text-sm font-medium">
-    <span>Distance ({meters ? "m" : "mi"}){workout.sport !== "run" && <span className="text-muted-foreground"> · optional</span>}</span>
-    <Input className="h-12 text-base font-mono tabular-nums" inputMode={meters ? "numeric" : "decimal"}
-      placeholder={meters ? "0" : "0.00"} value={workout.distance}
-      onChange={e => update({ ...workout, distance: e.target.value })} />
-  </label>
+  return <ActivityDistance timed sport={workout.sport} activityDetail={workout.activityDetail}
+    distanceUnit={workout.distanceUnit} distance={workout.distance}
+    onChange={(distance, distanceUnit) => update({ ...workout, distance, distanceUnit, lookupSwimUnit: undefined })} />
 }
 
 function Endurance({ workout, update }: Props) {
   const seconds = useElapsed(workout)
   const distance = Number(workout.distance)
-  const meters = usesMeters(workout.sport, workout.activityDetail)
-  const pace = distance > 0 ? Math.round(seconds * (meters ? 500 : 1) / distance) : 0
+  const unit = activityDistanceUnit(workout.sport, workout.activityDetail, workout.distanceUnit)
+  const swim = workout.sport === "swimming"
+  const meters = unit === "m"
+  const speed = seconds > 0 ? 3600 * distanceToMiles(distance, unit) / seconds : 0
+  const pace = distance > 0 && seconds > 0 ? swim ? swimPaceSeconds(speed, workout.distanceUnit)
+    : Math.round(seconds * (meters ? 500 : 1) / distance) : 0
   const run = workout.sport === "run"
+  const paceUnit = swim ? (meters ? "/100 m" : "/100 yd") : meters ? "/500 m" : run ? "/mi" : null
   const runTypes = ["Easy", "Tempo", "Interval", "Long Run", "Race", "Trail", "Other"]
   return <section className={cn(panel, "space-y-5 p-5 sm:p-6")}>
     <div className="flex items-center gap-3">
@@ -62,13 +67,13 @@ function Endurance({ workout, update }: Props) {
       </div>
     </div>
     <ActivityFields workout={workout} update={update} />
-    {hasActivityDistance(workout.sport) && <div className="flex items-end gap-4">
+    {hasActivityDistance(workout.sport) && <div className={cn("flex items-end gap-4", swim && "max-sm:flex-col max-sm:items-stretch")}>
       <div className="min-w-0 flex-1"><Distance workout={workout} update={update} /></div>
-      {(run || meters || workout.sport === "cycling") && <div className="min-w-28 pb-1">
-        <div className={caption}>{run || meters ? "Avg pace" : "Avg speed"}</div>
+      {(paceUnit || workout.sport === "cycling") && <div className="min-w-28 pb-1">
+        <div className={caption}>{paceUnit ? "Avg pace" : "Avg speed"}</div>
         <div className="mt-1 font-mono tabular-nums text-lg font-bold">{distance > 0 && seconds > 0
-          ? run || meters ? `${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, "0")}` : (3600 * distance / seconds).toFixed(1)
-          : "—"} <span className="text-xs text-muted-foreground">{meters ? "/500 m" : run ? "/mi" : "mph"}</span></div>
+          ? paceUnit ? `${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, "0")}` : speed.toFixed(1)
+          : "—"} <span className="text-xs text-muted-foreground">{paceUnit ?? "mph"}</span></div>
       </div>}
     </div>}
     <div className="grid gap-4 sm:grid-cols-2">
@@ -97,6 +102,17 @@ function Endurance({ workout, update }: Props) {
 
 export function ActiveSession({ workout }: { workout: Workout }) {
   const { update, warning } = useWorkout()
+  // Start immediately, then use the last swim's unit only if the athlete
+  // hasn't entered a distance or picked a unit while history loaded.
+  const recent = useListTrainingActivities(undefined, { query: {
+    queryKey: getListTrainingActivitiesQueryKey(), enabled: !!workout.lookupSwimUnit,
+    refetchOnWindowFocus: false, retry: false,
+    select: activities => activities.find(activity => activity.activityType === "swimming"),
+  } })
+  useEffect(() => {
+    if (workout.lookupSwimUnit && !workout.distance && !recent.isPending && !recent.isFetching)
+      update({ ...workout, distanceUnit: swimUnit(recent.data), lookupSwimUnit: undefined })
+  }, [workout, update, recent.isPending, recent.isFetching, recent.data])
   const [, navigate] = useLocation()
   const requestedStart = useSearch()
   const { toast } = useToast()
@@ -136,6 +152,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
       const target = workout.planId && workout.sessionId ? { planId: workout.planId, sessionId: workout.sessionId } : undefined
       const linkWarning = await linkAfterSave(target, payload.kind === "strength" ? "lift" : payload.kind, saved.id)
       invalidateTraining(client)
+      checkReached(client, { source: payload.kind === "strength" ? "lift" : payload.kind, sourceId: saved.id })
       update(null)
       navigate(path, { replace: true })
       toast({ variant: linkWarning ? "notice" : "default", duration: linkWarning ? 9000 : 2500, title: "Workout saved",

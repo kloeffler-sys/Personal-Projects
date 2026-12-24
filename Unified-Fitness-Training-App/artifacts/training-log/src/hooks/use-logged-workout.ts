@@ -1,3 +1,4 @@
+import { checkReached } from "@/lib/goal-notice"
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import type { WorkoutKind } from "@workspace/planning"
@@ -16,6 +17,7 @@ export function useLoggedWorkout(planned: PlannedStart | undefined, kind: Workou
     onSuccess: async (saved: { id: number }) => {
       const warning = await linkAfterSave(planned, kind, saved.id)
       invalidateTraining(client)
+      checkReached(client, { source: kind, sourceId: saved.id })
       toast({ variant: warning ? "notice" : "default", duration: warning ? 9000 : 2200, title, description: warning ?? "Added to workout history." })
     },
   }

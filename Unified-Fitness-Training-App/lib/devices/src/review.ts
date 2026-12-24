@@ -58,10 +58,12 @@ export async function importId(provider: DeviceProvider, session: DeviceSession)
   return formatUuid(hash)
 }
 
+export const deviceDistanceUnit = (session: DeviceSession) => session.sport === "swimming" ? "m" as const : null
+
 export function storedMiles(session: DeviceSession) {
   const { sport, activityDetail, distanceMeters } = session
   if (!distanceMeters || sport === "strength" || sport === "mobility" || sport === "conditioning") return null
-  if (sport && usesMeters(sport, activityDetail)) return metersToMiles(distanceMeters) || null
+  if (sport && usesMeters(sport, activityDetail, deviceDistanceUnit(session))) return metersToMiles(distanceMeters) || null
   return Number((distanceMeters / metersPerMile).toFixed(2)) || null
 }
 
@@ -73,10 +75,14 @@ export function canImport(row: DeviceSession & Pick<ReviewRow, "duplicate" | "sa
 // Older and Strava records have no device timestamp. Treat a matching summary
 // as a possible duplicate and let the user confirm distinct, identical workouts.
 export function possibleMatch(row: ReviewRow, history: Logged[]) {
+  const miles = storedMiles(row)
+  // Compare the original measurement against the old two-decimal import too.
+  const legacyMiles = row.sport === "swimming" && row.distanceMeters
+    ? Number((row.distanceMeters / metersPerMile).toFixed(2)) || null : miles
   return !row.duplicate && history.some(logged =>
     logged.sport === row.sport && logged.date === row.date &&
     logged.durationSeconds === row.durationSeconds &&
-    (logged.distanceMiles ?? null) === storedMiles(row))
+    ((logged.distanceMiles ?? null) === miles || (logged.distanceMiles ?? null) === legacyMiles))
 }
 
 export async function reviewSessions(provider: DeviceProvider, sessions: DeviceSession[], history: Logged[]) {
@@ -125,6 +131,7 @@ export function logEntry(provider: DeviceProvider, row: ReviewRow) {
     ...common, activityType: sport, durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
     ...(sport === "sports" && sportsPayload(row)),
     ...(row.activityDetail && { activityDetail: row.activityDetail }),
+    ...(sport === "swimming" && { distanceUnit: deviceDistanceUnit(row) }),
     distanceMiles: storedMiles(row),
   } }
 }

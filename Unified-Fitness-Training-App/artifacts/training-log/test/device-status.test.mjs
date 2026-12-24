@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  deferWatchRefresh, deviceNotice, deviceStatusSchema, lastChecked, reviewAddition, syncToast, syncWait,
+  deferWatchRefresh, deviceNotice, deviceStatusSchema, lastChecked, newWatchEntries, reviewAddition, syncToast, syncWait,
 } from "../src/lib/device-status.ts"
 
 const now = Date.parse("2026-12-23T18:20:00.000Z")
@@ -61,6 +61,18 @@ test("workouts and open editors defer watch refresh and toasts", () => {
   assert.equal(deferWatchRefresh("/progress", "tab=running", false), false)
   assert.equal(deferWatchRefresh("/", "", true), true)
   assert.equal(deferWatchRefresh("/", "", false), false)
+})
+
+test("deferred sync checks only newly saved watch workouts, never old history or dismissals", () => {
+  const run = { source: "run", sourceId: 11, importedAt: 100 }
+  const swim = { source: "activity", sourceId: 12, importedAt: 101 }
+  const lift = { source: "lift", sourceId: 13, importedAt: 102 }
+  const next = deviceStatusSchema.parse({ ...status, latestImportAt: 102, imported: [run, swim, lift] })
+  assert.deepEqual(newWatchEntries(status, next), [])
+  assert.deepEqual(newWatchEntries({ ...status, latestImportAt: 0 }, next), [run, swim, lift])
+  assert.deepEqual(newWatchEntries({ ...status, latestImportAt: 100 }, next), [swim, lift])
+  assert.deepEqual(newWatchEntries(next, { ...next, revision: "102/1" }), [])
+  assert.equal(deviceStatusSchema.safeParse({ ...next, imported: [{ ...run, source: "result" }] }).success, false)
 })
 
 test("sync review sends only the classification and any missing distance", () => {

@@ -15,12 +15,15 @@ async function request(path: string, body?: unknown, signal?: AbortSignal) {
   return response
 }
 
-export const statusQuery = {
+export const statusQuery = (lastImport: () => number | undefined) => ({
   queryKey: ["device-status"],
-  queryFn: async ({ signal }: { signal: AbortSignal }) =>
-    deviceStatusSchema.parse(await (await request("status", undefined, signal)).json()),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const after = lastImport()
+    const path = after == null ? "status" : "status?after=" + after
+    return deviceStatusSchema.parse(await (await request(path, undefined, signal)).json())
+  },
   retry: false,
-}
+})
 
 export const reviewQuery = {
   queryKey: ["device-review"],

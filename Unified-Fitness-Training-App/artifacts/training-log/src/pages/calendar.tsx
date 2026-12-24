@@ -486,7 +486,8 @@ function DayDetailPanel({ date, day, planned, onClose }: {
                 </div>
                 <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3">
                   {activity.distanceMiles != null && <span className="font-mono tabular-nums">
-                    {formatActivityDistance(activity.distanceMiles, activity.activityType, activity.activityDetail, activity.distanceMiles.toFixed(2))}
+                    {formatActivityDistance(activity.distanceMiles, activity.activityType, activity.activityDetail,
+                      activity.distanceMiles.toFixed(2), activity.distanceUnit)}
                   </span>}
                   {activity.carriedWeightLbs != null && <span className="font-mono tabular-nums">{activity.carriedWeightLbs} lb</span>}
                   {activity.rpe != null && <span className="font-mono tabular-nums">RPE {activity.rpe}</span>}

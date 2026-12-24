@@ -16,9 +16,21 @@ export const deviceStatusSchema = z.object({
   })),
   reviewCount: z.number().int().nonnegative(),
   revision: z.string(),
+  latestImportAt: z.number().int().nonnegative().optional(),
+  imported: z.array(z.object({
+    source: z.enum(["run", "lift", "activity"]),
+    sourceId: z.number().int().positive(),
+    importedAt: z.number().int().nonnegative(),
+  })).optional(),
 })
 export type DeviceStatus = z.infer<typeof deviceStatusSchema>
 export type Connection = DeviceStatus["connections"][number]
+
+export function newWatchEntries(previous: DeviceStatus, current: DeviceStatus) {
+  const after = previous.latestImportAt
+  if (after == null || current.latestImportAt == null || current.latestImportAt <= after) return []
+  return (current.imported ?? []).filter(row => row.importedAt > after)
+}
 
 export function syncWait(connection: Connection, now = Date.now()) {
   const cooldown = connection.lastAttempt ? Date.parse(connection.lastAttempt) + 120_000 : 0

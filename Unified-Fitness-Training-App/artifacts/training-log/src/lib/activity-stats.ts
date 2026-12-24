@@ -1,5 +1,6 @@
 import type { TrainingActivity } from "@workspace/api-client-react"
-import { activityLabel, milesToMeters, type SportsDetails } from "@workspace/planning"
+import { activityLabel, milesToMeters, type SportsDetails, type SwimUnit } from "@workspace/planning"
+export { swimPaceSeconds } from "@workspace/planning"
 import { mondayOf, type ActivityType } from "./dashboard-activities.ts"
 import { hasActivityDistance } from "./edit-session.ts"
 import { localDateInput } from "./training.ts"
@@ -12,7 +13,7 @@ export function tracksRecords(sport: Sport) {
 export const recordSports = types.filter(tracksRecords)
 export type RecordActivity = Extract<ActivityType, typeof recordSports[number]>
 
-type Session = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles"
+type Session = Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles" | "distanceUnit"
   | "floorsClimbed" | "stepsClimbed" | "activityDetail" | "carriedWeightLbs"> & SportsDetails
 
 function seconds(session: Session) {
@@ -69,12 +70,12 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
   return { weeks, totalSeconds, sessionCount, distanceMiles, distanceCount, floors, floorCount, steps, stepCount, bySport }
 }
 
-type RecordValue = { date: string; value: number }
+type RecordValue = { date: string; value: number; distanceUnit?: SwimUnit }
 
-function best(previous: RecordValue | null, value: number, date: string) {
+function best(previous: RecordValue | null, value: number, date: string, distanceUnit?: SwimUnit) {
   // When the result is tied, show the day the athlete first achieved it.
   return !previous || value > previous.value || (value === previous.value && date < previous.date)
-    ? { date, value } : previous
+    ? { date, value, ...(distanceUnit && { distanceUnit }) } : previous
 }
 
 export function activityRecords(sessions: Session[], sport: ActivityType, today = localDateInput()) {
@@ -100,18 +101,13 @@ export function activityRecords(sessions: Session[], sport: ActivityType, today 
     }
     if (sport === "skiing" && session.activityDetail === "ski-erg") continue
     if (session.distanceMiles && session.distanceMiles > 0) {
-      distance = best(distance, session.distanceMiles, session.date)
+      distance = best(distance, session.distanceMiles, session.date, session.distanceUnit)
       if (time > 0) {
         // Use the original whole meters for rowing splits to avoid drift from stored fractions of a mile.
         const rate = sport === "rowing" ? milesToMeters(session.distanceMiles) / time : session.distanceMiles * 3600 / time
-        if (rate > 0) speed = best(speed, rate, session.date)
+        if (rate > 0) speed = best(speed, rate, session.date, session.distanceUnit)
       }
     }
   }
   return { sessionCount, duration, distance, speed, floors, steps, heaviestRuck }
-}
-
-// Distances are stored in miles. A swim split uses 100 of the 1,760 yards in a mile.
-export function swimPaceSeconds(milesPerHour: number) {
-  return Math.round(3600 * 100 / (1760 * milesPerHour))
 }

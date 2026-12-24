@@ -18,6 +18,7 @@ import {
   type DeviceProvider, type DeviceSession, type ReviewRow,
 } from "@workspace/devices"
 import { invalidateTraining } from "@/lib/invalidate-training"
+import { checkReached, type SavedEntry } from "@/lib/goal-notice"
 
 const guides = {
   garmin: {
@@ -110,6 +111,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
     if (!review || !selected.length || saving) return
     setSaving(true)
     const saved = new Set<ReviewRow>()
+    const importedFiles: SavedEntry[] = []
     const skipped = new Set<ReviewRow>()
     for (const row of selected) {
       try {
@@ -118,9 +120,10 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
           else skipped.add(row)
         } else {
           const entry = logEntry(provider, row)
-          if (entry.kind === "run") await createRun(entry.body)
-          else if (entry.kind === "strength") await createLiftSession(entry.body)
-          else await createTrainingActivity(entry.body)
+          const workout = entry.kind === "run" ? await createRun(entry.body)
+            : entry.kind === "strength" ? await createLiftSession(entry.body)
+            : await createTrainingActivity(entry.body)
+          importedFiles.push({ source: entry.kind === "strength" ? "lift" : entry.kind, sourceId: workout.id })
           saved.add(row)
         }
       } catch {
@@ -129,7 +132,10 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
       }
     }
     if (review.fromWatch) await refresh()
-    else if (saved.size) invalidateTraining(client)
+    else if (importedFiles.length) {
+      invalidateTraining(client)
+      checkReached(client, ...importedFiles)
+    }
     if (saved.size + skipped.size === selected.length) {
       setReview(null)
       toast({

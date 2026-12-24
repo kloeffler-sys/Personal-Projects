@@ -8,11 +8,13 @@
 import type { ActivityDetail } from './activityDetail';
 import type { SportSession } from './sportSession';
 import type { SportType } from './sportType';
+import type { SwimDistanceUnit } from './swimDistanceUnit';
 
 export interface CalendarActivity {
   id: number;
   activityType: string;
   activityDetail?: ActivityDetail | null;
+  distanceUnit?: SwimDistanceUnit | null;
   /**
      * Only stored for a ruck.
      * @minimum 0.1

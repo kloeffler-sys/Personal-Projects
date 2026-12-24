@@ -20,6 +20,7 @@ export interface HistoryItem {
   durationSeconds: number | null
   durationMinutes?: number
   distanceMiles?: number | null
+  distanceUnit?: TrainingActivity["distanceUnit"]
   totalTonnage?: number
   notes?: string | null
   summary: string
@@ -71,7 +72,8 @@ export function historyItems(lifts: LiftSession[], runs: Run[], activities: Trai
       ...activity, kind: "activity" as const, sport: activity.activityType,
       name: activityLabel(activity.activityType, activity),
       summary: parts(...(activity.activityType === "stairmaster" ? stairStats(activity) : []),
-        activity.distanceMiles != null && formatActivityDistance(activity.distanceMiles, activity.activityType, activity.activityDetail),
+        activity.distanceMiles != null && formatActivityDistance(activity.distanceMiles, activity.activityType,
+          activity.activityDetail, undefined, activity.distanceUnit),
         activity.carriedWeightLbs != null && `${activity.carriedWeightLbs} lb`,
         formatWorkoutDuration(activity.durationSeconds ?? activity.durationMinutes * 60),
         activity.rpe != null && `RPE ${activity.rpe}/10`),

@@ -334,7 +334,7 @@ test("run distance and treadmill incline respect precision and range", () => {
 test("cross-training uses activity payloads with exact seconds and compatible whole minutes", () => {
   for (const sport of ["cycling", "swimming", "elliptical", "stairmaster", "sauna"]) {
     const workout = startWorkout({ sport }, start)
-    const result = finishPayload({ ...workout, distance: "1.25", rpe: "5" }, start + 98_000)
+    const result = finishPayload({ ...workout, distanceUnit: null, distance: "1.25", rpe: "5" }, start + 98_000)
     assert.equal(result.kind, "activity")
     assert.equal(result.body.activityType, sport)
     assert.equal(result.body.durationSeconds, 98)
