@@ -1,5 +1,5 @@
-import type { CalendarActivity, CalendarLift, CalendarMonthDays, CalendarRun } from "@workspace/api-client-react"
-import { activityLabel, timedActivityNames, type PlanSession } from "@workspace/planning"
+import type { CalendarActivity, CalendarLift, CalendarMonthDays, CalendarRun, RaceEvent } from "@workspace/api-client-react"
+import { activityLabel, timedActivityNames, type PlanSession, type ScheduledWorkout } from "@workspace/planning"
 
 export const CATEGORIES = [
   { key: "lift", label: "Lift", color: "#9B7BD4" },
@@ -79,10 +79,22 @@ export function categoryFor(entry: CalendarRun | CalendarLift | CalendarActivity
   return "activityType" in entry ? activityCategory(entry.activityType).key : "lift"
 }
 
-export function calendarLegend(days: CalendarMonthDays, planned: PlanSession[]) {
+// Day and month views normally fold a linked result into its scheduled card.
+// A competition on an event day keeps its own logged result as a third entry.
+export function sameDayResults(sessions: ScheduledWorkout[], races: RaceEvent[]) {
+  const raceDays = new Set(races.map(race => race.date))
+  return new Set(sessions.flatMap(s => s.workout?.date === s.date && !(s.competition && raceDays.has(s.date))
+    ? [s.workout.kind + "-" + s.workout.workoutId] : []))
+}
+
+// Events have no sport category of their own. A race on its own adds a flag
+// to the legend without implying that a workout has been logged or planned.
+export function calendarLegend(days: CalendarMonthDays, planned: PlanSession[], events: readonly RaceEvent[] = []) {
   const present = new Set(planned.map(categoryFor))
   for (const day of Object.values(days)) {
     for (const entry of [...day.runs, ...day.lifts, ...day.activities]) present.add(categoryFor(entry))
   }
-  return CATEGORIES.filter(category => present.has(category.key))
+  const sports = CATEGORIES.filter(category => present.has(category.key))
+  const event = { key: "event", label: "Event", color: categoryDetails("competition").color } as const
+  return events.length ? [event, ...sports] : sports
 }

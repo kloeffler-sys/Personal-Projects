@@ -22,7 +22,7 @@ test("dated goals come first and reached goals have a separate recent-first orde
 test("target dates use calendar days across DST and neutral wording for passed dates", () => {
   assert.equal(goalDeadline("2027-03-10", today), "By Mar 10 · 11 weeks left")
   assert.equal(goalDeadline("2026-03-09", "2026-03-08"), "By Mar 9 · 1 day left")
-  assert.equal(goalDeadline("2026-11-04", "2026-10-28"), "By Nov 4 · 1 week left")
+  assert.equal(goalDeadline("2026-11-04", "2026-10-28"), "By Nov 4 · 7 days left")
   assert.equal(goalDeadline(today, today), "By today")
   assert.match(goalDeadline("2026-12-22", today), /Target date passed/)
 })

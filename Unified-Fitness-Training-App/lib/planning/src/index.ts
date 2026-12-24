@@ -12,6 +12,19 @@ export function addDays(date: string, days: number) {
   return new Date(Date.parse(date) + days * day).toISOString().slice(0, 10)
 }
 
+// Date-only ISO values stay a whole number of days apart across DST.
+export function dayDifference(from: string, to: string) {
+  return (Date.parse(to) - Date.parse(from)) / day
+}
+
+export function countdown(date: string, today: string) {
+  const days = dayDifference(today, date)
+  if (days < 0) return null
+  if (days === 0) return "Today"
+  if (days === 1) return "Tomorrow"
+  return days < 14 ? days + " days left" : Math.floor(days / 7) + " weeks left"
+}
+
 export function weeksBetween(start: string, target: string) {
   if (!validDate(start) || !validDate(target) || start > target) return 0
   return Math.floor((Date.parse(target) - Date.parse(start)) / (7 * day)) + 1
@@ -232,10 +245,21 @@ export function sportsLabel({ sportType, sportName, sportSession }: SportsDetail
 
 export const workoutTemplateUnavailable = "A workout template you picked is no longer available. Choose another."
 
+const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a valid start time.")
+
+export const eventInputSchema = z.object({
+  name: z.string().trim().min(1, "Enter an event name.").max(100, "Limit the event name to 100 characters."),
+  date: dateSchema,
+  startTime: timeOfDay.nullish(),
+  sport: z.enum(workoutTypes).nullish(),
+  location: z.string().trim().max(150, "Limit the location to 150 characters.").nullish(),
+  notes: z.string().trim().max(2000, "Limit notes to 2,000 characters.").nullish(),
+}).strict()
+
 export const sessionFields = z.object({
   id: z.string().uuid(),
   date: dateSchema,
-  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  time: timeOfDay.optional(),
   sport: z.enum(workoutTypes),
   templateId: z.number().int().positive().max(2147483647).optional(),
   activityDetail: activityDetailSchema.optional(),

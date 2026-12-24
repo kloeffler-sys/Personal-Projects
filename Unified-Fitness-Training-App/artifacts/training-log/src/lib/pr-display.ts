@@ -1,5 +1,5 @@
 import {
-  bestTrack, formatTrack, trackMeasure, trackEvent, type TrackResult,
+  bestTrack, countdown, formatTrack, trackMeasure, trackEvent, type TrackResult,
   benchmarks, bestPerformance, exerciseKey, metricInfo, metricsFor, mileMeters, swimPaceSeconds,
   type GoalMatch, type Measure, type Performance, type WorkoutType,
 } from "@workspace/planning"
@@ -18,14 +18,11 @@ export function sortedGoals(goals: readonly Goal[]) {
 }
 
 export function goalDeadline(day: string, today: string) {
-  // Date-only ISO strings stay a whole number of days apart through DST.
-  const days = (Date.parse(day) - Date.parse(today)) / 86_400_000
+  const left = countdown(day, today)
   const date = trainingDate(day).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-  if (days < 0) return date + " · Target date passed"
-  if (days === 0) return "By today"
-  const count = days >= 7 ? Math.ceil(days / 7) : days
-  const unit = days >= 7 ? "week" : "day"
-  return `By ${date} · ${count} ${unit}${count === 1 ? "" : "s"} left`
+  if (!left) return date + " · Target date passed"
+  if (left === "Today") return "By today"
+  return "By " + date + " · " + (left === "Tomorrow" ? "1 day left" : left)
 }
 
 export function goalNumbers(goal: Goal) {

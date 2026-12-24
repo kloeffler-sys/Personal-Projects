@@ -2,6 +2,8 @@ import { EditSessionLink } from "@/components/edit-session-link"
 import { useQuery } from "@tanstack/react-query"
 import { TodayPlan } from "@/components/today-plan"
 import { TodayCompleted } from "@/components/today-completed"
+import { NextEvent } from "@/components/next-event"
+import { planOffer, useEvents } from "@/lib/events"
 import { WatchNotice } from "@/components/device-sync-provider"
 import { fetchPlans } from "@/lib/plans"
 import { todaysPlan } from "@/lib/today"
@@ -31,6 +33,10 @@ export default function Dashboard() {
   const plans = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000, retry: 1 })
   const today = todaysPlan(plans.data ?? [], progress.today)
   const { active, upcoming } = plansByView(plans.data ?? [], progress.today)
+  const events = useEvents(progress.today)
+  const offer = plans.isSuccess && events.isSuccess && !events.isPlaceholderData
+    ? planOffer(events.data, plans.data, progress.today) : undefined
+  const nextPlan = !active.length ? upNext(upcoming, "personal") : undefined
   const sessions = today.kind === "sessions" ? today.sessions : []
   const hasPlanned = sessions.some(session => session.status === "planned")
 
@@ -99,9 +105,10 @@ export default function Dashboard() {
       </header>
 
       <WatchNotice />
-      <TodayPlan day={progress.today} plan={today} loading={plans.isPending} failed={plans.isError}
-        retry={() => plans.refetch()} showPlanNames={active.length > 1}
-        upcoming={active.length ? undefined : upNext(upcoming, "personal")} />
+      {(!offer || today.kind !== "none" || nextPlan) &&
+        <TodayPlan day={progress.today} plan={today} loading={plans.isPending} failed={plans.isError}
+          retry={() => plans.refetch()} showPlanNames={active.length > 1} upcoming={nextPlan} />}
+      <NextEvent events={events.data ?? []} today={progress.today} offer={offer} />
       <TodayCompleted progress={progress} sessions={sessions} />
 
       <section aria-label="Training summary" className="space-y-2">

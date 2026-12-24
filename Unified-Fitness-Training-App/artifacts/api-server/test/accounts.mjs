@@ -16,7 +16,7 @@ export async function testUpgrade(t, pool) {
       for (const table of parents) await db.query("ALTER TABLE " + table + " DROP COLUMN user_id");
       await db.query(`
         DROP TABLE plan_follow_templates, plan_follows, plan_invites,
-          goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
+          events, goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
         ALTER TABLE training_profile ADD COLUMN id integer PRIMARY KEY DEFAULT 1;
         ALTER TABLE strava_tokens ADD CONSTRAINT strava_tokens_athlete_id_unique UNIQUE(athlete_id);
         ALTER TABLE runs ADD CONSTRAINT runs_strava_id_unique UNIQUE(strava_id);
@@ -205,6 +205,29 @@ export async function testUpgrade(t, pool) {
     }
     await pool.query("DELETE FROM training_plans WHERE id = ANY($1::int[])", [added.rows.map(row => row.id)]);
     assert.deepEqual(await rows(), original);
+  });
+
+  await t.test("0017 adds indexed events, preserving existing history and saved events on rerun", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0017_events.sql", import.meta.url), "utf8");
+    const rows = async table => (await pool.query("SELECT * FROM " + table + " ORDER BY id")).rows;
+    const history = () => Promise.all(["training_plans", "runs", "lift_sessions", "training_activities", "goals"].map(rows));
+    const before = await history();
+    assert.ok(before.every(table => table.length));
+    await pool.query(sql);
+    assert.deepEqual(await rows("events"), []);
+    assert.deepEqual(await history(), before);
+    const [{ id }] = (await pool.query("INSERT INTO users(email) VALUES ('event@example.test') RETURNING id")).rows;
+    await pool.query("INSERT INTO events(user_id, name, date) VALUES ($1, 'City triathlon', current_date)", [id]);
+    await pool.query("UPDATE events SET plan_prompt_hidden = TRUE WHERE user_id=$1", [id]);
+    const saved = await rows("events");
+    assert.equal(saved[0].plan_prompt_hidden, true);
+    await pool.query(sql);
+    assert.deepEqual(await rows("events"), saved);
+    assert.deepEqual(await history(), before);
+    const index = await pool.query("SELECT to_regclass('events_user_id_idx') AS name");
+    assert.ok(index.rows[0].name);
+    await pool.query("DELETE FROM users WHERE id=$1", [id]);
+    assert.deepEqual(await rows("events"), []);
   });
 }
 

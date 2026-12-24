@@ -11,13 +11,13 @@ import { TrackRecords, DistanceRecords, HandResults, LiftRecords } from "@/compo
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { usePerformances, type Editor } from "@/lib/goals"
-import { localDateInput } from "@/lib/training"
+import { useToday } from "@/hooks/use-today"
 
 export default function PRs() {
   const [sport, setSport] = useState<WorkoutType>("run")
   const [editor, setEditor] = useState<Editor | null>(null)
-  const data = usePerformances()
-  const today = localDateInput()
+  const today = useToday()
+  const data = usePerformances(today)
   const hintNeeded = data.goals.some(g => !g.reached && g.metric === "weight" && g.targetValue > 0 && g.reps === 1)
   const lifts = useQuery({
     queryKey: ["prsLifts", today], queryFn: ({ signal }) => getLiftPRs({ today }, { signal }),

@@ -1,11 +1,21 @@
-import { addDays, endOfPlan, planConflict, planSlot, planStatus, startOfPlan, validDate, type PlanDates } from "@workspace/planning"
+import { addDays, endOfPlan, planConflict, planSlot, planStatus, startOfPlan, validDate, weeksBetween, type PlanDates } from "@workspace/planning"
 import type { TrainingPlan } from "./plans.ts"
 
-export function suggestedStart(plans: TrainingPlan[], forGroup: boolean, today: string) {
+export const maxPlanWeeks = 104
+
+export function suggestedStart(plans: TrainingPlan[], forGroup: boolean, today: string, eventDate?: string) {
   const slot = planSlot({ forGroup })
-  const previous = plans.filter(p => planSlot(p) === slot && ["active", "upcoming"].includes(planStatus(p, today)))
+  // Ignore plans ending on or after race day when choosing a default.
+  // Step one still checks the draft against every plan in this slot.
+  const previous = plans.filter(p => planSlot(p) === slot && ["active", "upcoming"].includes(planStatus(p, today))
+    && (!eventDate || endOfPlan(p) < eventDate))
     .sort((a, b) => endOfPlan(b).localeCompare(endOfPlan(a)))[0]
-  return { previous, date: previous ? addDays(endOfPlan(previous), 1) : today }
+  const date = previous ? addDays(endOfPlan(previous), 1) : today
+  if (eventDate && weeksBetween(date, eventDate) > maxPlanWeeks) {
+    // Start and event day both count toward the duration.
+    return { previous: undefined, date: addDays(eventDate, 1 - maxPlanWeeks * 7) }
+  }
+  return { previous, date }
 }
 
 export function startConflict(candidate: PlanDates, plans: TrainingPlan[], today: string, original?: TrainingPlan) {
