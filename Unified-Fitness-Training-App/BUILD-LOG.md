@@ -490,3 +490,16 @@ Apply `0015_track_results.sql` after backing up and before running this version.
 | Calendar | ![Calendar in dark mode](docs/screenshots/track-jumps/calendar-dark.png) | ![Calendar in light mode](docs/screenshots/track-jumps/calendar-light.png) |
 | Records | ![Records in dark mode](docs/screenshots/track-jumps/prs-dark.png) | ![Records in light mode](docs/screenshots/track-jumps/prs-light.png) |
 | Goals | ![Goals in dark mode](docs/screenshots/track-jumps/goal-dark.png) | ![Goals in light mode](docs/screenshots/track-jumps/goal-light.png) |
+
+## December 23, 2026 · Separate distance values and units in PRs & Goals
+
+The full-width unit picker was covering the number field in Add a result and Add goal. The picker now has a labeled column beside the number. Custom distances use the same spacing.
+
+### Verification
+
+- Reproduced approximately 33 px of overlap on Longest distance. With the fix, Chrome and WebKit showed a 12 px gap at 320, 375, 390, 768 and 1280 px in both themes. Changed units and saved and reopened decimal distances for both a goal and a result.
+- Added a browser regression check for the actual field widths and their separation in both dialogs.
+
+| Add a result on desktop | Add goal at 390 px |
+| --- | --- |
+| ![Result and miles in separate columns](docs/screenshots/distance-fields/result-1280-dark.png) | ![Goal and unit on a phone](docs/screenshots/distance-fields/goal-390-light.png) |
