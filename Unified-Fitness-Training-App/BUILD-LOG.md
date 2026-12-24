@@ -612,3 +612,23 @@ Add an event on any future date or today, see it on Calendar and count down on t
 | Month | ![Month in dark mode](docs/screenshots/events/month-dark.png) | ![Month in light mode](docs/screenshots/events/month-light.png) |
 | Day panel | ![Day panel in dark mode](docs/screenshots/events/day-dark.png) | ![Day panel in light mode](docs/screenshots/events/day-light.png) |
 | Event dialog | ![Event dialog in dark mode](docs/screenshots/events/dialog-dark.png) | ![Event dialog in light mode](docs/screenshots/events/dialog-light.png) |
+
+## December 23, 2026 · Repeat a plan or start a new one from your own
+
+Open **Repeat** in Past, **More → Repeat plan** from an active or upcoming plan, or **New Plan → My plans**. The new dates preserve weekdays by default and can finish on race day. The form previews workouts, rest days, unused weeks and missing templates. A race that's too close offers another plan or the Custom builder.
+
+A transaction copies the full written schedule and phase targets with fresh plan, phase and session IDs. It keeps available strength template links and copies overall notes only on request. Outcomes, followers, invites and early endings stay with the original. Free days through the last scheduled workout or marked rest day count as rest. Schedule explains when later workouts become editable. No migration is needed.
+
+### Verification
+
+- Confirmed the events table and Scheduled line cutoff on main first. The frozen install and production build passed. All 305 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 155 isolated PostgreSQL tests passed.
+- Verified ownership, competing requests, a concurrent deletion, results and watch imports, original row snapshots, sharing, a kept copy, legacy targets and start dates, and calendar shifts across leap days, New Year and daylight saving changes.
+- In Chrome and WebKit at 390 px and desktop widths, checked both themes with made-up accounts. Repeated completed and early-ended plans, moved a repeat, lined up a race, tested a short lead time, resolved conflicts, retried a failed save and checked Back, refresh and a double click. A run logged on the repeat remained in History after deleting the repeat.
+- Paged through all three months of a 10-week repeat. Checked all 20 workout dates, the final Scheduled week and saving one change without losing later workouts. Verified Rest day in week eight and the scheduling prompt after the last workout.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Past plan | ![Past plan in dark mode](docs/screenshots/repeat-plan/past-dark.png) | ![Past plan in light mode](docs/screenshots/repeat-plan/past-light.png) |
+| My plans | ![My plans in dark mode](docs/screenshots/repeat-plan/form-dark.png) | ![My plans in light mode](docs/screenshots/repeat-plan/form-light.png) |
+| Weekday change | ![Weekday change in dark mode](docs/screenshots/repeat-plan/weekday-dark.png) | ![Weekday change in light mode](docs/screenshots/repeat-plan/weekday-light.png) |
+| New plan | ![New plan in dark mode](docs/screenshots/repeat-plan/created-dark.png) | ![New plan in light mode](docs/screenshots/repeat-plan/created-light.png) |

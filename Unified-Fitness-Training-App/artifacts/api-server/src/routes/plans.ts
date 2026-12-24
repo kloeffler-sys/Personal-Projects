@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { and, eq, desc, asc, inArray, count } from "drizzle-orm";
 import { loadOutcomes, withOutcomes } from "./plan-links";
@@ -5,14 +6,14 @@ import {
   db, trainingPlansTable, trainingPlanPhasesTable as phasesTable, planSessionLinksTable as links,
   planFollowsTable as follows, trainingProfileTable as profile, workoutTemplatesTable, type TrainingPlan,
 } from "@workspace/db";
-import { detachFollowers, isFollowed, lockPlanAndFollowers, readonlyPlanError, sharingName, syncFollowers } from "../lib/plan-sync";
+import { detachFollowers, isFollowed, lockPlanAndFollowers, readonlyPlanError, sharedSession, sharingName, syncFollowers } from "../lib/plan-sync";
 import { athleteDay, conflictingPlan, lockPlanSlots, overlapError, serverDay } from "../lib/plan-lifecycle";
 import { nextRevision } from "../lib/session-edit";
 import type { Tx } from "../lib/plan-links";
 import { insertPlanPhases } from "../lib/plan-phases";
 import { isDeepStrictEqual } from "node:util";
 import {
-  addDays, compareSessions, dateSchema, endOfPlan, legacyFromTargets, outlineError, plannedEndOfPlan,
+  addDays, compareSessions, dateSchema, dayDifference, endOfPlan, legacyFromTargets, outlineError, plannedEndOfPlan,
   planStatus, programmingSchema, startOfPlan, validDate,
   programmingWindow, targetsFromLegacy, volumeTargetsSchema, weeksBetween, workoutTemplateUnavailable, type VolumeTarget,
 } from "@workspace/planning";
@@ -108,10 +109,10 @@ function ownedPlan(userId: number, planId: number) {
   return and(eq(trainingPlansTable.userId, userId), eq(trainingPlansTable.id, planId));
 }
 
-async function lockForEdit(tx: Tx, userId: number, id: number) {
+async function lockForEdit(tx: Tx, userId: number, id: number, followedError = readonlyPlanError) {
   const [plan] = await tx.select().from(trainingPlansTable).where(ownedPlan(userId, id)).for("update");
   if (!plan) return { status: 404, error: "Plan not found." };
-  if (await isFollowed(tx, id)) return { status: 409, error: readonlyPlanError };
+  if (await isFollowed(tx, id)) return { status: 409, error: followedError };
   return { plan };
 }
 type PlanRevision = Pick<typeof trainingPlansTable.$inferSelect, "updatedAt" | "programming">;
@@ -171,6 +172,9 @@ async function fullPlans(userId: number, id?: number) {
       eventName: plan.eventName,
       targetDate: plan.targetDate,
       startDate: plan.startDate,
+      // For legacy plans the creation day is server-local. A browser in a
+      // different time zone must use the same day for repeats and overlaps.
+      ...(!plan.startDate && { inferredStartDate: startOfPlan(plan) }),
       endedOn: plan.endedOn,
       forGroup: plan.forGroup,
       totalWeeks: plan.totalWeeks,
@@ -448,6 +452,83 @@ router.put("/plans/:id", async (req, res) => {
   res.status(result.status).json("error" in result ? { error: result.error } : await getFullPlan(req.userId, result.id));
 });
 
+// Shift the schedule as written, including dates beyond an early finish or
+// the current editing window. Only a move keeps the existing session IDs.
+function shiftSchedule(plan: TrainingPlan, startDate: string) {
+  const offset = dayDifference(startOfPlan(plan), startDate);
+  const shift = (date: string) => addDays(date, offset);
+  return {
+    lastDay: shift(plannedEndOfPlan(plan)),
+    sessions: plan.programming.sessions.map(session => ({ ...session, date: shift(session.date) })),
+    restDays: plan.programming.restDays?.map(shift),
+  };
+}
+
+const repeatBody = z.object({
+  name: upsertPlanSchema.shape.name,
+  eventName: upsertPlanSchema.shape.eventName,
+  startDate: dateSchema,
+  targetDate: dateSchema.nullable(),
+  forGroup: z.boolean(),
+  copyNotes: z.boolean(),
+  today: dateSchema,
+});
+
+router.post("/plans/:id/repeat", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) return res.status(400).json({ error: "Invalid id" });
+  const userId = req.userId;
+  const result = await db.transaction(async tx => {
+    const locked = await lockForEdit(tx, userId, id, "Leave this shared plan and keep a copy before repeating it.");
+    if (!locked.plan) return locked;
+    const { plan } = locked;
+    const parsed = repeatBody.safeParse(req.body);
+    if (!parsed.success) return { status: 400, error: parsed.error.issues[0]!.message };
+    const { name, eventName, startDate, targetDate, forGroup, copyNotes } = parsed.data;
+    const today = athleteDay(parsed.data.today);
+    if (!today) return { status: 400, error: "Check today's date and try again." };
+    if (startDate < today) return { status: 400, error: "Choose a start date of today or later." };
+    const shifted = shiftSchedule(plan, startDate);
+    if (!validDate(shifted.lastDay)) return { status: 400, error: "Choose an earlier start date." };
+    if ((plan.targetDate || targetDate) && targetDate !== shifted.lastDay) {
+      return { status: 400, error: "Use the last day of the repeated plan as its target date." };
+    }
+
+    // This is a new plan. Even the source can conflict in the chosen slot.
+    const candidate = { startDate, targetDate, forGroup, totalWeeks: plan.totalWeeks };
+    await lockPlanSlots(tx, [userId]);
+    const conflict = await conflictingPlan(tx, userId, candidate);
+    if (conflict) return overlapError(conflict);
+
+    const ids = new Set(shifted.sessions.flatMap(s => s.sport === "strength" && s.templateId ? [s.templateId] : []));
+    const templates = ids.size ? await tx.select({ id: workoutTemplatesTable.id }).from(workoutTemplatesTable)
+      .where(and(eq(workoutTemplatesTable.userId, userId), inArray(workoutTemplatesTable.id, [...ids])))
+      .orderBy(workoutTemplatesTable.id).for("key share") : [];
+    const owned = new Set(templates.map(t => t.id));
+    const sessions = shifted.sessions.map(session => {
+      const copy = sharedSession(session);
+      copy.id = randomUUID();
+      if (session.sport === "strength" && session.templateId && owned.has(session.templateId)) {
+        copy.templateId = session.templateId;
+      }
+      return copy;
+    });
+    const [saved] = await tx.insert(trainingPlansTable).values({
+      userId, ...candidate, name, eventName: eventName ?? null, notes: copyNotes ? plan.notes : null,
+      focusAreas: plan.focusAreas, templateType: plan.templateType, prebuiltKey: plan.prebuiltKey,
+      programming: {
+        interval: plan.programming.interval, weeks: plan.programming.weeks, savedOn: today,
+        sessions, restDays: shifted.restDays,
+      },
+    }).returning({ id: trainingPlansTable.id });
+    const phases = await tx.select(phaseColumns).from(phasesTable).where(eq(phasesTable.planId, id))
+      .orderBy(asc(phasesTable.weekStart));
+    await insertPlanPhases(tx, saved.id, phases.map(p => ({ ...p, ...volumeColumns(readTargets(p)) })));
+    return { status: 201, id: saved.id };
+  });
+  return res.status(result.status).json("error" in result ? { error: result.error } : await getFullPlan(userId, result.id));
+});
+
 const moveBody = z.object({ startDate: dateSchema, updatedAt: z.string() });
 
 for (const action of ["end", "reopen", "move"] as const) {
@@ -480,16 +561,11 @@ for (const action of ["end", "reopen", "move"] as const) {
         if (planStatus(plan, today) !== "upcoming") return { status: 409, error: "Only an upcoming plan can move." };
         const [resolved] = await tx.select({ id: links.id }).from(links).where(eq(links.planId, id)).limit(1);
         if (resolved) return { status: 409, error: "A plan with completed or skipped sessions cannot move." };
-        const offset = (Date.parse(move.data.startDate) - Date.parse(startOfPlan(plan))) / 86_400_000;
-        const shift = (date: string) => addDays(date, offset);
-        if (!validDate(shift(plannedEndOfPlan(plan)))) return { status: 400, error: "Choose an earlier start date." };
+        const shifted = shiftSchedule(plan, move.data.startDate);
+        if (!validDate(shifted.lastDay)) return { status: 400, error: "Choose an earlier start date." };
         changes.startDate = move.data.startDate;
-        changes.targetDate = plan.targetDate && shift(plan.targetDate);
-        changes.programming = {
-          ...savedSchedule(plan),
-          sessions: plan.programming.sessions.map(session => ({ ...session, date: shift(session.date) })),
-          restDays: plan.programming.restDays?.map(shift),
-        };
+        changes.targetDate = plan.targetDate && shifted.lastDay;
+        changes.programming = { ...savedSchedule(plan), sessions: shifted.sessions, restDays: shifted.restDays };
       }
       const copies = await lockPlanAndFollowers(tx, req.userId, id);
       if (action !== "end") {

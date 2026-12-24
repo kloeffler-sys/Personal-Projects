@@ -43,7 +43,7 @@ import {
   Activity, ArrowRight, Dumbbell, LineChart as ChartIcon, Trophy, Target,
   Plus, Pencil, Trash2, ChevronDown, ChevronUp,
   Calendar, CalendarClock, CalendarPlus, Ellipsis, Square, Zap, Mountain, FlameKindling, BarChart2,
-  Brain, LockKeyhole, Share2, Users,
+  Brain, LockKeyhole, Repeat2, Share2, Users,
 } from "lucide-react"
 import { ChartCarousel } from "@/components/chart-carousel"
 import { PaceSlide, type PaceFilters } from "@/components/pace-trend"
@@ -103,9 +103,9 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
 type Panel = SharingPanel | "end" | "move" | "reopen" | "delete" | "next" | "event"
 type PlanAction = { panel: Panel; plan: TrainingPlan }
 
-function PlanCard({ plan, plans, today, edit, expanded, toggle, show, eventDates }: {
+function PlanCard({ plan, plans, today, edit, repeat, expanded, toggle, show, eventDates }: {
   plan: TrainingPlan; plans: TrainingPlan[]; today: string; edit: (volume?: boolean) => void
-  eventDates?: Set<string>
+  repeat: () => void; eventDates?: Set<string>
   expanded: boolean; toggle: () => void; show: (panel: Panel) => void
 }) {
   const { toast } = useToast()
@@ -162,6 +162,8 @@ function PlanCard({ plan, plans, today, edit, expanded, toggle, show, eventDates
                 <Button aria-label="More" variant="ghost" size="icon" className="size-11"><Ellipsis className="size-5" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {!past && <DropdownMenuItem className="min-h-11" onSelect={repeat}><Repeat2 />Repeat plan</DropdownMenuItem>}
+                {status === "completed" && <DropdownMenuItem className="min-h-11" onSelect={() => edit(true)}><Pencil />Edit plan</DropdownMenuItem>}
                 {status === "active" && <DropdownMenuItem className="min-h-11" onSelect={() => show("end")}><Square />End plan</DropdownMenuItem>}
                 {status === "upcoming" && <DropdownMenuItem className="min-h-11" onSelect={() => show("move")}><CalendarClock />Move start date</DropdownMenuItem>}
                 <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => show("delete")}><Trash2 />Delete</DropdownMenuItem>
@@ -230,7 +232,8 @@ function PlanCard({ plan, plans, today, edit, expanded, toggle, show, eventDates
               <Users aria-hidden className="size-4" />{plan.followerCount} following
             </Button>}
             <div className="flex flex-wrap gap-1.5 [&>button]:h-11 [&>button]:gap-1.5 [&>button]:px-2.5">
-              {status !== "ended" && <Button size="sm" variant="outline" onClick={() => edit(true)}><Pencil className="size-3.5" />Edit plan</Button>}
+              {past ? <Button size="sm" onClick={repeat}><Repeat2 className="size-3.5" />Repeat</Button>
+                : <Button size="sm" variant="outline" onClick={() => edit(true)}><Pencil className="size-3.5" />Edit plan</Button>}
               {!past && <Button size="sm" variant="outline" onClick={() => edit()}><Calendar className="size-3.5" />Schedule</Button>}
               {canShare(plan, today) && <Button size="sm" variant="outline" onClick={() => show("Share plan")}>
                 <Share2 aria-hidden className="size-3.5" />Share
@@ -309,7 +312,8 @@ function PlansTab({ today }: { today: string }) {
   const step = params.get("step")
   const creating = params.get("new") === "1"
   const eventId = creating ? Number(params.get("event")) : 0
-  const historyState = useHistoryState<{ createdPlan?: number } | null>()
+  const fromId = creating && params.has("from") ? Number(params.get("from")) || -1 : undefined
+  const historyState = useHistoryState<{ createdPlan?: number; builderKey?: string } | null>()
   const client = useQueryClient()
   const { toast } = useToast()
   const [action, setAction] = useState<PlanAction | null>(null)
@@ -340,12 +344,14 @@ function PlansTab({ today }: { today: string }) {
   const edit = (id: number, volume?: boolean) => navigate(url(view) + "&edit=" + id + (volume ? "&step=volume" : ""))
   // URL replacement can render before the observer has seen the plan saved by Save day.
   const editing = plans.find(p => p.id === editId) ?? client.getQueryData<TrainingPlan[]>(["plans"])?.find(p => p.id === editId)
-  const builderKey = creating || historyState?.createdPlan === editId ? "new" : editId + "-" + step
+  const source = plans.find(p => !p.following && p.id === fromId)
+  const builderKey = creating ? "new-" + eventId + "-" + fromId
+    : historyState?.createdPlan === editId ? historyState.builderKey : editId + "-" + step
   if (editing?.following || editing?.endedOn) return <Redirect replace to={url(planView(editing, today), editing)} />
-  if (creating || editing) return <PlanBuilder key={builderKey} initialStep={step} plan={editing} plans={plans} templates={prebuiltTemplates}
+  if (creating || editing) return <PlanBuilder key={builderKey} fromId={fromId} initialStep={step} plan={editing} plans={plans} templates={prebuiltTemplates}
     events={upcomingEvents} initialEvent={!editing ? upcomingEvents.find(event => event.id === eventId) : undefined}
-    onCreated={id => navigate("/progress?tab=plans&edit=" + id, { replace: true, state: { createdPlan: id } })}
-    onClose={saved => saved ? open(saved, true) : navigate(url(view), { replace: true })} />
+    onCreated={id => navigate("/progress?tab=plans&edit=" + id, { replace: true, state: { createdPlan: id, builderKey } })}
+    onClose={saved => saved ? open(saved, true) : source ? open(source, true) : navigate(url(view), { replace: true })} />
 
   const views = plansByView(plans, today)
   const personal = views.active.filter(p => planSlot(p) === "personal")
@@ -381,6 +387,7 @@ function PlansTab({ today }: { today: string }) {
   const card = (plan: TrainingPlan) =>
     <PlanCard key={plan.id} plan={plan} plans={plans} today={today} expanded={plan.id === selectedId} eventDates={eventDates}
       toggle={() => plan.id === selectedId ? navigate(url(view), { replace: true }) : open(plan)}
+      repeat={() => navigate("/progress?tab=plans&new=1&from=" + plan.id)}
       edit={volume => edit(plan.id, volume)} show={panel => show(panel, plan)} />
 
   return <div className="space-y-4">

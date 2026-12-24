@@ -123,6 +123,18 @@ You can train from **one personal plan and one shared plan** on any date. Turn o
 - Under **Active → More → End plan**, confirm to free today for a different plan. The unused schedule leaves Today and Calendar. **Past** keeps results, phases and notes and labels the plan **Ended early**. You can **Reopen** through its original last day if the dates are free. A workout already underway can still be saved and linked.
 - If you already had several plans running, all stay on Today and Calendar until you choose. Select the personal plan to keep, then decide which others to end or mark for a group before pressing **Save**. For overlapping shared plans, end one you made or leave one you joined. Dismissing the reminder leaves the schedules unchanged.
 
+### Repeat a plan
+
+Open [Progress → Plans → Past](http://127.0.0.1:5173/progress?tab=plans&view=past) and choose **Repeat**. For an active or upcoming plan, choose **More → Repeat plan**. You can also start with **New Plan → My plans** and choose any personal or group plan you own. If you're following someone else's plan, use **Sharing & leaving** to leave and keep a copy first.
+
+The suggested start keeps the original weekdays after your other plans of that kind. Change the start to shift every workout and rest day together. Choose **Training for an event?** to finish on race day. If the full schedule won't fit, pick another plan or switch to **Custom builder** with that event filled in. **Create plan** opens the new plan immediately in Active or Upcoming.
+
+- The full planned length, focus, phases, weekly targets, phase notes, schedule settings, workouts and rest days carry over. This includes skipped workouts and the unused weeks of a plan you ended early. Existing strength templates stay linked. A workout whose template was deleted carries over without its exercises.
+- **Copy plan notes** starts off. Choose it to include your overall notes. A goal without a target date carries over. A dated race name starts blank so you can enter this season's event.
+- Results, skip reasons, unscheduled activity, followers and invite links stay separate. Each planned workout starts fresh. You can edit, share or delete either plan independently. Deleting a plan leaves logged workouts in History.
+
+The full schedule shows in Calendar. Workouts beyond your editing window become editable as it advances. Today shows **Rest day** on free days through the last scheduled workout or marked rest day. After that, the saved programming window determines when to schedule more.
+
 ### Share a plan with friends
 
 On **Progress → Plans**, choose **Share** on one of your own plans with a start date that hasn't ended. Set your display name and choose **Create link**. Copy it or use the device's share sheet. Friends need an account on the same server. A link made on localhost, a home network or Tailscale only works for people who can reach that address. The current private installation does not provide public hosting, email verification or password reset.

@@ -54,6 +54,7 @@ export function PlanSchedule({
   const outside = sessions.filter(s => !contains(s.date))
   const onDay = sessionsForDay(visible, day)
   const saved = useMemo(() => new Map(savedPlan?.programming.sessions.map(session => [session.id, session])), [savedPlan])
+  const hasLaterWorkouts = outside.some(s => s.date > to && saved.has(s.id))
   const monday = mondayOf(day)
   const primary = sports.find(sport => phases.some(p => p.volumeTargets?.some(t => t.sport === sport)))
     ?? sports[0] ?? sessions[0]?.sport ?? defaultSport
@@ -188,10 +189,7 @@ export function PlanSchedule({
       update(chooseWorkout(choosing, template, editedNames.has(choosing.id), attached(choosing)?.name))
       closeChooser()
     }} />}
-    <div>
-      <h3 className="font-semibold">How far ahead do you want to program?</h3>
-      <p className="text-sm text-muted-foreground">Your window moves forward each day. Reopen the plan anytime to program more sessions.</p>
-    </div>
+    <h3 className="font-semibold">How far ahead do you want to program?</h3>
     <div className="flex flex-wrap gap-2">
       {choices.map(([interval, label]) => <Button key={interval} type="button" variant={cadence.interval === interval ? "default" : "outline"}
         size="sm" aria-pressed={cadence.interval === interval} onClick={() => onCadence({ ...cadence, interval })}>{label}</Button>)}
@@ -201,6 +199,9 @@ export function PlanSchedule({
         className={cn("text-xs", weeks === cadence.weeks && "border-primary bg-primary/10 text-action-selected")}
         onClick={() => onCadence({ ...cadence, weeks })}>{weeks} {weeks === 1 ? "week" : "weeks"}</Button>)}
     </div>}
+    <p className="text-sm text-muted-foreground" aria-live="polite">{hasLaterWorkouts
+      ? `Workouts after ${shortDay(to)} are already in your plan. You can change them once they're within your window.`
+      : "Your window moves forward each day. Reopen the plan anytime to program more sessions."}</p>
     <div className="rounded-xl border bg-background/40 p-3">
       <p className="flex flex-wrap items-center gap-2 text-sm font-semibold" aria-live="polite">
         <CalendarDays className="size-4 text-muted-foreground" />

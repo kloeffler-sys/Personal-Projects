@@ -18,20 +18,22 @@ export function suggestedStart(plans: TrainingPlan[], forGroup: boolean, today: 
   return { previous, date }
 }
 
-export function startConflict(candidate: PlanDates, plans: TrainingPlan[], today: string, original?: TrainingPlan) {
+export function startConflict(candidate: PlanDates, plans: TrainingPlan[], today: string, original?: TrainingPlan, fixedDays?: number) {
   const sorted = [...plans].sort((a, b) => startOfPlan(a).localeCompare(startOfPlan(b)))
   const other = planConflict(candidate, sorted, original)
   if (!other) return
   const ended = sorted.map(p => p.id === other.id ? { ...p, endedOn: today } : p)
   const canEnd = !other.following && planStatus(other, today) === "active" && !planConflict(candidate, ended, original)
-  // A gap is usable only when the full plan fits. A fixed target stays put.
+  // A repeat slides both dates together, even for a partial last week.
+  // Other plans keep their target fixed when the start moves.
   let next: string | null = addDays(endOfPlan(other), 1)
   while (next) {
-    if (!validDate(next) || (candidate.targetDate && next >= candidate.targetDate)) {
+    if (!validDate(next) || (!fixedDays && candidate.targetDate && next >= candidate.targetDate)) {
       next = null
       break
     }
-    const blocked = planConflict({ ...candidate, startDate: next }, sorted, original)
+    const targetDate = fixedDays ? addDays(next, fixedDays - 1) : candidate.targetDate
+    const blocked = planConflict({ ...candidate, startDate: next, targetDate }, sorted, original)
     if (!blocked) break
     next = addDays(endOfPlan(blocked), 1)
   }

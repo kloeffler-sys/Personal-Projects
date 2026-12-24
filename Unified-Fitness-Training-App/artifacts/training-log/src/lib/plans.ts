@@ -16,7 +16,7 @@ export interface PlanPhase {
 }
 export interface TrainingPlan {
   id: number; name: string; eventName: string | null
-  targetDate: string | null; startDate: string | null
+  targetDate: string | null; startDate: string | null; inferredStartDate?: string
   endedOn: string | null; forGroup: boolean
   totalWeeks: number; focusAreas: string[]
   templateType: string; prebuiltKey: string | null; notes: string | null
@@ -42,9 +42,16 @@ async function sharingRequest(id: number, path: string, method: string, body?: o
   })
   if (!response.ok) {
     const issue = await response.json().catch(() => null)
-    throw new Error(issue?.error ?? "Couldn’t update plan sharing. Try again.")
+    throw new Error(issue?.error ?? (path === "repeat" ? "Couldn’t create the plan. Try again." : "Couldn’t update plan sharing. Try again."))
   }
   return response
+}
+
+export async function repeatPlan(id: number, data: {
+  name: string; eventName: string | null; startDate: string; targetDate: string | null
+  forGroup: boolean; copyNotes: boolean; today: string
+}): Promise<TrainingPlan> {
+  return (await sharingRequest(id, "repeat", "POST", data)).json()
 }
 
 export async function fetchPlanSharing(id: number, signal: AbortSignal): Promise<PlanSharing> {
