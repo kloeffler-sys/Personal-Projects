@@ -16,3 +16,4 @@ export * from "./goals";
 export * from "./events";
 export * from "./plan-sharing";
 export * from "./event-results";
+export * from "./workout-recordings";

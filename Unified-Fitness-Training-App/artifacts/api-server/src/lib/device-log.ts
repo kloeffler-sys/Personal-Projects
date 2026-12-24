@@ -9,6 +9,7 @@ import {
   type DeviceSession, type ImportEntry, type Logged, type ReviewAction,
 } from "@workspace/devices";
 import { activityLabel, plannedRunType } from "@workspace/planning";
+import { moveWatchRecording } from "./workout-recordings";
 import { autoLinkWorkout, moveWatchLink, type Tx } from "./plan-links";
 
 type Receipt = typeof receipts.$inferSelect;
@@ -225,6 +226,7 @@ export async function resolveDeviceReview(tx: Tx, userId: number, provider: Devi
         return { status: 409, error: "The watch workout was edited after import. Review it again before removing it." };
       const kind = row.workoutKind === "strength" ? "lift" : row.workoutKind;
       await moveWatchLink(tx, userId, kind, watch.id, other.id);
+      await moveWatchRecording(tx, userId, kind, watch.id, other.id);
       const table = kind === "run" ? runs : kind === "lift" ? lifts : activities;
       await tx.delete(table).where(and(eq(table.id, watch.id), eq(table.userId, userId)));
     }

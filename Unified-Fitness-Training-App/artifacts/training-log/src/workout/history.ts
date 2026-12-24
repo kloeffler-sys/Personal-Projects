@@ -35,19 +35,18 @@ export function shortDate(day: string) {
   return dateLabel.format(trainingDate(day))
 }
 
-export function historySelection(params: URLSearchParams): { sport: HistorySport; expanded: string } {
+export function historySelection(params: URLSearchParams): { sport: HistorySport } {
   const sport = types.find(value => value === params.get("sport")) ?? "all"
-  const kind = kinds.find(key => params.has(key))
-  return { sport, expanded: kind ? `${kind}=${params.get(kind)}` : "" }
+  return { sport }
 }
 
-export function historyUrl(sport: HistorySport, expanded = "") {
-  return "/workout?tab=history" + (sport === "all" ? "" : `&sport=${sport}`) + (expanded ? `&${expanded}` : "")
+export function historyUrl(sport: HistorySport) {
+  return "/workout?tab=history" + (sport === "all" ? "" : `&sport=${sport}`)
 }
 
 export function activityHref(type: string, id: number) {
   if (type === "lift") return `/lifts/${id}`
-  return `/workout?tab=history&${type}=${id}`
+  return `/workouts/${type}/${id}`
 }
 
 function parts(...descriptions: (string | false | null | undefined)[]) {
@@ -97,4 +96,11 @@ export function matchesHistory(item: HistoryItem, sport: HistorySport, search: s
   const events = item.results?.length ? trackSummary(item.results) : ""
   return [item.name, item.sport, item.activityDetail, category, alias, item.summary, item.details, events, item.notes, item.date, shortDate(item.date)]
     .join(" ").toLowerCase().includes(query)
+}
+
+export function legacyWorkout(params: URLSearchParams) {
+  if (params.get("tab") !== "history") return
+  const kind = kinds.find(key => params.has(key))
+  if (kind && /^\d+$/.test(params.get(kind)!)) return activityHref(kind, Number(params.get(kind)))
+  return undefined
 }

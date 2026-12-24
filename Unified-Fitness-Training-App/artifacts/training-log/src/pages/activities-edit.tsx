@@ -1,3 +1,4 @@
+import { activityHref } from "@/workout/history"
 import { useEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useLocation, useRoute, useSearch } from "wouter"
@@ -56,7 +57,7 @@ export default function EditActivity() {
     if (from === "races") return raceHistoryUrl(raceFilters(search))
     if (from === "dashboard") return "/"
     if (from === "lift" && kind === "lift") return "/lifts/" + id
-    return "/workout?tab=history&" + kind + "=" + id
+    return activityHref(kind!, id)
   }
   const save = useMutation({
     mutationFn: (commit: () => Promise<{ date: string }>) => commit(),
@@ -66,7 +67,7 @@ export default function EditActivity() {
       if (kind === "lift" || kind === "activity" || kind === "run") confirmWorkout(client, { source: kind, sourceId: id }, saved, { title: "Workout updated", duration: 2200 })
       const detailKey = kind === "lift" ? getGetLiftSessionQueryKey : kind === "run" ? getGetRunQueryKey : getGetTrainingActivityQueryKey
       void client.invalidateQueries({ queryKey: detailKey(id) })
-      navigate(destination(saved.date), { replace: true })
+      navigate(destination(saved.date), { replace: true, state: window.history.state })
     },
   })
   useEffect(() => { header.current?.closest("main")?.scrollTo(0, 0) }, [entry])
@@ -94,7 +95,7 @@ export default function EditActivity() {
     saving,
     changed() { dirty.current = true },
     cancel() {
-      if (confirmLeave()) navigate(destination(entry.session.date), { replace: true })
+      if (confirmLeave()) navigate(destination(entry.session.date), { replace: true, state: window.history.state })
     },
   }
   async function reload() {

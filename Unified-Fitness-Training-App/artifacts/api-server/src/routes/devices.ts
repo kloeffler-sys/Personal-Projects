@@ -9,6 +9,8 @@ import { localDevelopment, loopbackOrigin, trustedOrigin } from "../lib/origin";
 import { connectGarmin, GarminError } from "../lib/garmin";
 import { finishConnection, revokeCoros, startConnection, type CorosPending } from "../lib/coros";
 import { connectDevice, disconnectDevice, savePreview, syncConnection } from "../lib/device-sync";
+import { recordingSchema } from "../lib/recording-schema";
+import { loadRecording, recordingStatus, saveRecording } from "../lib/workout-recordings";
 import { listDeviceReviews, resolveDeviceReview } from "../lib/device-log";
 import { credentialKey, KeyUnavailable } from "../lib/device-credentials";
 import { logger } from "../lib/logger";
@@ -31,6 +33,34 @@ router.use("/devices", cookieParser(), (req, res, next) => {
   }
   for (const [key, entry] of pending) if (entry.expires <= Date.now()) pending.delete(key);
   next();
+});
+
+const recordingPath = "/devices/recordings/:kind/:id";
+const target = z.object({
+  kind: z.enum(["run", "lift", "activity"]),
+  id: z.coerce.number().int().positive().max(2147483647),
+});
+const missingWorkout = { error: "Workout not found." };
+
+router.get(recordingPath, async (req, res) => {
+  const result = await recordingStatus(req.userId, target.parse(req.params));
+  if (!result) return void res.status(404).json(missingWorkout);
+  res.json(result);
+});
+
+router.post(recordingPath + "/load", async (req, res) => {
+  const result = await loadRecording(req.userId, target.parse(req.params));
+  if (!result) return void res.status(404).json(missingWorkout);
+  if ("retryAfter" in result && result.retryAfter) res.set("Retry-After", String(result.retryAfter));
+  res.json(result);
+});
+
+router.post(recordingPath + "/file", async (req, res) => {
+  const workout = target.parse(req.params);
+  const data = recordingSchema.parse(req.body);
+  const result = await db.transaction(tx => saveRecording(tx, req.userId, workout, "file", data));
+  if (!result) return void res.status(404).json(missingWorkout);
+  res.json(result);
 });
 
 router.get("/devices/status", async (req, res) => {

@@ -19,6 +19,7 @@
   --color-popover-foreground: hsl(var(--popover-foreground));
   --color-popover-border: hsl(var(--popover-border));
 
+  --color-heart-rate: hsl(var(--heart-rate));
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
 
@@ -74,6 +75,7 @@
 }
 
 :root {
+  --heart-rate: 268 61% 43%;
   --mobile-nav-height: calc(4rem + env(safe-area-inset-bottom, 0px));
   --radius: 0.5rem;
   --background: 60 5.26316% 96.27451%; /* #F6F6F5 */
@@ -109,6 +111,7 @@
 }
 
 .dark {
+  --heart-rate: 266 91% 78%;
   --background: 0 0% 7.84314%; /* #141414 */
   --foreground: 0 0% 92.54902%; /* #ECECEC */
   --border: 0 0% 17.2549%; /* #2C2C2C */

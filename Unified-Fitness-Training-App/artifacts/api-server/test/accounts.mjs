@@ -16,7 +16,7 @@ export async function testUpgrade(t, pool) {
       for (const table of parents) await db.query("ALTER TABLE " + table + " DROP COLUMN user_id");
       await db.query(`
         DROP TABLE plan_follow_templates, plan_follows, plan_invites,
-          event_results, events, goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
+          workout_recordings, event_results, events, goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
         ALTER TABLE training_profile ADD COLUMN id integer PRIMARY KEY DEFAULT 1;
         ALTER TABLE strava_tokens ADD CONSTRAINT strava_tokens_athlete_id_unique UNIQUE(athlete_id);
         ALTER TABLE runs ADD CONSTRAINT runs_strava_id_unique UNIQUE(strava_id);
@@ -268,6 +268,30 @@ export async function testUpgrade(t, pool) {
     await pool.query("DELETE FROM events WHERE id=$1", [event.id]);
     assert.deepEqual((await pool.query("SELECT * FROM event_results")).rows, []);
     assert.deepEqual((await pool.query("SELECT * FROM runs WHERE id=$1", [run.id])).rows, [run]);
+  });
+
+  await t.test("0020 preserves existing workouts, receipts and recordings across reruns", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0020_workout_recordings.sql", import.meta.url), "utf8");
+    const [run] = (await pool.query("SELECT * FROM runs ORDER BY id LIMIT 1")).rows;
+    const args = [run.user_id, run.id];
+    const [receipt] = (await pool.query(`INSERT INTO device_activities
+      (user_id,provider,activity_key,start_time,state,workout_kind,workout_id)
+      VALUES ($1,'garmin','legacy',now(),'imported','run',$2) RETURNING *`, args)).rows;
+    await pool.query(sql);
+    const read = async () => (await pool.query("SELECT * FROM device_activities WHERE id=$1", [receipt.id])).rows[0];
+    assert.deepEqual(await read(), { ...receipt, recording_failures: 0 });
+    await pool.query("UPDATE device_activities SET recording_failures=2 WHERE id=$1", [receipt.id]);
+    const fields = "INSERT INTO workout_recordings (user_id, run_id, source, state, version) VALUES ";
+    await assert.rejects(pool.query(fields + "($1,NULL,'garmin','none',1)", [run.user_id]), { code: "23514" });
+    await assert.rejects(pool.query(fields + "($1,$2,'garmin','ready',1)", args), { code: "23514" });
+    await pool.query(fields + "($1,$2,'garmin','none',1)", args);
+    const prior = await read();
+    await pool.query(sql);
+    assert.deepEqual(await read(), prior);
+    await assert.rejects(pool.query(fields + "($1,$2,'coros','none',1)", args), { code: "23505" });
+    assert.deepEqual((await pool.query("SELECT * FROM runs WHERE id=$1", [run.id])).rows, [run]);
+    await pool.query("DELETE FROM workout_recordings WHERE run_id=$1", [run.id]);
+    await pool.query("DELETE FROM device_activities WHERE id=$1", [receipt.id]);
   });
 }
 

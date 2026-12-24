@@ -1,19 +1,16 @@
-import { randomUUID } from "node:crypto";
-import { and, eq, isNull, lte, or, sum } from "drizzle-orm";
-import { db, deviceActivitiesTable as receipts, deviceConnectionsTable as connections, deviceDownloadsTable as downloads } from "@workspace/db";
+import { and, eq, lte } from "drizzle-orm";
+import { db, deviceActivitiesTable as receipts, deviceConnectionsTable as connections } from "@workspace/db";
 import { deviceDistanceUnit, normalizeDeviceSession, recordedStart, storedMiles, type DeviceProvider, type DeviceSession } from "@workspace/devices";
 import { activityLabel, formatActivityDistance } from "@workspace/planning";
-import { KeyUnavailable, seal, unseal } from "./device-credentials";
+import { seal } from "./device-credentials";
 import { disconnectProvider, fetchWorkouts, ProviderError, type Credentials } from "./device-providers";
 import { recheckWatchCopies, saveDeviceActivity } from "./device-log";
+import { acquireDeviceLease, connectionOwner as owner, type SyncMode } from "./device-lease";
+import { loadRecentGarmin, saveSyncedRecording } from "./workout-recordings";
 import { logger } from "./logger";
 
 const minute = 60_000;
 const day = 1440 * minute;
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-type Mode = "timer" | "sync" | "preview";
-const owner = (userId: number, provider: DeviceProvider) =>
-  and(eq(connections.userId, userId), eq(connections.provider, provider));
 
 export async function connectDevice(userId: number, provider: DeviceProvider, credentials: Credentials, now = new Date()) {
   const encrypted = await seal(userId, provider, credentials);
@@ -21,13 +18,28 @@ export async function connectDevice(userId: number, provider: DeviceProvider, cr
   await db.insert(connections).values({ userId, provider, credentials: encrypted, syncFrom: now, nextAttempt })
     .onConflictDoUpdate({ target: [connections.userId, connections.provider],
       // Renewing an expired credential must keep the original start and last success.
-      set: { credentials: encrypted, status: "active", failures: 0, errorCode: null, leaseId: null, leaseUntil: null,
+      set: { credentials: encrypted, status: "active", failures: 0, errorCode: null, recordingRetryAt: null, leaseId: null, leaseUntil: null,
         lastAttempt: null, nextAttempt: now } });
 }
 
 export async function disconnectDevice(userId: number, provider: DeviceProvider) {
-  const [old] = await db.delete(connections).where(owner(userId, provider)).returning({ data: connections.credentials });
-  if (old && provider === "coros") await disconnectProvider(provider, await unseal(userId, provider, old.data));
+  if (provider === "garmin") {
+    await db.delete(connections).where(owner(userId, provider));
+    return;
+  }
+  const lease = await acquireDeviceLease(userId, provider, "disconnect", Date.now);
+  if (!lease) {
+    // A worker may be rotating the token. Fence it locally without using its
+    // credentials concurrently. The route warns that remote access may remain.
+    const [old] = await db.delete(connections).where(owner(userId, provider)).returning({ id: connections.userId });
+    if (old) throw new Error("COROS revocation could not be confirmed.");
+    return;
+  }
+  try {
+    await disconnectProvider(provider, await lease.credentials());
+  } finally {
+    await lease.release();
+  }
 }
 
 function label(session: DeviceSession) {
@@ -46,36 +58,14 @@ export async function savePreview(userId: number, provider: DeviceProvider, sess
   });
 }
 
-export async function syncConnection(userId: number, provider: DeviceProvider, mode: Mode = "sync",
-  fetcher = fetchWorkouts, clock = Date.now) {
+export async function syncConnection(userId: number, provider: DeviceProvider, mode: SyncMode = "sync",
+  fetcher = fetchWorkouts, clock = Date.now, afterSync = fetcher === fetchWorkouts ? loadRecentGarmin : undefined) {
   const preview = mode === "preview";
-  const now = new Date(clock());
   const result = { added: [] as string[], activities: [] as DeviceSession[], skipped: false, failed: false };
-  const leaseId = randomUUID();
-  const leaseExpiry = () => new Date(clock() + 3 * minute);
-  const account = owner(userId, provider);
-  const [record] = await db.update(connections)
-    .set({ leaseId, leaseUntil: leaseExpiry(), ...(!preview && { lastAttempt: now }) })
-    .where(and(account, eq(connections.status, "active"),
-      or(isNull(connections.leaseUntil), lte(connections.leaseUntil, now)),
-      mode === "timer" ? lte(connections.nextAttempt, now) :
-        or(isNull(connections.errorCode), lte(connections.nextAttempt, now)),
-      preview ? undefined : or(isNull(connections.lastAttempt), lte(connections.lastAttempt, new Date(+now - 2 * minute)))))
-    .returning();
-  if (!record) return { ...result, skipped: true };
-
-  const held = and(account, eq(connections.leaseId, leaseId));
-  const release = { leaseId: null, leaseUntil: null };
-  // Fencing token prevents stale workers writing after disconnect, replacement or expiry.
-  const withLease = <T>(write: (tx: Tx) => Promise<T>) => db.transaction(async tx => {
-    const [current] = await tx.update(connections).set({ leaseUntil: leaseExpiry() }).where(held)
-      .returning({ id: connections.leaseId });
-    if (!current) throw new Error("Lease ended");
-    return write(tx);
-  });
-  const heartbeat = setInterval(() => {
-    void db.update(connections).set({ leaseUntil: leaseExpiry() }).where(held).execute().catch(() => {});
-  }, minute).unref();
+  const lease = await acquireDeviceLease(userId, provider, mode, clock);
+  if (!lease) return { ...result, skipped: true };
+  const { now, record, withLease, held } = lease;
+  const patch: Partial<typeof connections.$inferInsert> = {};
   const since = new Date(preview ? +now - 7 * day
     : Math.max(+record.syncFrom, +now - 30 * day, +(record.lastSuccess ?? record.syncFrom) - 2 * day));
   const signatures = { ...record.daySignatures };
@@ -86,25 +76,9 @@ export async function syncConnection(userId: number, provider: DeviceProvider, m
   }
   let incomplete = false;
   try {
-    const credentials = await unseal(userId, provider, record.credentials).catch(error => {
-      if (error instanceof KeyUnavailable) logger.error(error.message);
-      throw new ProviderError("reconnect");
-    });
-    await fetcher(provider, credentials, {
+    await fetcher(provider, await lease.credentials(), {
       since, until: now, manual: preview, seen,
-      saveCredentials: async fresh => {
-        const encrypted = await seal(userId, provider, fresh);
-        await withLease(tx => tx.update(connections).set({ credentials: encrypted }).where(held));
-      },
-      reserveDownloads: count => withLease(async tx => {
-        if (!Number.isInteger(count) || count < 1) return false;
-        const mine = eq(downloads.userId, userId);
-        await tx.delete(downloads).where(and(mine, lte(downloads.reservedAt, new Date(clock() - day))));
-        const [used] = await tx.select({ count: sum(downloads.files) }).from(downloads).where(mine);
-        if (Number(used?.count ?? 0) + count > 20) return false;
-        await tx.insert(downloads).values({ userId, reservedAt: new Date(clock()), files: count });
-        return true;
-      }),
+      saveCredentials: lease.saveCredentials, reserveDownloads: lease.reserveDownloads,
       daySeen: async (date, signature) => signatures[date] === signature,
       markDaySeen: async (date, signature) => {
         if (incomplete) return;
@@ -119,13 +93,19 @@ export async function syncConnection(userId: number, provider: DeviceProvider, m
         const time = Date.parse(session.startTime);
         if (!preview && (time < +since || time > +now)) return;
         const key = session.sourceId ?? recordedStart(session);
-        if (await seen(key)) return;
+        const known = await seen(key);
         if (preview) {
-          if (result.activities.length < 10) result.activities.push(session);
+          if (!known && result.activities.length < 10) result.activities.push(session);
           return;
         }
+        const recording = provider === "coros" ? raw.recording : undefined;
+        if (known && !recording) return;
         try {
-          const state = await withLease(tx => saveDeviceActivity(tx, userId, provider, session, key));
+          const state = await withLease(async tx => {
+            const saved = known ? "existing" : await saveDeviceActivity(tx, userId, provider, session, key);
+            if (recording) await saveSyncedRecording(tx, userId, key, recording);
+            return saved;
+          });
           if (state === "imported") result.added.push(label(session));
         } catch {
           // Roll back only the offending workout. Leave the cursor in place for retry.
@@ -135,18 +115,24 @@ export async function syncConnection(userId: number, provider: DeviceProvider, m
     });
     if (!preview) await withLease(tx => recheckWatchCopies(tx, userId, provider, new Date(+now - 2 * day)));
     if (incomplete) throw new ProviderError("unavailable");
-    await db.update(connections).set({ ...release, failures: 0, errorCode: null,
+    Object.assign(patch, { failures: 0, errorCode: null,
       ...(!preview && { lastSuccess: now, nextAttempt: new Date(clock() + (15 + Math.random() - 0.5) * minute) }),
-    }).where(held);
+    });
   } catch (error) {
     const problem = error instanceof ProviderError ? error : new ProviderError("unavailable");
     const wait = problem.retryAfterMs ?? Math.min(360, 15 * 2 ** record.failures) * minute;
-    await db.update(connections).set({ ...release, failures: record.failures + 1, errorCode: problem.code,
+    Object.assign(patch, { failures: record.failures + 1, errorCode: problem.code,
       status: problem.code === "reconnect" ? "needs_reconnect" : "active",
-      nextAttempt: new Date(clock() + wait) }).where(held);
+      nextAttempt: new Date(clock() + wait) });
     result.failed = true;
   } finally {
-    clearInterval(heartbeat);
+    await lease.release(patch);
+  }
+
+  // Summary success and the next sync time are durable before any download.
+  // Each background request reacquires the lease so a page may go first.
+  if (!preview && !result.failed && provider === "garmin" && afterSync) {
+    void afterSync(userId, clock).catch(() => logger.warn("Could not load recent watch recordings."));
   }
   return result;
 }

@@ -1,3 +1,4 @@
+import { activityHref } from "@/workout/history"
 import { localDateInput, runTypes } from "@/lib/training"
 import { useState } from "react"
 import { useLocation } from "wouter"
@@ -75,7 +76,7 @@ export default function LogRunForm({ planned, edit, race }: { planned?: PlannedS
     if (edit) return edit.save(data)
     createRun.mutate({ data: { ...data, clientSessionId } }, {
       onSuccess: saved => {
-        setLocation(`/workout?tab=history&run=${saved.id}`, { replace: true })
+        setLocation(activityHref("run", saved.id), { replace: true })
       },
       onError: error => {
         toast({ title: "Error", description: raceEventError(error) ?? "Failed to log run. Please try again.", variant: "destructive" })

@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { metersToMiles } from "@workspace/planning"
 import { formatPace } from "../src/lib/utils.ts"
-import { historyItems, historySelection, historyUrl, matchesHistory } from "../src/workout/history.ts"
+import { activityHref, historyItems, historySelection, historyUrl, legacyWorkout, matchesHistory } from "../src/workout/history.ts"
 
 const session = { id: 1, date: "2026-12-15", createdAt: "2026-12-15T12:00:00Z" }
 const items = historyItems(
@@ -84,10 +84,14 @@ test("history filters and searches by category or specific type while keeping ea
 })
 
 test("deep links distinguish identical workout IDs and fall back to all sports", () => {
-  for (const key of ["run=1", "lift=1", "activity=1"]) {
-    const url = new URL(historyUrl("all", key), "https://example.org")
-    assert.deepEqual(historySelection(url.searchParams), { sport: "all", expanded: key })
+  for (const kind of ["run","lift","activity"]) {
+    const url = kind === "lift" ? "/lifts/1" : "/workouts/" + kind + "/1"
+    assert.equal(activityHref(kind, 1), url)
+    assert.equal(legacyWorkout(new URLSearchParams("tab=history&sport=run&" + kind + "=1")), url)
+    assert.equal(legacyWorkout(new URLSearchParams(kind + "=1")), undefined)
   }
+  assert.equal(historyUrl("run"), "/workout?tab=history&sport=run")
+  assert.equal(legacyWorkout(new URLSearchParams("tab=history&run=bad")), undefined)
   assert.equal(historySelection(new URLSearchParams("sport=invalid")).sport, "all")
   assert.equal(historySelection(new URLSearchParams("sport=strength")).sport, "strength")
 })

@@ -1,26 +1,19 @@
-import { deviceSport, validSession, type DeviceSession } from "@workspace/devices"
+import { decodeFit, fitRecording, fitDate, fitLocalOffset, tcxRecording, deviceMarker, deviceSport, validSession, type DeviceSession, type WorkoutRecording } from "@workspace/devices"
 import { localDateInput } from "./training.ts"
 
-// FIT's localTimestamp is the device's wall clock encoded in FIT epoch seconds.
-// Take its difference from the matching UTC timestamp, not the importer's offset.
-async function parseFit(file: File): Promise<DeviceSession[]> {
-  const { Decoder, Stream, Utils } = await import("@garmin/fitsdk")
-  const decoder = new Decoder(Stream.fromArrayBuffer(await file.arrayBuffer()))
-  if (!decoder.isFIT() || !decoder.checkIntegrity()) throw new Error("Invalid or damaged FIT file.")
-  const { messages, errors } = decoder.read({ mergeHeartRates: false })
-  if (errors.length) throw new Error("Couldn’t decode the FIT activity.")
-  const asDate = (time: number | Date | "min") =>
-    time instanceof Date ? time : time === "min" ? new Date(NaN) : Utils.convertDateTimeToDate(time)
-  const activity = messages.activityMesgs?.[0]
-  const offset = activity?.localTimestamp != null && activity.timestamp != null
-    ? asDate(activity.localTimestamp).getTime() - asDate(activity.timestamp).getTime() : NaN
+export type FileSession = DeviceSession & { recording?: WorkoutRecording | null }
+
+async function parseFit(file: File): Promise<FileSession[]> {
+  const messages = decodeFit(new Uint8Array(await file.arrayBuffer()))
+  const offset = fitLocalOffset(messages)
   return (messages.sessionMesgs ?? []).map(session => {
     if (session.startTime == null) throw new Error("FIT session is missing its start time.")
-    const start = asDate(session.startTime)
+    const start = fitDate(session.startTime)
     const sub = String(session.subSport ?? "generic")
     const sportLabel = String(session.sport ?? "Unknown")
     return {
       startTime: start.toISOString(),
+      recording: fitRecording(messages, start.getTime()),
       date: Math.abs(offset) <= 14 * 3600_000
         ? new Date(start.getTime() + offset).toISOString().slice(0, 10) : localDateInput(start),
       ...deviceSport(sportLabel, sub),
@@ -59,7 +52,7 @@ function startInfo(text: string) {
   }
 }
 
-function parseTcx(activity: Element): DeviceSession {
+function parseTcx(activity: Element): FileSession {
   const laps = elements(activity, "Lap")
   if (!laps.length) throw new Error("TCX activity has no recorded laps.")
   const sportLabel = activity.getAttribute("Sport") || "Unknown"
@@ -79,6 +72,7 @@ function parseTcx(activity: Element): DeviceSession {
   }
   return {
     ...startInfo(laps[0].getAttribute("StartTime") || value(activity, "Id")),
+    recording: tcxRecording(activity),
     ...deviceSport(sportLabel), sportLabel, durationSeconds: Math.round(seconds),
     distanceMeters: meters || undefined, avgHr: hrSeconds ? Math.round(weightedHr / hrSeconds) : undefined,
     maxHr: maxHr || undefined,
@@ -119,10 +113,10 @@ function parseGpx(track: Element): DeviceSession {
   }
 }
 
-export async function readDeviceFile(file: File): Promise<DeviceSession[]> {
+export async function readDeviceFile(file: File): Promise<FileSession[]> {
   if (file.size > 16 * 1024 * 1024) throw new Error("Choose a file under 16 MB.")
   if (!file.size) throw new Error("The file is empty.")
-  let sessions: DeviceSession[]
+  let sessions: FileSession[]
   if (/\.fit$/i.test(file.name)) {
     sessions = await parseFit(file)
   } else if (/\.(tcx|gpx)$/i.test(file.name)) {
@@ -142,4 +136,29 @@ export async function readDeviceFile(file: File): Promise<DeviceSession[]> {
   if (sessions.length > 100) throw new Error("Choose a file with at most 100 activities.")
   if (sessions.some(session => !validSession(session))) throw new Error("Invalid activity date, duration or distance.")
   return sessions
+}
+
+export type RecordingMatch = { date: string; sport: string; durationSeconds: number | null; notes?: string | null }
+
+export function matchFile(sessions: FileSession[], workout: RecordingMatch) {
+  const marker = workout.notes?.match(deviceMarker)?.[2]
+  let matches = sessions
+  if (marker) {
+    const start = Date.parse(marker)
+    matches = sessions.filter(s => Math.abs(Date.parse(s.startTime) - start) <= 5000)
+      .sort((a,b) => Math.abs(Date.parse(a.startTime) - start) - Math.abs(Date.parse(b.startTime) - start))
+    if (!matches.length) throw new Error("This file doesn’t match the original start time. Choose a file within 5 seconds.")
+  } else {
+    matches = matches.filter(s => s.date === workout.date)
+    if (!matches.length) throw new Error("This file is from a different date. Choose a file from " + workout.date + ".")
+    matches = matches.filter(s => s.sport === workout.sport)
+    if (!matches.length) throw new Error("This file is for a different activity. Check the sport and try again.")
+    const seconds = workout.durationSeconds
+    if (!seconds) throw new Error("Add the duration to your workout before attaching a file.")
+    matches = matches.filter(s => Math.abs(s.durationSeconds - seconds) <= Math.max(120, seconds * 0.1))
+    if (!matches.length) throw new Error("The duration differs by more than 10% and 2 minutes. Check the workout time.")
+    if (matches.length > 1) throw new Error("More than one activity matches. Choose a file with just this session.")
+  }
+  if (!matches[0].recording) throw new Error("This file has no usable recording for this workout.")
+  return matches[0].recording
 }

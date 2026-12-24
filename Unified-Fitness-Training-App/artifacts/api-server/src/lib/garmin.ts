@@ -1,5 +1,7 @@
+import { decodeFit, fitRecording } from "@workspace/devices";
+import { Unzip, UnzipInflate, unzipSync } from "fflate";
 import { z } from "zod";
-import { localDay, ProviderError, retryAfterMs, type ProviderOptions, type WorkoutReference, type WorkoutSource } from "./device-providers.ts";
+import { localDay, ProviderError, retryAfterMs, type ProviderOptions, type WorkoutSource } from "./device-providers.ts";
 
 // The Personal API issues access tokens from the athlete's encrypted key.
 // https://developer.garmin.com/gc-developer-program/personal/personal-faq/
@@ -7,6 +9,8 @@ import { localDay, ProviderError, retryAfterMs, type ProviderOptions, type Worko
 const base = "https://personal.connectapi.garmin.com";
 const tokenPath = "/personalapitoken-service/personal-api/personal-api-key/token";
 const activityPath = "/activitylist-service/activities/search/activities";
+const zipLimit = 25 * 1024 * 1024;
+const unpackedLimit = 64 * 1024 * 1024;
 
 export type GarminConnection = { key: string; token: string; expiresAt: number };
 export type GarminActivity = {
@@ -36,13 +40,15 @@ export class GarminError extends Error {
 
 const invalidResponse = () => new GarminError(502, "Garmin returned an unreadable response. Try again later.");
 
-async function requestGarmin(path: string, credential: string) {
+function requestGarmin(path: string, credential: string): Promise<string>;
+function requestGarmin(path: string, credential: string, download: true): Promise<Uint8Array | null>;
+async function requestGarmin(path: string, credential: string, download = false): Promise<string | Uint8Array | null> {
   const exchanging = path === tokenPath;
   try {
     const response = await fetch(base + path, {
       method: exchanging ? "POST" : "GET",
       headers: {
-        Accept: exchanging ? "*/*" : "application/json",
+        Accept: exchanging || download ? "*/*" : "application/json",
         Authorization: (exchanging ? "ApiKey " : "Bearer ") + credential,
       },
       signal: AbortSignal.timeout(15_000),
@@ -51,6 +57,7 @@ async function requestGarmin(path: string, credential: string) {
     });
     if (!response.ok) {
       await response.body?.cancel();
+      if (download && response.status === 404) return null;
       if ([401, 403].includes(response.status) || (exchanging && response.status === 400)) {
         throw new GarminError(401, exchanging
           ? "Garmin rejected this personal API key. Check the key and its expiration date."
@@ -62,7 +69,7 @@ async function requestGarmin(path: string, credential: string) {
     }
     if (!response.body) throw invalidResponse();
     const reader = response.body.getReader();
-    const limit = exchanging ? 16_384 : 2_097_152;
+    const limit = download ? zipLimit : exchanging ? 16_384 : 2_097_152;
     let size = 0;
     const chunks: Uint8Array[] = [];
     while (true) {
@@ -75,7 +82,8 @@ async function requestGarmin(path: string, credential: string) {
       }
       chunks.push(value);
     }
-    return Buffer.concat(chunks).toString("utf8").trim();
+    const bytes = Buffer.concat(chunks);
+    return download ? bytes : bytes.toString("utf8").trim();
   } catch (error) {
     // Never propagate provider error bodies, auth headers, or fetch diagnostics.
     if (error instanceof GarminError) throw error;
@@ -128,27 +136,30 @@ function failure(error: unknown, exchanging = false) {
   return new ProviderError("unavailable");
 }
 
-async function listGarmin(connection: GarminConnection, options: ProviderOptions): Promise<WorkoutReference[]> {
+function garminRequests(connection: GarminConnection, save: ProviderOptions["saveCredentials"]) {
+  let retried = false;
   async function renew() {
     const next = await connectGarmin(connection.key).catch(error => { throw failure(error, true); });
-    await options.saveCredentials(next);
+    await save(next);
     Object.assign(connection, next);
   }
-  if (connection.expiresAt <= Date.now() + 60_000) await renew();
-  const startDate = localDay(options.since);
-  const endDate = localDay(options.until);
-  const limit = 10;
-  let retried = false;
-  const rows = new Map<string, GarminActivity>();
-  for (let start = 0; ; start += limit) {
-    const query = new URLSearchParams({ start: String(start), limit: String(limit), sortOrder: "desc", startDate, endDate });
-    const request = () => requestGarmin(activityPath + "?" + query, connection.token);
-    const body = await request().catch(async error => {
+  return async function request<T>(send: (token: string) => Promise<T>) {
+    if (connection.expiresAt <= Date.now() + 60_000) await renew();
+    return send(connection.token).catch(async error => {
       if (!(error instanceof GarminError && error.status === 401) || retried) throw failure(error);
       retried = true;
       await renew();
-      return request().catch(retry => { throw failure(retry); });
+      return send(connection.token).catch(retry => { throw failure(retry); });
     });
+  };
+}
+
+async function listGarmin(request: ReturnType<typeof garminRequests>, startDate: string, endDate: string, manual = false) {
+  const limit = 10;
+  const rows = new Map<string, GarminActivity>();
+  for (let start = 0; ; start += limit) {
+    const query = new URLSearchParams({ start: String(start), limit: String(limit), sortOrder: "desc", startDate, endDate });
+    const body = await request(token => requestGarmin(activityPath + "?" + query, token));
     let records: unknown;
     try { records = JSON.parse(body); } catch { throw new ProviderError("invalid_response"); }
     if (!Array.isArray(records)) throw new ProviderError("invalid_response");
@@ -179,17 +190,79 @@ async function listGarmin(connection: GarminConnection, options: ProviderOptions
       if (!rows.size) throw new ProviderError("invalid_response");
       break;
     }
-    if (options.manual || records.length < limit) break;
+    if (manual || records.length < limit) break;
   }
-  // This endpoint already returns the full workout summary.
-  return Array.from(rows.values(), activity => ({
-    key: activity.sourceId, readWorkout: async () => ({ rows: [activity] }),
-  }));
+  return Array.from(rows.values());
+}
+
+function extractFit(bytes: Uint8Array) {
+  // Unzip alone accepts truncated ZIPs. Check the directory first, with a
+  // filter that never extracts anything or allocates by the declared size.
+  const entries = new Map<string, number>();
+  unzipSync(bytes, { filter({ name, originalSize }) {
+    if (entries.has(name) || originalSize > unpackedLimit) throw invalidResponse();
+    entries.set(name, originalSize);
+    return false;
+  } });
+
+  const chunks: Uint8Array[] = [];
+  let found = false;
+  let remaining = unpackedLimit;
+  const archive = new Unzip(file => {
+    const keep = !found && /\.fit$/i.test(file.name);
+    if (keep) found = true;
+    let size = 0;
+    file.ondata = (error, data, final) => {
+      if (error || data.length > remaining) throw invalidResponse();
+      remaining -= data.length;
+      size += data.length;
+      if (keep) chunks.push(data);
+      if (final) {
+        if (entries.get(file.name) !== size) throw invalidResponse();
+        entries.delete(file.name);
+      }
+    };
+    file.start();
+  });
+  archive.register(UnzipInflate);
+  // Bound each inflater push as well as the total actual output, even if
+  // both the local and directory headers understate the uncompressed size.
+  for (let i = 0; i < bytes.length; i += 4096) {
+    archive.push(bytes.subarray(i, i + 4096), i + 4096 >= bytes.length);
+  }
+  if (entries.size) throw invalidResponse();
+  return found ? Buffer.concat(chunks) : null;
 }
 
 export function garminSource(connection: GarminConnection): WorkoutSource {
   return {
-    listWorkouts: options => listGarmin(connection, options),
+    async listWorkouts({ since, until, manual, saveCredentials }) {
+      const rows = await listGarmin(garminRequests(connection, saveCredentials), localDay(since), localDay(until), manual);
+      return rows.map(activity => ({
+        key: activity.sourceId, readWorkout: async () => ({ rows: [activity] }),
+      }));
+    },
+    async readRecording({ key, startTime, saveCredentials }) {
+      const request = garminRequests(connection, saveCredentials);
+      if (!key) {
+        // The notes marker is UTC, but Garmin filters by the athlete's local date.
+        const date = (days: number) => new Date(+startTime + days * 86400_000).toISOString().slice(0, 10);
+        const rows = await listGarmin(request, date(-1), date(1));
+        const delta = (row: GarminActivity) => Math.abs(Date.parse(row.startTime) - +startTime);
+        key = rows.filter(row => delta(row) <= 2000).sort((a, b) => delta(a) - delta(b))[0]?.sourceId;
+        if (!key) return null;
+      }
+      if (!/^\d+$/.test(key)) throw new ProviderError("invalid_response");
+      const bytes = await request(token => requestGarmin("/download-service/files/activity/" + key, token, true));
+      if (!bytes) return null;
+      try {
+        const file = extractFit(bytes);
+        return file ? fitRecording(decodeFit(file), +startTime) : null;
+      } catch {
+        // A corrupt or oversized file is not proof of a missing recording.
+        throw new ProviderError("invalid_response");
+      }
+    },
     async close() {},
     // Garmin Personal API keys can only be revoked in Garmin Connect.
     async disconnect() {},

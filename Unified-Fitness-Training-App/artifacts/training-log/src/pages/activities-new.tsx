@@ -1,3 +1,4 @@
+import { activityHref } from "@/workout/history"
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useLocation, useSearch } from "wouter"
 import { ArrowLeft, ChevronRight, History, Timer } from "lucide-react"
@@ -205,7 +206,7 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit,
     if (edit) return edit.save(data)
     create.mutate({ data: { ...data, clientSessionId } }, {
       onSuccess: saved => {
-        navigate(`/workout?tab=history&activity=${saved.id}`, { replace: true })
+        navigate(activityHref("activity", saved.id), { replace: true })
       },
       onError: error => setError(raceEventError(error) ?? "Your session could not be saved. Check your connection and try again."),
     })

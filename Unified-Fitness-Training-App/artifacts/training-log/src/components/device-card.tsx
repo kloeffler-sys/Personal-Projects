@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
-import { readDeviceFile } from "@/lib/device-import"
+import { saveRecording } from "@/lib/recording-api"
+import { readDeviceFile, type FileSession } from "@/lib/device-import"
 import {
   deviceNames, validSession, canImport, logEntry, possibleMatch, reviewSessions, storedMiles,
   type DeviceProvider, type DeviceSession, type ReviewRow,
@@ -110,6 +111,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
   async function save() {
     if (!review || !selected.length || saving) return
     setSaving(true)
+    let missing = 0
     const saved = new Set<ReviewRow>()
     const importedFiles: SavedEntry[] = []
     const skipped = new Set<ReviewRow>()
@@ -123,8 +125,14 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
           const workout = entry.kind === "run" ? await createRun(entry.body)
             : entry.kind === "strength" ? await createLiftSession(entry.body)
             : await createTrainingActivity(entry.body)
-          importedFiles.push({ source: entry.kind === "strength" ? "lift" : entry.kind, sourceId: workout.id })
+          const kind = entry.kind === "strength" ? "lift" : entry.kind
+          importedFiles.push({ source: kind, sourceId: workout.id })
           saved.add(row)
+          const { recording } = row as FileSession
+          if (recording) {
+            try { await saveRecording(kind, workout.id, recording) }
+            catch { missing++ }
+          }
         }
       } catch {
         // A retry uses the same ID even if the server saved before a connection failed.
@@ -136,18 +144,19 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
       invalidateTraining(client)
       checkReached(client, ...importedFiles)
     }
+    const warning = missing ? " Some graphs weren’t added. Open the saved workout to add its activity file." : ""
     if (saved.size + skipped.size === selected.length) {
       setReview(null)
       toast({
         title: label + " import complete",
         description: saved.size + (saved.size === 1 ? " activity" : " activities") + " saved to your log." +
-          (skipped.size ? " " + skipped.size + " already handled or disconnected." : ""),
+          (skipped.size ? " " + skipped.size + " already handled or disconnected." : "") + warning,
       })
     } else {
       setReview({
         ...review, rows: review.rows.map(row => saved.has(row) ? { ...row, selected: false, saved: true }
           : skipped.has(row) ? { ...row, selected: false, duplicate: "Already handled or disconnected" } : row),
-        errors: [saved.size + " saved. Couldn’t finish the import. Retry the remaining activities."],
+        errors: [saved.size + " saved. Couldn’t finish the import. Retry the remaining activities." + warning],
       })
     }
     setSaving(false)
@@ -181,7 +190,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
         </div>
         <details className="text-xs leading-relaxed">
           <summary className="min-h-11 cursor-pointer py-3 font-semibold">How to export from {label}</summary>
-          <p className="mt-1 text-muted-foreground">{guides[provider].instructions} Files are read on this device. Only the summaries you select go into your log. GPX uses elapsed time and estimates distance from GPS points.</p>
+          <p className="mt-1 text-muted-foreground">{guides[provider].instructions} Files are read on this device. Your stats and graphs are saved, but not your GPS route. GPX uses elapsed time and estimates distance from GPS points.</p>
           <a className="mt-1 inline-flex min-h-11 items-center gap-1 font-medium text-primary underline underline-offset-2"
             href={guides[provider].url} target="_blank" rel="noopener noreferrer">
             {label} export guide <ArrowUpRight aria-hidden className="size-3" />

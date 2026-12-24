@@ -1,9 +1,9 @@
-import { recordedStart, type DeviceProvider } from "@workspace/devices";
+import { recordedStart, type DeviceProvider, type WorkoutRecording } from "@workspace/devices";
 import type { GarminConnection } from "./garmin.ts";
 import type { CorosActivity, CorosConnection } from "./coros.ts";
 
 export type Credentials = GarminConnection | CorosConnection;
-export type ProviderActivity = CorosActivity;
+export type ProviderActivity = CorosActivity & { recording?: WorkoutRecording };
 type ErrorCode = "reconnect" | "rate_limit" | "unavailable" | "quota" | "invalid_response";
 
 export class ProviderError extends Error {
@@ -43,7 +43,16 @@ export interface WorkoutReference {
   readWorkout: () => Promise<{ rows: ProviderActivity[]; incomplete?: boolean }>;
 }
 
+export interface RecordingOptions {
+  key?: string;
+  startTime: Date;
+  saveCredentials: ProviderOptions["saveCredentials"];
+  reserveDownloads: ProviderOptions["reserveDownloads"];
+}
+
 export interface WorkoutSource {
+  // Only a definitive absence is cacheable. Temporary failures must throw.
+  readRecording(options: RecordingOptions): Promise<WorkoutRecording | null>;
   listWorkouts(options: ProviderOptions): Promise<WorkoutReference[]>;
   close(): Promise<void>;
   disconnect(): Promise<void>;
@@ -59,6 +68,15 @@ async function sourceFor(provider: DeviceProvider, credentials: Credentials) {
     return corosSource(credentials);
   }
   throw new ProviderError("reconnect");
+}
+
+export async function fetchRecording(provider: DeviceProvider, credentials: Credentials, options: RecordingOptions) {
+  const source = await sourceFor(provider, credentials);
+  try {
+    return await source.readRecording(options);
+  } finally {
+    await source.close();
+  }
 }
 
 export async function disconnectProvider(provider: DeviceProvider, credentials: Credentials) {
@@ -100,7 +118,10 @@ export async function fetchWorkouts(provider: DeviceProvider, credentials: Crede
       }
       for (const row of batch.rows) {
         const id = row.sourceId ?? recordedStart(row);
-        if (emitted.has(id) || (id !== key && await options.seen(id))) continue;
+        if (emitted.has(id)) continue;
+        // A compact COROS download can include a previously seen workout.
+        // Let sync attach its recording without importing the summary again.
+        if (id !== key && (options.manual || !row.recording) && await options.seen(id)) continue;
         if (options.manual) preview.push(row);
         else await options.onWorkout(row);
         emitted.add(id);
