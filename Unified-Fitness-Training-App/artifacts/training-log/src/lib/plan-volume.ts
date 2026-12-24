@@ -202,35 +202,56 @@ export function localWeeklyActuals(count: number, today: string,
   })
 }
 
+// A saved workout in any sport or a rest day marks how far the athlete has
+// planned. Completing or skipping a session doesn't undo that decision.
+export function lastScheduledDay(plan: TrainingPlan, owns: (date: string) => boolean) {
+  let last: string | undefined
+  function include(date: string) {
+    if ((!last || date > last) && owns(date)) last = date
+  }
+  for (const session of plan.programming.sessions) {
+    if (planSessionCounts(plan, session)) include(session.date)
+  }
+  for (const date of plan.programming.restDays ?? []) include(date)
+  return last
+}
+
 // Resolve one owner per day before counting days or summing sessions. At a
 // rollover both plans contribute, but an overlap never doubles the schedule.
 export function volumeTimeline(plans: readonly TrainingPlan[], sport: Sport, today: string, firstWeek: string, showAhead: boolean) {
   const current = mondayOf(today)
   const until = addDays(current, (showAhead ? 12 : 0) * 7 + 6)
-  const candidates = plans.filter(plan => {
+  const eligible = plans.filter(plan => {
     const first = startOfPlan(plan), last = endOfPlan(plan)
-    if (first > last || first > until || last < firstWeek) return false
+    if (first > last || last < firstWeek) return false
     return hasWeeklyTarget(plan, sport) || hasSchedule(plan, sport, today)
   }).sort(priority)
+  // Choose the slot within the displayed range. Keep later plans in that
+  // slot so a hidden overlapping session cannot extend an earlier schedule.
+  const firstInRange = eligible.find(p => startOfPlan(p) <= until)
+  const slot = firstInRange && planSlot(firstInRange)
+  const candidates = eligible.filter(p => planSlot(p) === slot)
   const owners = new Map<string, TrainingPlan>()
-  const slot = candidates[0] && planSlot(candidates[0])
   for (const plan of candidates) {
-    // Use a single slot across the whole range, including gaps.
-    if (planSlot(plan) !== slot) break
     const first = startOfPlan(plan), last = endOfPlan(plan)
     for (let day = first < firstWeek ? firstWeek : first; day <= last && day <= until; day = addDays(day, 1)) {
       if (!owners.has(day)) owners.set(day, plan)
     }
   }
 
-  const scheduled = new Set<TrainingPlan>()
+  const scheduleEnds = new Map<TrainingPlan, string>()
   const used = new Set(owners.values())
   for (const plan of used) {
-    if (plan.programming?.sessions.some(s => stillScheduled(plan, s, sport, today) &&
-        (s.date > until || owners.get(s.date) === plan))) scheduled.add(plan)
+    // Turning off lookahead must not truncate this week's schedule.
+    const owns = (date: string) => date > until
+      ? candidates.find(p => coversDate(p, date)) === plan
+      : owners.get(date) === plan
+    if (!plan.programming?.sessions.some(s => stillScheduled(plan, s, sport, today) && owns(s.date))) continue
+    const last = lastScheduledDay(plan, owns)
+    if (last) scheduleEnds.set(plan, last)
   }
 
-  const weeks = new Map<string, { goal: ReturnType<typeof weeklyTarget>; scheduled: boolean }>()
+  const weeks = new Map<string, { goal: ReturnType<typeof weeklyTarget>; scheduled: boolean; scheduledThrough?: string }>()
   let through = current
   for (let week = firstWeek; week <= until; week = addDays(week, 7)) {
     const days = new Map<TrainingPlan, number>()
@@ -249,8 +270,18 @@ export function volumeTimeline(plans: readonly TrainingPlan[], sport: Sport, tod
       if (thursday > endOfPlan(winner)) thursday = endOfPlan(winner)
     }
     const goal = weeklyTarget(winner, sport, addDays(thursday, -3))
-    weeks.set(week, { goal, scheduled: week >= current && byCoverage.some(plan => scheduled.has(plan)) })
-    if (week > through) through = week
+    // In a rollover week either plan can carry the schedule through Sunday.
+    let last: string | undefined
+    for (const plan of byCoverage) {
+      const date = scheduleEnds.get(plan)
+      if (date && (!last || date > last)) last = date
+    }
+    const scheduled = week >= current && !!last && last >= week
+    const owner = last && owners.get(last)
+    const scheduledThrough = scheduled && last && owner && last < addDays(week, 6) && last < endOfPlan(owner)
+      ? last : undefined
+    weeks.set(week, { goal, scheduled, scheduledThrough })
+    if (week > through && (goal || scheduled)) through = week
   }
 
   const ordered = [...used].sort((a, b) => startOfPlan(a).localeCompare(startOfPlan(b)) || priority(a, b))
@@ -263,7 +294,7 @@ export function volumeTimeline(plans: readonly TrainingPlan[], sport: Sport, tod
   for (const plan of ordered) for (const metric of chartMetrics(plan, sport, today)) metrics.add(metric)
   if (!metrics.size) metrics.add(defaultMetric(sport))
   return {
-    owners, scheduled, weeks, through, active, upcoming, previous, metrics: [...metrics],
+    owners, scheduled: new Set(scheduleEnds.keys()), weeks, through, active, upcoming, previous, metrics: [...metrics],
     hasTarget: ordered.some(plan => hasWeeklyTarget(plan, sport)),
   }
 }
@@ -283,7 +314,8 @@ export function volumeSeries(actuals: WeeklyActual[], source: TrainingPlan | Tra
     const scheduled = slot?.scheduled ? total?.value ?? 0 : null
     const projected = scheduled == null ? null : scheduled + (week === current ? actual ?? 0 : 0)
     return { week, actual, target: goal?.metric === metric ? goal.value : null,
-      scheduled, projected, missing: slot?.scheduled ? total?.missing ?? 0 : null }
+      scheduled, projected, missing: slot?.scheduled ? total?.missing ?? 0 : null,
+      ...(slot?.scheduledThrough && { scheduledThrough: slot.scheduledThrough }) }
   }
   const rows = actuals.map(w => point(w.week, w[metric] ?? 0))
   if (showAhead) {

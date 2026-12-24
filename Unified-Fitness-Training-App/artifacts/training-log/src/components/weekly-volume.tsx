@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useToday } from "@/hooks/use-today"
 import { mondayOf } from "@/lib/dashboard-activities"
-import { curveAfterLeadIn, scheduledDrawing } from "@/lib/plan-curve"
+import { scheduledDrawing } from "@/lib/plan-curve"
 import { fetchPlans } from "@/lib/plans"
 import { activePlanForSport, localWeeklyActuals, loggedWeeks, volumeSeries, volumeTimeline, type WeeklyActual } from "@/lib/plan-volume"
 import { planDay } from "@/lib/plan-views"
@@ -46,7 +46,9 @@ type Breakdown = { point: Point; metric: Metric; showTarget: boolean }
 function WeekBreakdown({ point, metric, showTarget, inline = false }: Breakdown & { inline?: boolean }) {
   const { actual, scheduled, projected, target, missing } = point
   const rows: [string, number | null][] = []
-  if (scheduled == null) rows.push(["Actual", actual])
+  if (scheduled == null) {
+    if (actual != null) rows.push(["Actual", actual])
+  }
   else if (actual == null) rows.push(["Scheduled", scheduled])
   else rows.push(["Completed", actual], ["Remaining", scheduled], ["Projected", projected ?? null])
   if (showTarget) rows.push(["Target", target])
@@ -63,6 +65,10 @@ function WeekBreakdown({ point, metric, showTarget, inline = false }: Breakdown 
         </dd>
       </div>)}
     </dl>
+    {!inline && actual == null && scheduled == null && <p className="text-xs text-muted-foreground">Not scheduled yet</p>}
+    {!inline && point.scheduledThrough && <p className="text-xs text-muted-foreground">
+      Scheduled through {planDay(point.scheduledThrough, true)}
+    </p>}
     {!inline && percent}
     {!!missing && <p className="text-xs text-muted-foreground">
       <span className="font-mono tabular-nums">{missing}</span> {missing === 1 ? "session has" : "sessions have"} no {metric === "miles" ? "distance" : "duration"} set
@@ -93,7 +99,7 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
   const hatch = useId()
   const showScheduled = points.some(p => p.scheduled != null)
   // On touch screens Recharts' hover handler can focus the first week on tap.
-  const tap = showScheduled && window.matchMedia("(hover: none)").matches
+  const tap = (showScheduled || showTarget) && window.matchMedia("(hover: none)").matches
   const [tappedWeek, setTappedWeek] = useState<string | null>(null)
   const currentWeek = today && mondayOf(today)
   const current = showScheduled && currentWeek && points.find(p => p.week === currentWeek)
@@ -157,7 +163,7 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
             fill={"url(#" + hatch + ")"} maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false} />}
           {showTarget && <Line type="monotone" dataKey="target" name="Plan target" stroke={target} strokeWidth={2.5}
             strokeDasharray="6 4" dot={{ r: 2.5, fill: target, strokeWidth: 0 }} isAnimationActive={false} />}
-          {drawing && <Line type={drawing.hasLeadIn ? curveAfterLeadIn : "monotone"} dataKey="scheduledPlot" name="Scheduled"
+          {drawing && <Line type={drawing.curve} dataKey="scheduledPlot" name="Scheduled"
             stroke={scheduled} strokeDasharray="1 5" strokeLinecap="round" strokeWidth={2.5}
             dot={<ScheduledDot />} activeDot={<ScheduledDot active />} isAnimationActive={false} />}
         </ComposedChart>

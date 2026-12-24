@@ -67,8 +67,8 @@ test("mixed metrics keep separate series with gaps, future actuals stay empty an
   assert.deepEqual(miles.map(row => [row.actual, row.target]), [[11, 15], [4, 15]])
   const minutes = volumeSeries(actual, plan, "run", "minutes", today, true)
   assert.deepEqual(minutes.map(row => [row.actual, row.target]),
-    [[60, null], [23, null], [null, 120], [null, 120], [null, null]])
-  assert.equal(minutes.at(-1).week, "2026-03-30")
+    [[60, null], [23, null], [null, 120], [null, 120]])
+  assert.equal(minutes.at(-1).week, "2026-03-23")
   const long = { ...plan, totalWeeks: 30, targetDate: null, phases: [phase(1, 30, goal("run", "miles", 10))] }
   assert.equal(volumeSeries(actual, long, "run", "miles", today, true).length, actual.length + 12)
   assert.equal(volumeSeries(actual, null, "run", "miles", today, true).length, actual.length)
@@ -227,9 +227,8 @@ test("projection combines actual and remaining this week, then shows only the sc
   assert.deepEqual(points, [
     { week: "2026-03-02", actual: 22, target: 30, scheduled: null, projected: null, missing: null },
     { week: "2026-03-09", actual: 12, target: 30, scheduled: 15, projected: 27, missing: 1 },
-    { week: "2026-03-16", actual: null, target: 30, scheduled: 28, projected: 28, missing: 0 },
-    { week: "2026-03-23", actual: null, target: 30, scheduled: 0, projected: 0, missing: 0 },
-    { week: "2026-03-30", actual: null, target: null, scheduled: 0, projected: 0, missing: 0 },
+    { week: "2026-03-16", actual: null, target: 30, scheduled: 28, projected: 28, missing: 0, scheduledThrough: "2026-03-16" },
+    { week: "2026-03-23", actual: null, target: 30, scheduled: null, projected: null, missing: null },
   ])
   assert.deepEqual(volumeSeries(actuals, racePlan, "run", "miles", today, false), points.slice(0, 2))
 })
@@ -253,7 +252,7 @@ test("no remaining sessions for the sport leaves current and future projections 
   for (const source of [plan, withSessions(), inactive, null]) {
     const rows = volumeSeries(actual, source, "run", "miles", today, true)
     assert.deepEqual(rows.map(p => [p.actual, p.target]), source
-      ? [[6, 15], [null, null], [null, null], [null, null]] : [[6, null]])
+      ? [[6, 15], [null, null], [null, null]] : [[6, null]])
     assert.ok(rows.every(p => p.scheduled === null && p.projected === null && p.missing === null))
   }
 })

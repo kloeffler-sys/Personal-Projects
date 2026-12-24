@@ -576,3 +576,19 @@ Both the API and the browser use [the same calendar rules](lib/planning/src/inde
 | Overlapping dates | ![Overlapping dates in dark mode](docs/screenshots/plan-lifecycle/overlap-dark.png) | ![Overlapping dates in light mode](docs/screenshots/plan-lifecycle/overlap-light.png) |
 | End plan | ![End plan in dark mode](docs/screenshots/plan-lifecycle/end-dark.png) | ![End plan in light mode](docs/screenshots/plan-lifecycle/end-light.png) |
 | Several active plans | ![Several active plans in dark mode](docs/screenshots/plan-lifecycle/several-dark.png) | ![Several active plans in light mode](docs/screenshots/plan-lifecycle/several-light.png) |
+
+## December 23, 2026 · End the Scheduled line where the schedule ends
+
+In Progress → Trends, each plan’s final saved session in any sport or marked rest day determines the last scheduled week. A week without runs inside that schedule can still be zero. Future targets continue on their own and the tooltip says “Not scheduled yet.” A partial week shows the last scheduled date. If no targets continue, the graph stops with the schedule.
+
+Matching lines borrow neighboring targets only to calculate the curve. Hidden points add no dots or segments. Each plan’s schedule stops independently, so the line can resume after a gap. No API change or migration is required.
+
+### Verification
+
+- Checked a 12-week plan in Chrome and WebKit at 390 and 1360 px in both themes. Checked the final curve against the target path, a fifth week added, an internal zero, separate plans, partial and future tooltips, cycling and strength bars, and turning **Show plan ahead** off and on. Screenshots use synthetic data.
+- Frozen install and production build passed. All 287 tests passed in each of America/Chicago, UTC and Pacific/Auckland.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| With targets | ![With targets in dark mode](docs/screenshots/schedule-line-end/targets-dark.png) | ![With targets in light mode](docs/screenshots/schedule-line-end/targets-light.png) |
+| Without targets | ![Without targets in dark mode](docs/screenshots/schedule-line-end/schedule-dark.png) | ![Without targets in light mode](docs/screenshots/schedule-line-end/schedule-light.png) |
