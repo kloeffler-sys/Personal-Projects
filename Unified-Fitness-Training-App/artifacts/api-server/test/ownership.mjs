@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { testSwimUnits } from "./swim-units.mjs";
 import { testPlanSync } from "./plan-sync.mjs";
+import { testPlanLifecycle } from "./plan-lifecycle.mjs";
 import { testTrackResults } from "./track-results.mjs";
 import { activityDetails, addDays, metersToMiles, milesToMeters } from "../../../lib/planning/src/index.ts";
 
 // Run inside the disposable Postgres suite. A has existing data, B is a fresh
 // account. The callers carry separate session cookies and the trusted origin.
-export async function testOwnership(t, { a, b, c, pool, server }) {
+export async function testOwnership(t, { a, b, c, pool, server, api }) {
   async function request(client, path, method = "GET", body, status = 200) {
     const response = await client(path, { method, body: JSON.stringify(body) });
     assert.equal(response.status, status, method + " /" + path);
@@ -509,10 +510,12 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
     assert.deepEqual(copied.programming.sessions, [planned(copy), planned(updated)]);
     assert.deepEqual(await request(a, path), copied);
     assert.deepEqual(await request(a, "plans", "POST", planBody([copy]), 400), unavailable);
-    const unrelated = await post(a, "plans", planBody([]));
+    const unrelated = await post(a, "plans", { ...planBody([]), forGroup: true });
     assert.deepEqual(await request(a, "plans/" + unrelated.id, "PUT", planBody([copy]), 400), unavailable);
     await request(a, path, "PUT", planBody([copy, { ...updated, templateId: legs.id }], "day"), 400);
     assert.deepEqual(await request(a, path), copied);
+    await request(a, path, "DELETE", undefined, 204);
+    await request(a, "plans/" + unrelated.id, "DELETE", undefined, 204);
   });
 
   await t.test("links and target updates require both the plan and workout owner", async () => {
@@ -547,6 +550,8 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
     assert.equal((await request(b, "plans/" + pb.id)).programming.sessions[0].status, "planned");
     await request(a, path(pa) + "/link", "DELETE", undefined, 204);
     assert.equal((await request(a, ridePath, "PATCH", { updatedAt: revised.updatedAt, activityType: "swimming" })).activityType, "swimming");
+    await request(a, "plans/" + pa.id, "DELETE", undefined, 204);
+    await request(b, "plans/" + pb.id, "DELETE", undefined, 204);
   });
 
   const sports = { activityType: "sports", date, durationMinutes: 90 };
@@ -597,6 +602,7 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
     assert.equal((await request(b, "plans/" + plan.id)).programming.sessions[0].status, "completed");
     await request(b, link, "DELETE", undefined, 204);
     assert.deepEqual(details(await patch(rugby, { activityType: "cycling" })), [null, null, null]);
+    await request(b, "plans/" + plan.id, "DELETE", undefined, 204);
   });
 
   await t.test("sport choice, optional Other name and Practice or Game follow the merged activity", async () => {
@@ -808,6 +814,7 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
     assert.equal((await patch(walk, { activityType: "rowing" }, 409)).code, "linked_sport");
     await request(b, link, "DELETE", undefined, 204);
     assert.equal((await patch(walk, { activityType: "rowing" })).activityDetail, null);
+    await request(b, path, "DELETE", undefined, 204);
   });
   await testSwimUnits(t, { request, post, create, patch, recent, onCalendar, date, b });
 
@@ -831,8 +838,8 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
     const draft = { name: "Run club", startDate: date, totalWeeks: 2 };
 
     await t.test("sharing needs an active plan and display name, links rotate, and inactive tokens all look alike", async () => {
-      const noStart = await post(a, "plans", { name: "No start" });
-      const ended = await post(a, "plans", { ...draft, startDate: addDays(date, -14) });
+      const noStart = await post(a, "plans", { name: "No start", forGroup: true });
+      const ended = await post(a, "plans", { ...draft, startDate: addDays(date, -35) });
       await invite(noStart, 400);
       await invite(ended, 400);
       for (const token of [undefined, null, 12, "", "broken", "x".repeat(43), "a".repeat(44)]) await expired(token);
@@ -924,7 +931,7 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
       assert.ok(log.some(row => row.req.url === "/api/plan-invites/join"));
       assert.equal(JSON.stringify(log).includes(token), false);
       const copy = await request(b, path);
-      keys(copy, "id name eventName targetDate startDate totalWeeks focusAreas templateType prebuiltKey notes createdAt updatedAt currentWeek programming daysRemaining phases following followerCount");
+      keys(copy, "id name eventName targetDate startDate endedOn forGroup totalWeeks focusAreas templateType prebuiltKey notes createdAt updatedAt currentWeek programming daysRemaining phases following followerCount");
       assert.deepEqual(copy.following, { creatorName: "Keagan", shareProgress: false });
       assert.equal(copy.followerCount, 0);
       assert.equal(copy.notes, null);
@@ -1037,4 +1044,5 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
   });
   await testPlanSync(t, { a, b, request, post, pool, date });
   await testTrackResults(t, { a, b, request, post, pool, date });
+  await testPlanLifecycle(t, { owner: c, stranger: b, request, post, pool, date, api });
 }

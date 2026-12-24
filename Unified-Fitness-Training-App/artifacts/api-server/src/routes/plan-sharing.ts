@@ -6,8 +6,9 @@ import {
   db, planFollowsTable as follows, planInvitesTable as invites, planSessionLinksTable as links,
   trainingPlansTable as plans, trainingProfileTable as profiles,
 } from "@workspace/db";
-import { addDays, compareSessions, dateSchema, type PlanSession } from "@workspace/planning";
+import { compareSessions, planSessionCounts, planStatus, type PlanSession } from "@workspace/planning";
 import type { Tx } from "../lib/plan-links";
+import { athleteDay, conflictingPlan, lockPlanSlots, overlapError, serverDay } from "../lib/plan-lifecycle";
 import { detachFollow, isFollowed, joinPlan, readonlyPlanError, sharingName } from "../lib/plan-sync";
 
 const router = Router();
@@ -19,18 +20,9 @@ const notFound = { status: 404, error: "Plan or follower not found." };
 const needsName = { status: 400, error: "Choose a display name before sharing a plan." };
 const invalidDay = { status: 400, error: "Check today's date and try again." };
 
-function serverDay() {
-  const now = new Date();
-  return new Date(+now - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-}
-
-function localDay(value: unknown, today: string) {
-  const parsed = dateSchema.safeParse(value);
-  return parsed.success && parsed.data >= addDays(today, -1) && parsed.data <= addDays(today, 1) ? parsed.data : null;
-}
-
 function active(plan: typeof plans.$inferSelect, today: string) {
-  return plan.startDate && (plan.targetDate ?? addDays(plan.startDate, plan.totalWeeks * 7 - 1)) >= today;
+  const status = planStatus(plan, today);
+  return plan.startDate && (status === "active" || status === "upcoming");
 }
 
 async function displayName(tx: Tx, userId: number) {
@@ -78,7 +70,7 @@ async function followersFor(tx: Tx, planId: number) {
     // Do not read any private follower's sessions. Project just the permitted
     // fields from schedule JSON and status from links, never workout details.
     const rows = await tx.select({
-      followId: follows.id, id: sql<string>`session->>'id'`, date: sql<string>`session->>'date'`,
+      followId: follows.id, endedOn: plans.endedOn, id: sql<string>`session->>'id'`, date: sql<string>`session->>'date'`,
       title: sql<string>`session->>'title'`, sport: sql<PlanSession["sport"]>`session->>'sport'`, status: links.status,
     }).from(follows)
       .innerJoin(plans, and(eq(plans.id, follows.copyPlanId), eq(plans.userId, follows.userId)))
@@ -87,7 +79,8 @@ async function followersFor(tx: Tx, planId: number) {
       .where(and(eq(follows.sourcePlanId, planId), inArray(follows.id, sharing), eq(follows.shareProgress, true),
         sql`(session->>'date')::date >= ${follows.joinedOn}`))
       .orderBy(follows.id, sql`schedule.position`);
-    for (const { followId, id, date, title, sport, status } of rows) {
+    for (const { followId, endedOn, id, date, title, sport, status } of rows) {
+      if (!planSessionCounts({ endedOn }, { date, status: status ?? "planned" })) continue;
       const list = sessions.get(followId) ?? [];
       list.push({ id, date, title, sport, status: status ?? "planned" });
       sessions.set(followId, list);
@@ -156,9 +149,11 @@ router.post("/plan-invites/preview", async (req, res) => {
     const today = serverDay();
     const plan = await invitedPlan(tx, req.body?.token, today, "share");
     if (!plan) return inactive;
-    const from = req.body.today === undefined ? today : localDay(req.body.today, today);
+    const from = req.body.today === undefined ? today : athleteDay(req.body.today, today);
     if (!from) return invalidDay;
     const { copyPlanId, full } = await membership(tx, plan.id, req.userId);
+    const conflict = copyPlanId || plan.userId === req.userId ? null
+      : await conflictingPlan(tx, req.userId, { ...plan, following: true });
     const upcoming = plan.programming.sessions.filter(s => s.date >= from).sort(compareSessions);
     const sessions = upcoming.slice(0, 7).map(({ id, date, time, title, sport, durationMinutes, notes, distanceMiles }) =>
       ({ id, date, time, title, sport, durationMinutes, notes, distanceMiles }));
@@ -167,6 +162,7 @@ router.post("/plan-invites/preview", async (req, res) => {
       name: plan.name, eventName: plan.eventName, startDate: plan.startDate, targetDate: plan.targetDate,
       totalWeeks: plan.totalWeeks, sessions, remaining: upcoming.length - sessions.length,
       own: plan.userId === req.userId, copyPlanId, full,
+      ...(conflict && { conflict }),
     };
   });
   if ("error" in result) return res.status(result.status).json({ error: result.error });
@@ -179,7 +175,7 @@ router.post("/plan-invites/join", async (req, res) => {
     const plan = await invitedPlan(tx, req.body?.token, today, "update");
     if (!plan) return inactive;
     if (plan.userId === req.userId) return { status: 409, error: "This is your plan." };
-    const joinedOn = localDay(req.body.today, today);
+    const joinedOn = athleteDay(req.body.today, today);
     if (!joinedOn) return invalidDay;
     if (typeof req.body.shareProgress !== "boolean") return { status: 400, error: "Choose whether to share your progress." };
     // The same lock serializes joins, capacity checks, saves and removals.
@@ -187,6 +183,9 @@ router.post("/plan-invites/join", async (req, res) => {
     if (copyPlanId) return { status: 200, copyPlanId };
     if (full) return { status: 409, error: "This plan is full." };
     if (!await displayName(tx, req.userId)) return needsName;
+    await lockPlanSlots(tx, [req.userId]);
+    const conflict = await conflictingPlan(tx, req.userId, { ...plan, following: true });
+    if (conflict) return overlapError(conflict);
     const id = await joinPlan(tx, plan, req.userId, req.body.shareProgress, joinedOn);
     return { status: 201, copyPlanId: id };
   });

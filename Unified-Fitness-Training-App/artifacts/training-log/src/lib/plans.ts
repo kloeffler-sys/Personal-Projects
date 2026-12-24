@@ -1,4 +1,5 @@
 import { sessionFetch } from "@workspace/api-client-react"
+import { planSessionCounts } from "@workspace/planning"
 import type { PlanTarget, Programming, VolumeTarget, ScheduledWorkout, WorkoutKind } from "@workspace/planning"
 
 import { localDateInput } from "./training"
@@ -16,6 +17,7 @@ export interface PlanPhase {
 export interface TrainingPlan {
   id: number; name: string; eventName: string | null
   targetDate: string | null; startDate: string | null
+  endedOn: string | null; forGroup: boolean
   totalWeeks: number; focusAreas: string[]
   templateType: string; prebuiltKey: string | null; notes: string | null
   createdAt: string; updatedAt: string
@@ -78,6 +80,17 @@ export async function savePlan(body: object, id?: number): Promise<TrainingPlan>
   return response.json()
 }
 
+async function changeDates(id: number, action: "end" | "reopen" | "move", data: object): Promise<TrainingPlan> {
+  return (await sharingRequest(id, action, "POST", data)).json()
+}
+
+export const endPlan = (id: number, today: string) => changeDates(id, "end", { today })
+export const reopenPlan = (id: number, today: string) => changeDates(id, "reopen", { today })
+export const movePlan = (plan: TrainingPlan, startDate: string, today: string) =>
+  changeDates(plan.id, "move", { startDate, today, updatedAt: plan.updatedAt })
+export const setGroupPlan = (plan: TrainingPlan, forGroup: boolean) =>
+  savePlan({ forGroup, updatedAt: plan.updatedAt }, plan.id)
+
 export type PlannedStart = PlanTarget & Pick<ScheduledWorkout,
   "title" | "date" | "durationMinutes" | "notes" | "competition" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" |
   "sportType" | "sportName" | "sportSession" | "activityDetail" | "templateId">
@@ -92,7 +105,7 @@ export async function fetchPlannedStart(params: URLSearchParams, sport: Sport): 
   if (!response.ok) throw new Error("Couldn’t load this plan.")
   const plan: TrainingPlan = await response.json()
   const session = plan.programming.sessions.find(s => s.id === sessionId)
-  if (!session || session.status !== "planned" || session.sport !== sport || session.date > localDateInput()) {
+  if (!session || !planSessionCounts(plan, session) || session.status !== "planned" || session.sport !== sport || session.date > localDateInput()) {
     throw new Error("This session is no longer available to log. Check the plan for changes.")
   }
   const { title, date, durationMinutes, notes, competition, runType, treadmill, inclinePercent, distanceMiles } = session

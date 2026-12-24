@@ -4,7 +4,8 @@ import { TodayPlan } from "@/components/today-plan"
 import { TodayCompleted } from "@/components/today-completed"
 import { WatchNotice } from "@/components/device-sync-provider"
 import { fetchPlans } from "@/lib/plans"
-import { coversToday, todaysPlan } from "@/lib/today"
+import { todaysPlan } from "@/lib/today"
+import { plansByView, upNext } from "@/lib/plan-views"
 import { activityHref } from "@/workout/history"
 import { getGetTrainingProfileQueryKey, useGetDashboard, useGetTrainingProfile } from "@workspace/api-client-react"
 import { formatDistance, formatPace } from "@/lib/utils"
@@ -29,6 +30,7 @@ export default function Dashboard() {
   const progress = useDashboardProgress()
   const plans = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000, retry: 1 })
   const today = todaysPlan(plans.data ?? [], progress.today)
+  const { active, upcoming } = plansByView(plans.data ?? [], progress.today)
   const sessions = today.kind === "sessions" ? today.sessions : []
   const hasPlanned = sessions.some(session => session.status === "planned")
 
@@ -98,7 +100,8 @@ export default function Dashboard() {
 
       <WatchNotice />
       <TodayPlan day={progress.today} plan={today} loading={plans.isPending} failed={plans.isError}
-        retry={() => plans.refetch()} showPlanNames={(plans.data ?? []).filter(plan => coversToday(plan, progress.today)).length > 1} />
+        retry={() => plans.refetch()} showPlanNames={active.length > 1}
+        upcoming={active.length ? undefined : upNext(upcoming, "personal")} />
       <TodayCompleted progress={progress} sessions={sessions} />
 
       <section aria-label="Training summary" className="space-y-2">

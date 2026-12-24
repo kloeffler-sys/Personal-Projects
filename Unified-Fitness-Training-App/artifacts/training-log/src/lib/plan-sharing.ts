@@ -1,9 +1,12 @@
-import { addDays } from "@workspace/planning"
-import { endOfPlan } from "./plan-volume.ts"
+import { addDays, personalCopyDates, planStatus, planConflict } from "@workspace/planning"
 import type { SharedSession, TrainingPlan } from "./plans.ts"
 
 export function canShare(plan: TrainingPlan, today: string) {
-  return !plan.following && !!plan.startDate && endOfPlan(plan) >= today
+  return !plan.following && !!plan.startDate && ["upcoming", "active"].includes(planStatus(plan, today))
+}
+
+export function keptCopyConflict(plan: TrainingPlan, plans: TrainingPlan[]) {
+  return planConflict({ ...plan, ...personalCopyDates(plan), following: null }, plans)
 }
 
 export function followerLabel(count: number) {

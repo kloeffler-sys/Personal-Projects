@@ -4,9 +4,12 @@ import {
   templateExercisesTable as exercises, trainingPlanPhasesTable as phases, trainingPlansTable as plans,
   trainingProfileTable as profiles, workoutTemplatesTable as templates, type TrainingPlan,
 } from "@workspace/db";
-import { addDays, compareSessions, weeksBetween, type PlanSession, type Programming } from "@workspace/planning";
+import {
+  addDays, compareSessions, personalCopyDates, startOfPlan, weeksBetween, type PlanSession, type Programming,
+} from "@workspace/planning";
 import type { Tx } from "./plan-links";
 import { insertPlanPhases } from "./plan-phases";
+import { conflictingPlan, lockPlanSlots, serverDay } from "./plan-lifecycle";
 
 type Follow = typeof follows.$inferSelect;
 export const readonlyPlanError = "Leave this shared plan before changing it.";
@@ -112,6 +115,7 @@ async function applySource(tx: Tx, details: Source, copy: TrainingPlan, follow: 
   }
   await tx.update(plans).set({
     name: source.name, eventName: source.eventName, startDate: source.startDate, targetDate: source.targetDate,
+    endedOn: source.endedOn,
     totalWeeks: source.totalWeeks, focusAreas: source.focusAreas, templateType: source.templateType,
     prebuiltKey: source.prebuiltKey, programming, updatedAt: revision(copy),
   }).where(copyWhere(follow));
@@ -144,8 +148,13 @@ async function lockCopies(tx: Tx, sourcePlanId: number) {
   });
 }
 
-export async function syncFollowers(tx: Tx, source: TrainingPlan, today: string) {
-  const copies = await lockCopies(tx, source.id);
+export async function lockPlanAndFollowers(tx: Tx, userId: number, sourceId?: number) {
+  const copies = sourceId == null ? [] : await lockCopies(tx, sourceId);
+  await lockPlanSlots(tx, [userId, ...copies.map(c => c.copy.userId)]);
+  return copies;
+}
+
+export async function syncFollowers(tx: Tx, source: TrainingPlan, today: string, copies: Awaited<ReturnType<typeof lockCopies>>) {
   if (!copies.length) return;
   const details = await sourceDetails(tx, source);
   const rows = await tx.select({ planId: links.planId, sessionId: links.sessionId }).from(links)
@@ -159,30 +168,23 @@ export async function syncFollowers(tx: Tx, source: TrainingPlan, today: string)
 // Kept dates can lie outside the creator's revised outline. Extend the
 // detached copy only, leaving all its workout IDs and link rows untouched.
 async function makeEditable(tx: Tx, follow: Follow, copy: TrainingPlan) {
-  const days = [...copy.programming.sessions.map(s => s.date), ...(copy.programming.restDays ?? [])].sort();
-  const first = days[0], last = days.at(-1);
-  if (first && last) {
-    const oldStart = copy.startDate ?? first;
-    const oldEnd = copy.targetDate ?? addDays(oldStart, copy.totalWeeks * 7 - 1);
-    const startDate = first < oldStart ? first : oldStart;
-    const end = last > oldEnd ? last : oldEnd;
-    const totalWeeks = weeksBetween(startDate, end);
-    const extra = totalWeeks - copy.totalWeeks;
-    if (extra > 0) {
-      const before = Math.min(extra, weeksBetween(startDate, addDays(oldStart, -1)));
-      const rows = await tx.select({ id: phases.id, weekStart: phases.weekStart, weekEnd: phases.weekEnd })
-        .from(phases).where(eq(phases.planId, copy.id)).orderBy(phases.weekStart);
-      for (const [i, phase] of rows.entries()) {
-        await tx.update(phases).set({
-          weekStart: i === 0 ? 1 : phase.weekStart + before,
-          weekEnd: i === rows.length - 1 ? totalWeeks : phase.weekEnd + before,
-        }).where(and(eq(phases.id, phase.id), eq(phases.planId, copy.id)));
-      }
+  const dates = personalCopyDates(copy);
+  const extra = dates.totalWeeks - copy.totalWeeks;
+  if (extra > 0) {
+    const before = Math.min(extra, weeksBetween(dates.startDate, addDays(startOfPlan(copy), -1)));
+    const rows = await tx.select({ id: phases.id, weekStart: phases.weekStart, weekEnd: phases.weekEnd })
+      .from(phases).where(eq(phases.planId, copy.id)).orderBy(phases.weekStart);
+    for (const [i, phase] of rows.entries()) {
+      await tx.update(phases).set({
+        weekStart: i === 0 ? 1 : phase.weekStart + before,
+        weekEnd: i === rows.length - 1 ? dates.totalWeeks : phase.weekEnd + before,
+      }).where(and(eq(phases.id, phase.id), eq(phases.planId, copy.id)));
     }
-    await tx.update(plans).set({
-      startDate, targetDate: copy.targetDate ? end : null, totalWeeks, updatedAt: revision(copy),
-    }).where(copyWhere(follow));
   }
+  const conflict = await conflictingPlan(tx, copy.userId, { ...copy, ...dates });
+  await tx.update(plans).set({
+    ...dates, endedOn: copy.endedOn ?? (conflict ? serverDay() : null), updatedAt: revision(copy),
+  }).where(copyWhere(follow));
   await tx.delete(follows).where(eq(follows.id, follow.id));
 }
 
@@ -192,11 +194,14 @@ export async function detachFollow(tx: Tx, follow: Follow, keepCopy: boolean) {
   const [current] = await tx.select().from(follows).where(and(eq(follows.id, follow.id),
     eq(follows.userId, follow.userId), eq(follows.copyPlanId, copy.id), eq(follows.sourcePlanId, follow.sourcePlanId))).for("update");
   if (!current) return false;
+  await lockPlanSlots(tx, [copy.userId]);
   if (keepCopy) await makeEditable(tx, current, copy);
   else await tx.delete(plans).where(copyWhere(current));
   return true;
 }
 
-export async function detachFollowers(tx: Tx, sourcePlanId: number) {
-  for (const { copy, follow } of await lockCopies(tx, sourcePlanId)) await makeEditable(tx, follow, copy);
+export async function detachFollowers(tx: Tx, source: TrainingPlan) {
+  for (const { copy, follow } of await lockPlanAndFollowers(tx, source.userId, source.id)) {
+    await makeEditable(tx, follow, copy);
+  }
 }

@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { activityRange, type ActivityType } from "@/lib/dashboard-activities"
 import { weeklyStats } from "@/lib/activity-stats"
 import { hasActivityDistance } from "@/lib/edit-session"
-import { localDateInput } from "@/lib/training"
+import { useToday } from "@/hooks/use-today"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 
 export function StatsError({ retry }: { retry: () => void }) {
@@ -34,7 +34,7 @@ function Metric({ label, value, note }: { label: string; value: string | number;
 export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: number }) {
   const [unit, setUnit] = useState<"yd" | "m">()
   const endurance = sport === "cycling" || sport === "swimming"
-  const range = activityRange(localDateInput(), weeks)
+  const range = activityRange(useToday(), weeks)
   const query = useListTrainingActivities(range, {
     query: { queryKey: getListTrainingActivitiesQueryKey(range), staleTime: 60_000, ...(endurance && { retry: false }) },
   })

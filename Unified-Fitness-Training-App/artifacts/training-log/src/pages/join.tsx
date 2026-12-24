@@ -8,9 +8,11 @@ import { DisplayName, saveDisplayName, SharingChoice } from "@/components/sharin
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { plannedDetails } from "@/lib/plan-days"
+import { planDay } from "@/lib/plan-views"
 import { localDateInput, trainingDate } from "@/lib/training"
 
 type Preview = {
+  conflict?: { id: number; name: string; startDate: string; targetDate: string; joined: boolean } | null
   name: string; creatorName: string; eventName: string | null; startDate: string; targetDate: string | null
   totalWeeks: number; sessions: PlanSession[]; remaining: number; own: boolean; full: boolean; copyPlanId: number | null
 }
@@ -83,6 +85,12 @@ export default function Join() {
     </Card>
     {plan.own ? <p>This is your plan. <Link href="/progress?tab=plans" className="underline">Open Plans</Link></p>
       : plan.copyPlanId ? <p>You already follow this plan. <Link href={cardPath(plan.copyPlanId)} className="underline">View plan</Link></p>
+      : plan.conflict ? <Card className="space-y-3 p-4">
+        <p>You already have a shared plan for these dates: {plan.conflict.name} ({planDay(plan.conflict.startDate)} – {planDay(plan.conflict.targetDate)}). You can have one shared plan at a time.</p>
+        <Link className="inline-flex min-h-11 items-center font-semibold text-primary underline" href={cardPath(plan.conflict.id)}>
+          View {plan.conflict.name}
+        </Link>
+      </Card>
       : plan.full ? <p role="status">This plan is full.</p>
       : <Consent key={token} creatorName={plan.creatorName} profile={profile.data} token={token} />}
   </div>

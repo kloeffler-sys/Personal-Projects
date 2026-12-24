@@ -1,10 +1,11 @@
-import { compareSessions, programmingWindow, type ScheduledWorkout } from "@workspace/planning"
+import {
+  compareSessions, coversDate, endOfPlan, planSessionCounts, programmingWindow, startOfPlan, type ScheduledWorkout,
+} from "@workspace/planning"
 import type { HistoryItem } from "../workout/history.ts"
-import { endOfPlan, startOfPlan } from "./plan-volume.ts"
 import type { TrainingPlan } from "./plans.ts"
 import { localDateInput } from "./training.ts"
 
-export type TodaySession = ScheduledWorkout & { planId: number; planName: string; creatorName?: string }
+export type TodaySession = ScheduledWorkout & { planId: number; planName: string; creatorName?: string; ended: boolean }
 
 export type TodaysPlan =
   | { kind: "sessions"; sessions: TodaySession[] }
@@ -13,17 +14,22 @@ export type TodaysPlan =
   | { kind: "waiting"; creators: string[] }
   | { kind: "none" }
 
-export function coversToday(plan: TrainingPlan, today: string) {
-  return startOfPlan(plan) <= today && today <= endOfPlan(plan)
+export { coversDate as coversToday }
+
+// Today and the monthly calendar keep all plans, even legacy overlaps.
+export function calendarSessions(plans: readonly TrainingPlan[], dayOrMonth: string): TodaySession[] {
+  return plans.flatMap(plan => plan.programming.sessions
+    .filter(session => session.date.startsWith(dayOrMonth) && planSessionCounts(plan, session))
+    .map(session => ({
+      ...session, planId: plan.id, planName: plan.name, creatorName: plan.following?.creatorName, ended: !!plan.endedOn,
+    }))).sort(compareSessions)
 }
 
 export function todaysPlan(plans: readonly TrainingPlan[], today: string): TodaysPlan {
-  const sessions = plans.flatMap(plan => plan.programming.sessions
-    .filter(session => session.date === today)
-    .map(session => ({ ...session, planId: plan.id, planName: plan.name, creatorName: plan.following?.creatorName })))
-  if (sessions.length) return { kind: "sessions", sessions: sessions.sort(compareSessions) }
+  const sessions = calendarSessions(plans, today)
+  if (sessions.length) return { kind: "sessions", sessions }
 
-  const covering = plans.filter(plan => coversToday(plan, today))
+  const covering = plans.filter(plan => coversDate(plan, today))
   if (!covering.length) return { kind: "none" }
 
   const unscheduled = covering.filter(plan => {

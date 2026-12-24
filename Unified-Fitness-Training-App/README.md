@@ -103,6 +103,17 @@ Choose from 14 activities. Each [At a glance](#at-a-glance) chart offers the sta
 
 Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorites and adjust your training goals. The dashboard greets you by first name and the profile button shows your initials. Choose **Use profile favorites** in Settings to copy your favorites into the dashboard. You can change either list independently afterward. Profile settings are private to your account. Theme choice stays with the browser.
 
+### Active, Upcoming and Past plans
+
+Open [Progress → Plans](http://127.0.0.1:5173/progress?tab=plans). The dropdown shows how many plans are **Active**, **Upcoming** or **Past**. Choose **Up next** to open the next schedule. A plan starts automatically on its first local day and becomes **Completed** the day after its last day.
+
+You can train from **one personal plan and one shared plan** on any date. Turn on **This plan is for a group** when you write a club plan. It uses the same shared spot as a plan you join. Sending a link to your personal plan keeps it personal for you and makes it shared for your friend.
+
+- Choose **New Plan** to schedule ahead. The suggested start is the day after the last plan of that kind. You can pick another date, leave a gap or accept the next available start if dates overlap.
+- Under **Upcoming → More → Move start date**, review the new dates before saving. Sessions, rest days and any event date move together. A plan with completed or skipped sessions stays put.
+- Under **Active → More → End plan**, confirm to free today for a different plan. The unused schedule leaves Today and Calendar. **Past** keeps results, phases and notes and labels the plan **Ended early**. You can **Reopen** through its original last day if the dates are free. A workout already underway can still be saved and linked.
+- If you already had several plans running, all stay on Today and Calendar until you choose. Select the personal plan to keep, then decide which others to end or mark for a group before pressing **Save**. For overlapping shared plans, end one you made or leave one you joined. Dismissing the reminder leaves the schedules unchanged.
+
 ### Share a plan with friends
 
 On **Progress → Plans**, choose **Share** on one of your own plans with a start date that hasn't ended. Set your display name and choose **Create link**. Copy it or use the device's share sheet. Friends need an account on the same server. A link made on localhost, a home network or Tailscale only works for people who can reach that address. The current private installation does not provide public hosting, email verification or password reset.
@@ -118,7 +129,9 @@ Open a link to preview up to seven upcoming sessions. Pick **Share my progress**
 
 The creator's plan notes, weekly targets, results and lifting weights stay private. Other followers aren't listed to friends. Put only information for the group into names and session or phase notes.
 
-Changes apply when the creator saves. Reload the plan to see them. Copies keep past sessions and rest days, plus any session you completed or skipped. The creator controls the rest of the schedule. Personal plans take priority in weekly charts. Turning off a link prevents new joins. Removing a follower or deleting the original leaves an editable copy. A friend who leaves can keep that copy or remove it. Logged workouts and personal templates remain either way.
+Changes apply when the creator saves. Reload the plan to see them. Moving, ending or reopening the plan updates followers' schedules too. Copies keep past sessions and rest days, plus any session you completed or skipped. If a change creates a conflict, the follower sees both plans and chooses which to keep. The creator cannot see the friend's other plans. An ended plan's link stops working until it reopens. Turning off a link prevents new joins.
+
+Removing a follower or deleting the original leaves the friend a personal copy. A friend who leaves can keep that copy or remove it. If its dates overlap another personal plan, the copy goes to **Past**. Logged workouts and personal templates remain either way.
 
 ### Scheduled strength templates
 
@@ -155,7 +168,7 @@ In **Progress → Trends**, green shows logged volume and the dashed grey line s
 
 Only planned sessions for the selected sport dated today or later count toward **Remaining** this week or **Scheduled** in future weeks. Complete, skip or link them to update the chart. With 12 miles logged and 15 still scheduled, your projection is 27 miles, or 90% of a 30-mile target. Future weeks use scheduled work alone. A missing distance or duration means the displayed total includes only known values. Logged totals and records still count only completed workouts.
 
-Trends uses the most recently updated active plan with a target or remaining schedule for that sport. Without a target, it uses the sport's default unit. A Monday–Sunday chart week takes the target of the plan week covering most of its days. If a plan changes units between phases, each metric has its own chart. Lifting tonnage remains available separately. Click the pencil beside a phase to adjust a target, or clear a value to remove it.
+Trends follows personal plans across the displayed weeks, keeping previous targets and showing the next plan with **Show plan ahead**. In a Monday–Sunday week that spans two plans, the plan covering more days sets the target and both contribute scheduled sessions. When no personal plan in range has targets or remaining sessions for that sport, Trends uses shared plans, preferring one you wrote. The most recent edit breaks ties between overlapping plans. Each unit gets its own chart. Lifting tonnage remains available separately. Click the pencil beside an editable phase to adjust a target or clear a value to remove it.
 
 ### Review a document
 
@@ -272,6 +285,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0014_plan_sharing.s
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0015_track_results.sql
 ```
 
+- At 0015, **apply [0016_plan_lifecycle.sql](lib/db/migrations/0016_plan_lifecycle.sql) before running the new version**. This adds the optional end date and group setting. It leaves existing schedules, including overlaps, and logged workouts in place. It is safe to run twice.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0016_plan_lifecycle.sql
+```
+
 For older logs, follow the account upgrade below.
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
@@ -299,6 +318,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0013_goals.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0014_plan_sharing.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0015_track_results.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0016_plan_lifecycle.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

@@ -553,3 +553,26 @@ Targets and projected running volume now use the same monotone curve as actual m
 | Matching weeks | ![Matching weeks in dark mode](docs/screenshots/plan-lines/match-dark.png) | ![Matching weeks in light mode](docs/screenshots/plan-lines/match-light.png) |
 | One different week | ![One different week in dark mode](docs/screenshots/plan-lines/different-dark.png) | ![One different week in light mode](docs/screenshots/plan-lines/different-light.png) |
 | Phase planner | ![Phase planner in dark mode](docs/screenshots/plan-lines/planner-dark.png) | ![Phase planner in light mode](docs/screenshots/plan-lines/planner-light.png) |
+
+## December 23, 2026 · Personal and shared plans roll over by date
+
+**Apply [0016_plan_lifecycle.sql](lib/db/migrations/0016_plan_lifecycle.sql) before starting this version.** See the [upgrade steps](README.md#upgrading-an-existing-log).
+
+Progress → Plans now shows Active, Upcoming and Past. Each athlete can schedule one personal plan alongside one group or joined plan. The builder suggests the next available start, warns about conflicts and keeps the draft. Athletes choose how to handle existing overlaps. Ending early keeps results and notes and frees the day for another plan. Moving an upcoming plan shifts its schedule and any event date together.
+
+Both the API and the browser use [the same calendar rules](lib/planning/src/index.ts). Today, Calendar and Progress keep completed and skipped sessions when a schedule ends early. Progress preserves earlier targets across a change of plans. Follower copies receive date changes and keep their own results. When a kept copy would conflict with a personal plan, it goes to Past.
+
+### Verification
+
+- Frozen install and production build passed. All 278 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 146 isolated PostgreSQL tests passed, including simultaneous saves, joins, watch imports and deletion during a follower save. Compared workout rows before and after plan changes and applied the migration twice to existing overlapping plans.
+- Checked synthetic accounts in Chrome and WebKit in dark and light modes at 390 px and desktop widths. Scheduled a future plan, moved it, ended and reopened a plan and started the next one today. Checked Back, refresh, calendar navigation, workout history, an open draft during a conflicting save and the choices for three existing plans.
+- Advanced the test clock without reloading. Verified earlier and upcoming targets, split weeks, gaps and mixed units. Checked two accounts sharing a plan, a conflicting invitation, both plans on Today and a kept copy under Past.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Active | ![Active in dark mode](docs/screenshots/plan-lifecycle/active-dark.png) | ![Active in light mode](docs/screenshots/plan-lifecycle/active-light.png) |
+| Upcoming | ![Upcoming in dark mode](docs/screenshots/plan-lifecycle/upcoming-dark.png) | ![Upcoming in light mode](docs/screenshots/plan-lifecycle/upcoming-light.png) |
+| Past | ![Past in dark mode](docs/screenshots/plan-lifecycle/past-dark.png) | ![Past in light mode](docs/screenshots/plan-lifecycle/past-light.png) |
+| Overlapping dates | ![Overlapping dates in dark mode](docs/screenshots/plan-lifecycle/overlap-dark.png) | ![Overlapping dates in light mode](docs/screenshots/plan-lifecycle/overlap-light.png) |
+| End plan | ![End plan in dark mode](docs/screenshots/plan-lifecycle/end-dark.png) | ![End plan in light mode](docs/screenshots/plan-lifecycle/end-light.png) |
+| Several active plans | ![Several active plans in dark mode](docs/screenshots/plan-lifecycle/several-dark.png) | ![Several active plans in light mode](docs/screenshots/plan-lifecycle/several-light.png) |
