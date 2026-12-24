@@ -2,6 +2,7 @@ import {
   compareSessions, coversDate, endOfPlan, planSessionCounts, programmingWindow, startOfPlan, type ScheduledWorkout,
 } from "@workspace/planning"
 import type { HistoryItem } from "../workout/history.ts"
+import { lastScheduledDay } from "./plan-volume.ts"
 import type { TrainingPlan } from "./plans.ts"
 import { localDateInput } from "./training.ts"
 
@@ -33,7 +34,10 @@ export function todaysPlan(plans: readonly TrainingPlan[], today: string): Today
   if (!covering.length) return { kind: "none" }
 
   const unscheduled = covering.filter(plan => {
-    if (plan.programming.restDays?.includes(today)) return false
+    // A repeated plan can already be scheduled far beyond its editable window.
+    const last = lastScheduledDay(plan, date => coversDate(plan, date))
+    if (last && today <= last) return false
+    if (plan.following) return true // Only the creator can extend this schedule.
     // The editor rolls forward each day. Reconstruct the window as it was
     // when saved, falling back to the plan revision for older schedules.
     const start = startOfPlan(plan)
@@ -43,7 +47,7 @@ export function todaysPlan(plans: readonly TrainingPlan[], today: string): Today
   })
   const editable = unscheduled.filter(plan => !plan.following)
   if (editable.length) return { kind: "unscheduled", plans: editable }
-  if (covering.every(plan => plan.following && !plan.programming.restDays?.includes(today))) {
+  if (unscheduled.length === covering.length) {
     return { kind: "waiting", creators: [...new Set(covering.map(p => p.following!.creatorName))] }
   }
   return { kind: "rest", plans: covering }

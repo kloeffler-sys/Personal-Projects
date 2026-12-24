@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { completedToday, coversToday, todaysPlan } from "../src/lib/today.ts"
+import { addDays } from "@workspace/planning"
+import { calendarSessions, completedToday, coversToday, todaysPlan } from "../src/lib/today.ts"
 import { historyItems } from "../src/workout/history.ts"
 
 const today = "2026-03-08"
@@ -38,6 +39,27 @@ test("rest lasts through the final programmed day, then the plan needs schedulin
   assert.deepEqual(todaysPlan([first], "2026-03-09"), { kind: "unscheduled", plans: [first] })
   assert.deepEqual(todaysPlan([second], first.startDate), { kind: "rest", plans: [second] })
   assert.deepEqual(todaysPlan([second], first.targetDate), { kind: "unscheduled", plans: [second] })
+})
+
+test("free days in week eight are rest through the last scheduled day, even beyond the saved window", () => {
+  const repeat = { ...first, totalWeeks: 8, targetDate: "2026-04-26", programming: {
+    interval: "month", weeks: 1, savedOn: first.startDate,
+    sessions: Array.from({ length: 8 }, (_, i) => session(String(i), "08:00", addDays(first.startDate, 7 * i + 5))),
+    restDays: ["2026-04-26"],
+  } }
+  assert.equal(todaysPlan([repeat], "2026-04-24").kind, "rest")
+  assert.equal(todaysPlan([repeat], "2026-04-25").kind, "sessions")
+  assert.equal(todaysPlan([repeat], "2026-04-26").kind, "rest")
+  assert.deepEqual(calendarSessions([repeat], "2026-04").map(s => s.date),
+    ["2026-04-04", "2026-04-11", "2026-04-18", "2026-04-25"])
+
+  const partial = { ...repeat, programming: { ...repeat.programming, restDays: ["2026-04-22"],
+    sessions: repeat.programming.sessions.slice(0, -1) } }
+  assert.equal(todaysPlan([partial], "2026-04-21").kind, "rest")
+  assert.equal(todaysPlan([partial], "2026-04-23").kind, "unscheduled")
+  const followed = { ...partial, following: { creatorName: "Sam", shareProgress: false } }
+  assert.equal(todaysPlan([followed], "2026-04-21").kind, "rest")
+  assert.equal(todaysPlan([followed], "2026-04-23").kind, "waiting")
 })
 
 test("a saved window moves on schedule edits but stays put on later note changes", () => {

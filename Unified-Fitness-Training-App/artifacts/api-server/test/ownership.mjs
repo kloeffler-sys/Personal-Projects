@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { testSwimUnits } from "./swim-units.mjs";
 import { testPlanSync } from "./plan-sync.mjs";
 import { testPlanLifecycle } from "./plan-lifecycle.mjs";
+import { testPlanRepeat } from "./plan-repeat.mjs";
 import { testEvents } from "./events.mjs";
 import { testTrackResults } from "./track-results.mjs";
 import { activityDetails, addDays, metersToMiles, milesToMeters } from "../../../lib/planning/src/index.ts";
@@ -1048,4 +1049,5 @@ export async function testOwnership(t, { a, b, c, pool, server, api }) {
   await testPlanSync(t, { a, b, request, post, pool, date });
   await testTrackResults(t, { a, b, request, post, pool, date });
   await testPlanLifecycle(t, { owner: c, stranger: b, request, post, pool, date, api });
+  await testPlanRepeat(t, { owner: c, friend: b, request, post, pool, date, api });
 }

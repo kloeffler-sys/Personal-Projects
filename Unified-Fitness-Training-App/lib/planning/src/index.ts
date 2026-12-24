@@ -32,7 +32,7 @@ export function weeksBetween(start: string, target: string) {
 
 // Plans own inclusive calendar days. endedOn is the first day given back.
 export type PlanDates = {
-  id?: number; startDate?: string | null; targetDate?: string | null
+  id?: number; startDate?: string | null; inferredStartDate?: string; targetDate?: string | null
   createdAt?: Date | string; totalWeeks: number; endedOn?: string | null
   forGroup?: boolean; following?: unknown
 }
@@ -40,6 +40,7 @@ export type PlanSlot = "personal" | "shared"
 
 export function startOfPlan(plan: PlanDates) {
   if (plan.startDate) return plan.startDate
+  if (plan.inferredStartDate) return plan.inferredStartDate
   if (typeof plan.createdAt === "string" && validDate(plan.createdAt)) return plan.createdAt
   if (!plan.createdAt) throw new Error("Missing plan start or creation date.")
   const created = new Date(plan.createdAt)

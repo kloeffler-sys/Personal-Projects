@@ -3,7 +3,7 @@ import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-quer
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, X } from "lucide-react"
 import { useGetTrainingProfile, type RaceEvent } from "@workspace/api-client-react"
 import {
-  addDays, endOfPlan, outlineError, programmingSchema, programmingWindow, startOfPlan, validDate,
+  addDays, outlineError, programmingSchema, programmingWindow, startOfPlan, validDate,
   volumeTargetsSchema, weeksBetween, workoutTemplateUnavailable, type Cadence, type PlanSession,
 } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
@@ -17,21 +17,18 @@ import { useToast } from "@/hooks/use-toast"
 import { useDiscardGuard } from "@/hooks/use-discard-guard"
 import { draftKey, hasEditsOutsideWindow, planRevision } from "@/lib/plan-draft"
 import { clearOccupiedRestDays } from "@/lib/plan-days"
-import { savePlan, type PrebuiltTemplate, type TrainingPlan } from "@/lib/plans"
+import { repeatPlan, savePlan, type PrebuiltTemplate, type TrainingPlan } from "@/lib/plans"
 import { followerLabel } from "@/lib/plan-sharing"
-import { planDay } from "@/lib/plan-views"
+import { repeatCandidate, repeatDays, repeatDraft, repeatSources } from "@/lib/plan-repeat"
 import { maxPlanWeeks, suggestedStart, startConflict } from "@/lib/plan-start"
-import { eventDate } from "@/lib/events"
-import { EndPlanDialog } from "@/components/plan-actions"
-import { PlanSharingDialog } from "@/components/plan-sharing"
-import { Switch } from "@/components/ui/switch"
+import { RepeatPlan } from "@/components/repeat-plan"
+import { GoalFields, GroupSwitch, PlanOverlap } from "@/components/plan-goal-fields"
 import { useToday } from "@/hooks/use-today"
 import { cn } from "@/lib/utils"
 import { randomUuid } from "@/lib/uuid"
 import { ChooseTargetSports } from "@/components/volume-fields"
 import { enteredTargets, suggestedSports, targetRows } from "@/lib/volume-draft"
 import type { Sport } from "@/workout/model"
-import { selectStyle } from "@/workout/shared"
 
 const steps = ["Goal", "Phases & volume", "Schedule"]
 const focuses = ["Endurance", "Strength", "Speed", "Power", "Hypertrophy"]
@@ -42,9 +39,9 @@ function phaseValues(phase: Phase, sports: Sport[]) {
   return { weekStart, weekEnd, phaseName, notes, volumeTargets }
 }
 
-export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreated, initialStep, events, initialEvent }: {
+export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreated, initialStep, events, initialEvent, fromId }: {
   plan?: TrainingPlan; plans: TrainingPlan[]; initialStep?: string | null; templates: PrebuiltTemplate[]; onClose: (saved?: TrainingPlan) => void
-  events: RaceEvent[]; initialEvent?: RaceEvent
+  events: RaceEvent[]; initialEvent?: RaceEvent; fromId?: number
   onCreated: (id: number) => void
 }) {
   const { toast } = useToast()
@@ -53,7 +50,17 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
   const today = useToday()
   const [step, setStep] = useState(!initial || initialStep === "goal" ? 0 : initialStep === "volume" ? 1 : 2)
   const [validationAttempt, setValidationAttempt] = useState(0)
-  const [custom, setCustom] = useState(true)
+  const sources = useMemo(() => initial ? [] : repeatSources(plans), [initial, plans])
+  const [mode, setMode] = useState<"custom" | "prebuilt" | "mine">(fromId == null ? "custom" : "mine")
+  const custom = mode === "custom"
+  const repeating = mode === "mine"
+  const [seed] = useState(() => {
+    const source = sources.find(p => p.id === fromId)
+    return source && repeatDraft(source, plans, today, initialEvent)
+  })
+  const [repeat, setRepeat] = useState(seed)
+  const source = sources.find(p => p.id === repeat?.id)
+  const candidate = repeating && source && repeat && repeatCandidate(source, repeat, today)
   const [key, setKey] = useState("")
   // Seed the first revision before the discard guard takes its snapshot.
   // Calendar changes after this point never rewrite the athlete's draft.
@@ -63,7 +70,6 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
   const [forGroup, setForGroup] = useState(initial?.forGroup ?? false)
   const [start, setStart] = useState(() => initial ? startOfPlan(initial) : suggestedStart(plans, false, today, target).date)
   const [automatic, setAutomatic] = useState(!initial)
-  const [resolving, setResolving] = useState<TrainingPlan | null>(null)
   const suggestion = automatic && !initial ? suggestedStart(plans, forGroup, today, target) : null
   function chooseEvent(id: number) {
     const race = events.find(e => e.id === id)
@@ -109,14 +115,19 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
   // Only our own saves advance the revision used for optimistic concurrency.
   const [revision, setRevision] = useState(() => planRevision(initial, fields))
   const { plan, original, loadedDraft } = revision
-  const overlap = validDate(start) && validWeeks
-    ? startConflict({ startDate: start, targetDate: target || null, totalWeeks: weeks, forGroup }, plans, today, plan)
-    : undefined
+  const overlap = candidate && source
+    ? startConflict(candidate, plans, today, undefined, repeatDays(source))
+    : !repeating && validDate(start) && validWeeks
+      ? startConflict({ startDate: start, targetDate: target || null, totalWeeks: weeks, forGroup }, plans, today, plan)
+      : undefined
   const [sessions, setSessions] = useState(original)
   const [marks, setMarks] = useState(revision.restDays)
   const inPlan = (day: string) => day >= start && day <= end
   const restDays = marks.filter(inPlan)
+  const [templateDirty, setTemplateDirty] = useState(false)
   const unsaved = draftKey(fields, sessions, restDays) !== loadedDraft
+  // The choices keep separate drafts. Leaving the builder discards both.
+  const discardChanges = unsaved || templateDirty || (!plan && JSON.stringify(repeat) !== JSON.stringify(seed))
   const programming = { ...cadence, sessions, ...(restDays.length || plan?.programming.restDays ? { restDays } : {}) }
 
   function changeSchedule(next: PlanSession[], nextMarks = restDays) {
@@ -124,11 +135,10 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
     setMarks(clearOccupiedRestDays(nextMarks, next))
     setError("")
   }
-  const [templateDirty, setTemplateDirty] = useState(false)
   const { dirty, confirmLeave } = useDiscardGuard(templateDirty ? "Leave without saving this workout template?" : plan
     ? "Leave without saving your latest changes? Days you already saved will stay in your plan."
     : "Leave without saving this plan?")
-  useLayoutEffect(() => { dirty.current = unsaved || templateDirty }, [dirty, unsaved, templateDirty])
+  useLayoutEffect(() => { dirty.current = discardChanges }, [dirty, discardChanges])
   function close() {
     if (confirmLeave()) onClose(plan)
   }
@@ -147,7 +157,10 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
   const save = useMutation({
     // Surface a failed offline save immediately so the athlete can retry.
     networkMode: "always",
-    mutationFn: () => savePlan({
+    mutationFn: () => repeating && repeat ? repeatPlan(repeat.id, {
+      name: repeat.name.trim(), eventName: repeat.eventName.trim() || null, startDate: repeat.startDate,
+      targetDate: repeat.targetDate, forGroup: repeat.forGroup, copyNotes: repeat.copyNotes, today,
+    }) : savePlan({
       name: name.trim(), forGroup, eventName: event.trim() || null, startDate: start, targetDate: target || null,
       totalWeeks: weeks, focusAreas: focus, notes: notes.trim() || null, updatedAt: plan?.updatedAt,
       protectOutcomes: true,
@@ -230,6 +243,11 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
   function advance(next = step + 1, afterSave?: () => void) {
     if (saving.current || save.isPending || changingOutcome || next === step) return
     if (next < step) return move(next)
+    if (repeating) {
+      if (!candidate || overlap) return
+      if (!repeat.name.trim()) return setError("Give your plan a name.")
+      return persist()
+    }
     if (!custom && !key) return setError("Choose a template.")
     if (!name.trim()) return setError("Give your plan a name.")
     if (!validDate(start)) return setError("Choose a start date.")
@@ -304,11 +322,19 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
       </ol>}
     </CardHeader>
     <CardContent className="space-y-5 p-4 pt-0 sm:p-6 sm:pt-0">
-      {step === 0 && <>
-        {!plan && <div className="flex flex-wrap gap-2">
-          <Button size="sm" aria-pressed={custom} variant={custom ? "default" : "outline"} onClick={() => { setCustom(true); setError("") }}>Custom builder</Button>
-          <Button size="sm" aria-pressed={!custom} variant={custom ? "outline" : "default"} onClick={() => { setCustom(false); setError("") }}>Pre-built plans</Button>
+      {step === 0 && !plan && <div className="flex flex-wrap gap-1.5">
+          {(["custom", "prebuilt", "mine"] as const).map(choice =>
+            choice === "mine" && !sources.length && fromId == null && !repeat ? null :
+              <Button key={choice} size="sm" className="h-auto min-h-11 min-w-20 flex-1 whitespace-normal px-1.5 py-1 text-xs sm:text-sm"
+                aria-pressed={mode === choice} variant={mode === choice ? "default" : "outline"}
+                onClick={() => { setMode(choice); setError("") }}>
+                {choice === "custom" ? "Custom builder" : choice === "prebuilt" ? "Pre-built plans" : "My plans"}
+              </Button>)}
         </div>}
+      {repeating ? <RepeatPlan plans={plans} sources={sources} draft={repeat} today={today} events={events}
+        initialRace={events.find(e => e.name === event && e.date === target)} unavailable={fromId != null || !!repeat}
+        update={draft => { setRepeat(draft); setError("") }} useCustom={id => { setMode("custom"); chooseEvent(id) }}
+        overlap={overlap} clearError={() => setError("")} /> : step === 0 && <>
         {custom ? (!plan && <PlanScan onApply={applyScan} />) :
           <label className="block space-y-1 text-sm">Template
             <select value={key} onChange={e => selectTemplate(e.target.value)} className="block h-10 w-full rounded-md border bg-background px-2">
@@ -318,45 +344,19 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
           </label>}
         {custom && scanned.length > 0 && <p role="status" className="text-sm text-muted-foreground">{scanned.length} sessions to review in Schedule. Only dates in the first programming window will be added.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
-          {!plan && events.length > 0 && <label className="min-w-0 space-y-1 text-sm sm:col-span-2">Training for an event?
-            <select className={selectStyle + " block w-full min-w-0 truncate"}
-              value={events.find(e => e.name === event && e.date === target)?.id ?? ""}
-              onChange={e => chooseEvent(Number(e.target.value))}>
-              <option value="" disabled>Choose an event</option>
-              {events.map(e => <option key={e.id} value={e.id}>{e.name} · {eventDate(e.date)}</option>)}
-            </select>
-          </label>}
-          <label className="min-w-0 space-y-1 text-sm">Plan name<Input value={name} placeholder="Spring training" onChange={e => setName(e.target.value)} /></label>
-          <label className="min-w-0 space-y-1 text-sm">Event or goal<Input value={event} placeholder="Optional" onChange={e => setEvent(e.target.value)} /></label>
+          <GoalFields events={plan ? [] : events} event={event} target={target} chooseEvent={chooseEvent}
+            name={name} setName={setName} setEvent={setEvent} />
           <label className="min-w-0 space-y-1 text-sm">Start date<Input type="date" value={start} onChange={e => chooseStart(e.target.value)} /></label>
           <label className="min-w-0 space-y-1 text-sm">Target date<Input type="date" min={start} value={target} onChange={e => { setTarget(e.target.value); setError("") }} /></label>
         </div>
-        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
-          <span className="text-sm font-medium">This plan is for a group
-            <span className="mt-1 block text-xs font-normal text-muted-foreground">For a run club or friends. You can have one shared plan alongside your own.</span>
-          </span>
-          <Switch aria-label="This plan is for a group" checked={forGroup} onCheckedChange={group => {
-            setForGroup(group)
-            setError("")
-            if (automatic && !plan) setStart(suggestedStart(plans, group, today, target).date)
-          }} />
-        </label>
+        <GroupSwitch forGroup={forGroup} onChange={group => {
+          setForGroup(group)
+          setError("")
+          if (automatic && !plan) setStart(suggestedStart(plans, group, today, target).date)
+        }} />
         {suggestion?.previous && suggestion.date === start &&
           <p className="break-words text-sm text-muted-foreground">Starts the day after {suggestion.previous.name} ends.</p>}
-        {overlap && <div className="space-y-3 rounded-lg border bg-muted/30 p-3 text-sm [overflow-wrap:anywhere]" role="alert">
-          <p>These dates overlap <strong>{overlap.other.name}</strong> ({planDay(startOfPlan(overlap.other))} – {planDay(endOfPlan(overlap.other))}).</p>
-          <div className="flex flex-wrap gap-2">
-            {overlap.next && <Button className="min-h-11" onClick={() => chooseStart(overlap.next!)}>Start on {planDay(overlap.next)}</Button>}
-            {(overlap.canEnd || overlap.other.following) &&
-              <Button variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal"
-                onClick={() => setResolving(overlap.other)}>
-                {overlap.other.following ? "Sharing & leaving" : "End " + overlap.other.name + " now"}
-              </Button>}
-          </div>
-        </div>}
-        {resolving && (resolving.following ?
-          <PlanSharingDialog plan={resolving} panel="Sharing & leaving" close={() => setResolving(null)} onLeft={() => setError("")} /> :
-          <EndPlanDialog plan={resolving} close={() => setResolving(null)} onEnded={() => { setResolving(null); setError("") }} />)}
+        <PlanOverlap overlap={overlap} chooseStart={chooseStart} onResolved={() => setError("")} />
         {target ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm font-medium">
           {validWeeks ? weeks + (weeks === 1 ? " week" : " weeks") + " · Includes both dates and any partial week." : `Target must be on or after the start and within ${maxWeeks} weeks.`}
         </p> : <label className="flex flex-wrap items-center gap-2 text-sm">Weeks
@@ -407,7 +407,7 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
         <Button variant="ghost" className="gap-2" disabled={save.isPending} onClick={() => step ? move(step - 1) : close()}>
           {step ? <><ArrowLeft className="size-4" /> Back</> : "Cancel"}
         </Button>
-        <Button className="gap-2" variant={step === 2 ? "outline" : "default"} disabled={save.isPending || changingOutcome || (step === 0 && !!overlap) || (last && conflicts.length > 0)} onClick={() => advance()}>
+        <Button className="gap-2" variant={step === 2 ? "outline" : "default"} disabled={save.isPending || changingOutcome || (repeating && !candidate) || (step === 0 && !!overlap) || (last && conflicts.length > 0)} onClick={() => advance()}>
           {save.isPending ? "Saving…" : step === 2 ? "Finish Scheduling" : !custom ? "Create plan" : step ? "Schedule sessions" : "Phases & volume"}
           {!last && <ArrowRight className="size-4" />}
         </Button>
