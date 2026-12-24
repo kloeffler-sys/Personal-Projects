@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { curveMonotoneX, line } from "d3-shape"
-import { scheduledDrawing, curveAfterLeadIn } from "../src/lib/plan-curve.ts"
+import { scheduledDrawing } from "../src/lib/plan-curve.ts"
 
 function plan(targets, start) {
   return targets.map((target, i) => ({
@@ -15,8 +15,8 @@ function path(rows, key, curve = curveMonotoneX) {
 }
 
 function scheduledPath(rows, start) {
-  const { data, hasLeadIn } = scheduledDrawing(rows, rows[start].week)
-  return path(data, "scheduledPlot", hasLeadIn ? curveAfterLeadIn : curveMonotoneX)
+  const { data, curve } = scheduledDrawing(rows, rows[start].week)
+  return path(data, "scheduledPlot", curve)
 }
 
 test("a matching projection borrows just the prior target without changing the schedule, actuals or tooltip", () => {
@@ -85,5 +85,58 @@ test("a changed week follows its real value with no overshoot, leaving distant s
     for (const control of [y1, y2]) {
       assert.ok(control >= Math.min(before, after) && control <= Math.max(before, after))
     }
+  }
+})
+
+function scheduledWeeks(targets, start, last) {
+  return plan(targets, start).map((row, i) => i <= last ? row : { ...row, projected: null, scheduled: null })
+}
+
+function targetSlice(rows, first, last) {
+  const commands = path(rows, "target").split("C")
+  return "M" + first * 30 + "," + rows[first].target + commands.slice(first + 1, last + 1).map(c => "C" + c).join("")
+}
+
+test("Scheduled matches each cubic through the final change with either, both or neither tangent borrowed", () => {
+  const targets = [6, 10, 14, 18, 26, 27, 31]
+  for (const [start, last] of [[1, 4], [0, 4], [1, 6], [0, 6], [3, 4]]) {
+    const rows = scheduledWeeks(targets, start, last)
+    const { data, hasLeadIn } = scheduledDrawing(rows, rows[start].week)
+    assert.equal(hasLeadIn, start > 0)
+    assert.deepEqual(data.map(({ scheduledPlot, ...row }) => row), rows)
+    if (last < 6) {
+      assert.equal(data[last + 1].scheduledPlot, 27)
+      assert.equal(data[last + 1].projected, null)
+      assert.equal(data[last + 2].scheduledPlot, null)
+    }
+    assert.equal(scheduledPath(rows, start), targetSlice(rows, start, last))
+  }
+})
+
+test("one scheduled week draws only a move, regardless of neighboring targets", () => {
+  for (const [targets, start] of [[[12, 14, 17], 1], [[12, 14], 0], [[12, 14], 1], [[12], 0]]) {
+    const rows = scheduledWeeks(targets, start, start)
+    assert.equal(scheduledPath(rows, start), "M" + start * 30 + "," + targets[start])
+  }
+})
+
+test("a missing target or different projection leaves the final tangent alone", () => {
+  const rows = scheduledWeeks([13, 15, 17, 26, 31], 0, 2)
+  for (const edit of [{ projected: 17.001 }, { target: null }]) {
+    const changed = rows.map((row, i) => i === 2 ? { ...row, ...edit } : row)
+    const { data } = scheduledDrawing(changed, "week0")
+    assert.equal(data[3].scheduledPlot, null)
+    assert.equal(scheduledPath(changed, 0), path(changed, "projected"))
+  }
+  rows[3].target = null
+  assert.equal(scheduledPath(rows, 0), path(rows, "projected"))
+})
+
+test("the line never bridges a gap between plans, even with hidden points at both ends", () => {
+  for (const gap of [1, 2, 3]) {
+    const second = 3 + gap
+    const rows = scheduledWeeks([9, 12, 13, 18, 26, 27, 31, 38, 41, 45], 1, 8)
+      .map((row, i) => i >= 3 && i < second ? { ...row, scheduled: null, projected: null } : row)
+    assert.equal(scheduledPath(rows, 1), targetSlice(rows, 1, 2) + targetSlice(rows, second, 8))
   }
 })
