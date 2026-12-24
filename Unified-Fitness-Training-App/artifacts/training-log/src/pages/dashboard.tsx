@@ -2,6 +2,7 @@ import { EditSessionLink } from "@/components/edit-session-link"
 import { useQuery } from "@tanstack/react-query"
 import { TodayPlan } from "@/components/today-plan"
 import { TodayCompleted } from "@/components/today-completed"
+import { TrainingBuddy } from "@/components/training-buddy"
 import { NextEvent } from "@/components/next-event"
 import { addDays } from "@workspace/planning"
 import { upcomingRaces } from "@/lib/upcoming-races"
@@ -29,7 +30,7 @@ import { DashboardProgress, useDashboardProgress } from "@/components/dashboard-
 export default function Dashboard() {
   const { workout } = useWorkout()
   const { data, isLoading, refetch } = useGetDashboard()
-  const { data: profile, isLoading: loadingProfile } = useGetTrainingProfile({ query: { queryKey: getGetTrainingProfileQueryKey(), staleTime: 60_000 } })
+  const { data: profile, isLoading: loadingProfile, isSuccess: profileReady } = useGetTrainingProfile({ query: { queryKey: getGetTrainingProfileQueryKey(), staleTime: 60_000 } })
   const modalities = dashboardCharts(profile?.dashboardModalities)
   const progress = useDashboardProgress()
   const plans = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000, retry: 1 })
@@ -112,9 +113,11 @@ export default function Dashboard() {
       <TodayPlan day={progress.today} events={races.today} plan={today} loading={plans.isPending} failed={plans.isError}
         retry={() => plans.refetch()} showPlanNames={active.length > 1} upcoming={nextPlan} />
       <TodayCompleted progress={progress} sessions={sessions} />
+      {profileReady && plans.isSuccess && events.isSuccess && !events.isPlaceholderData && progress.logs &&
+        <TrainingBuddy key={profile.id} today={progress.today} profile={profile} plans={plans.data} events={events.data} logs={progress.logs} />}
 
       <section aria-label="Training summary" className="space-y-2">
-        <h2 className="text-xs font-semibold text-muted-foreground">Last 7 days</h2>
+        <h2 id="training-summary-heading" tabIndex={-1} className="text-xs font-semibold text-muted-foreground">Last 7 days</h2>
         <div className={`grid grid-cols-2 gap-2.5 xl:gap-3 ${summaryCards.length === 3 || summaryCards.length === 6 ? "lg:grid-cols-3" : summaryCards.length > 3 ? "xl:grid-cols-4" : ""}`}>
           {summaryCards.map(({ title, value, detail, icon: Icon, color, testId }) => (
             <Card key={title} data-testid={testId} className="min-w-0 border-border/70">

@@ -204,6 +204,25 @@ In the plan builder, choosing Strength opens **Choose a workout**. Search by exe
 
 Expand the exercise count on a planned session in Today, Calendar or Plans to see the sets, reps and weights, including on future dates. You can start a workout on the scheduled date or later. The schedule references the latest template. Editing it updates upcoming exercises. Renaming it preserves the scheduled title. Deleting it leaves the date, title and notes in place. Choose another workout or start empty. Workouts already started or logged keep their own sets.
 
+## Training buddy
+
+The dashboard shows up to two tips below Today and Done today. **Why?** explains the numbers and links to the relevant study. **Not now** makes room for the next tip, with six seconds to undo. Schedule tips stay hidden for that session, race or week. The other tips stay hidden for 28 days. Turn them off in **Profile → Training buddy → Show training tips**. Each account has separate choices in this browser. If storage is unavailable, choices last for the visit.
+
+The rules run in your browser using up to 35 days of logged workouts, your schedule, events and profile preferences. They never read workout notes or your written goal, call an AI service or change your training. Study links open in a new tab only when you follow them.
+
+| Tip | When it appears | Source |
+| --- | --- | --- |
+| Unfinished sessions | At least one session from the previous seven days is still open. Review starts on the oldest date. | Schedule |
+| Longer run | In the next seven days including today, a non-race run exceeds the longest of at least four runs in its preceding 30 days by more than 10%. | [How much running is too much? (2025)](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110) |
+| Race week mileage | The next race is a run of at least 10 km in 1–14 days. Logged miles and remaining planned miles in the preceding week exceed 80% of the earlier four-week average. Missing planned distances suppress this tip. | [Effects of tapering on performance in endurance athletes (2023)](https://doi.org/10.1371/journal.pone.0282838) |
+| Sessions close together | With Power or Speed selected, lifting and a run, ride, swim or row on the same day have less than three hours between them. Requires both start times and the first duration. Competitions are excluded. | [Compatibility of concurrent aerobic and strength training (2022)](https://doi.org/10.1007/s40279-021-01587-7) |
+| Mix of runs | Running, Hybrid or an Endurance focus. At least eight typed runs cover at least 80% of recent running time, and Tempo, Interval and Race exceed half of typed time. | [Training intensity distribution in endurance athletes (2025)](https://doi.org/10.1007/s40279-024-02149-3) |
+| Strength work | Running or Hybrid with at least eight recent runs, no recent lift and no strength work scheduled from today onward. | [Strength training and running economy (2024)](https://doi.org/10.1007/s40279-023-01978-y) |
+| Training days | Next Monday through Sunday exceeds the preferred days per week. A day with only Mobility or Sauna does not count. | Profile and schedule |
+| Plan match | Non-default training preferences, a positive pre-built match, no active or upcoming plan and no race plan offer. Opens the selected plan for review without saving. | Profile and plan menu |
+
+Recent training covers the 28 days ending today. History-based tips require workouts in at least three of the four seven-day blocks. The app counts matching sessions across personal and joined plans once. Minimum activity counts, the 80% comparisons and the more-than-half threshold are product choices. These tips cannot predict injuries or determine an individual training prescription.
+
 ## Build a training plan
 
 1. Open [Progress → Plans](http://127.0.0.1:5173/progress?tab=plans) and choose **New Plan**. Enter a name, focus, start and target date. Both dates count. Seven days make one week, and an eighth day starts week two. Without a target, enter a duration from 1 to 104 weeks.

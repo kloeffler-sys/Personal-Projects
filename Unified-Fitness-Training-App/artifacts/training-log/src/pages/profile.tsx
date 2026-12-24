@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link } from "wouter"
-import { Activity, ArrowLeft, Check, Dumbbell, Heart, LoaderCircle, Save } from "lucide-react"
+import { Activity, ArrowLeft, Check, Compass, Dumbbell, Heart, LoaderCircle, Save } from "lucide-react"
 import { useGetTrainingProfile, useUpdateTrainingProfile, getGetTrainingProfileQueryKey } from "@workspace/api-client-react"
 import type { TrainingProfile, TrainingProfileInput } from "@workspace/api-client-react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -9,6 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
+import { useTipPreferences } from "@/hooks/use-tip-preferences"
+import { useToday } from "@/hooks/use-today"
 import { useToast } from "@/hooks/use-toast"
 import { ProfileIcon } from "@/components/dashboard-settings"
 import { profileModality, sportNames, types } from "@/workout/model"
@@ -26,6 +29,7 @@ export default function Profile() {
 
 function ProfileForm({ profile }: { profile: TrainingProfile }) {
   const update = useUpdateTrainingProfile()
+  const [tips, setTips] = useTipPreferences(profile.id, useToday())
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const [displayName, setDisplayName] = useState(profile.displayName ?? "")
@@ -44,7 +48,7 @@ function ProfileForm({ profile }: { profile: TrainingProfile }) {
       onSuccess: updated => {
         queryClient.setQueryData(getGetTrainingProfileQueryKey(), updated)
         setDisplayName(updated.displayName ?? "")
-        toast({ duration: 2500, title: "Training profile saved", description: "Your recommendations will reflect these preferences." })
+        toast({ duration: 2500, title: "Training profile saved.", description: tips.enabled ? "Your training tips will use these preferences." : undefined })
       },
       onError: () => toast({ title: "Could not save profile", description: "Try again in a moment.", variant: "destructive" }),
     })
@@ -94,6 +98,19 @@ function ProfileForm({ profile }: { profile: TrainingProfile }) {
         <label className="block space-y-2 text-sm font-medium">Training days per week <span className="text-muted-foreground">(1–7)</span><Input data-testid="input-training-days" type="number" min="1" max="7" value={days} onChange={(e) => setDays(e.target.value)} className="max-w-32 font-mono tabular-nums" /></label>
         <label className="block space-y-2 text-sm font-medium">What are you working toward?<Textarea data-testid="input-goal-description" value={goal} onChange={(e) => setGoal(e.target.value)} rows={4} maxLength={500} placeholder="A first half marathon, stronger lifts, feeling good year-round…" className="resize-none" /></label>
         <div className="flex justify-end border-t border-border/50 pt-4"><Button data-testid="button-save-profile" onClick={save} disabled={update.isPending || !Number.isInteger(Number(days)) || Number(days) < 1 || Number(days) > 7} className="gap-2 font-bold">{update.isPending ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}Save preferences</Button></div>
+      </CardContent>
+    </Card>
+    <Card className="border-border/70">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2"><Compass className="size-4 text-muted-foreground" aria-hidden /> Training buddy</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1.5">
+        <label htmlFor="show-training-tips" className="flex min-h-11 cursor-pointer items-center justify-between gap-4 text-sm font-medium">
+          Show training tips
+          <Switch id="show-training-tips" checked={tips.enabled} aria-describedby="training-tips-privacy"
+            onCheckedChange={enabled => setTips({ ...tips, enabled })} />
+        </label>
+        <p id="training-tips-privacy" className="text-sm leading-relaxed text-muted-foreground">Tips use your workouts, schedule and profile. Nothing is sent to an AI service.</p>
       </CardContent>
     </Card>
   </div>

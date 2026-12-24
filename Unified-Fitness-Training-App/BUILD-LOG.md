@@ -757,3 +757,22 @@ The sticky header in a strength workout now accepts typed or keyboard-dictated s
 | Preview | ![Preview in dark mode](docs/screenshots/say-a-set/preview-dark.png) | ![Preview in light mode](docs/screenshots/say-a-set/preview-light.png) |
 | Ambiguous numbers | ![Ambiguous numbers in dark mode](docs/screenshots/say-a-set/unsure-dark.png) | ![Ambiguous numbers in light mode](docs/screenshots/say-a-set/unsure-light.png) |
 | Logged set and Undo | ![Logged set and Undo in dark mode](docs/screenshots/say-a-set/undo-dark.png) | ![Logged set and Undo in light mode](docs/screenshots/say-a-set/undo-light.png) |
+
+## December 24, 2026 · Training buddy
+
+The dashboard now shows up to two suggestions between Done today and Last 7 days. Eight local rules use the athlete’s log, active schedule, events and training preferences. **Why?** gives the reason and links to a study where applicable. The plan suggestion and the builder use the same ranking. Opening a suggested plan selects it without saving.
+
+**Not now** reveals the next tip and offers **Undo**. Dismissals and the **Show training tips** switch in Profile are specific to each account in this browser. No migration, API change, new package, AI model or external service is required.
+
+### Verification
+
+- The frozen install and production build passed. All 383 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 196 API tests passed with isolated PostgreSQL databases.
+- Used synthetic accounts in Chrome and WebKit at 390 and 1360 px in both themes. Four runs up to 8 mi and a planned 12 mi run showed a 50% increase. Editing the session to 8.5 mi removed the tip. Skipping yesterday’s session removed its reminder on return to the dashboard.
+- Checked Undo and keyboard focus, dismissal after reload, two accounts in one browser, the Profile switch, blocked browser storage and a failed history request. Checked new accounts, preselected plans, unknown template links and that opening the builder created no plan.
+- Checked keyboard navigation and focus. Guidepup’s virtual screen reader opened **Why?**, read the explanation and disclaimer and activated the study link. The test intercepted navigation before any external request. Axe reported no violations on the open card. Native VoiceOver and a physical phone were not tested.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Training buddy | ![Dashboard tips in dark mode](docs/screenshots/training-buddy/card-390-dark.png) | ![Dashboard tips in light mode](docs/screenshots/training-buddy/card-390-light.png) |
+| Why? | ![Explanation and study in dark mode](docs/screenshots/training-buddy/why-390-dark.png) | ![Explanation and study in light mode](docs/screenshots/training-buddy/why-390-light.png) |
+| Profile | ![Training tips setting in dark mode](docs/screenshots/training-buddy/profile-390-dark.png) | ![Training tips setting in light mode](docs/screenshots/training-buddy/profile-390-light.png) |

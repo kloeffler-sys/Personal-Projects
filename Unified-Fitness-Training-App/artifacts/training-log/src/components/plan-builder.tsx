@@ -18,6 +18,7 @@ import { useDiscardGuard } from "@/hooks/use-discard-guard"
 import { draftKey, hasEditsOutsideWindow, planRevision } from "@/lib/plan-draft"
 import { clearOccupiedRestDays } from "@/lib/plan-days"
 import { repeatPlan, savePlan, type PrebuiltTemplate, type TrainingPlan } from "@/lib/plans"
+import { rankedTemplates, templateScore } from "@/lib/plan-recommendations"
 import { followerLabel } from "@/lib/plan-sharing"
 import { repeatCandidate, repeatDays, repeatDraft, repeatSources } from "@/lib/plan-repeat"
 import { maxPlanWeeks, suggestedStart, startConflict } from "@/lib/plan-start"
@@ -39,9 +40,9 @@ function phaseValues(phase: Phase, sports: Sport[]) {
   return { weekStart, weekEnd, phaseName, notes, volumeTargets }
 }
 
-export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreated, initialStep, events, eventsError, initialEvent, fromId }: {
+export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreated, initialStep, events, eventsError, initialEvent, fromId, initialTemplate }: {
   plan?: TrainingPlan; plans: TrainingPlan[]; initialStep?: string | null; templates: PrebuiltTemplate[]; onClose: (saved?: TrainingPlan) => void
-  events: RaceEvent[]; eventsError: boolean; initialEvent?: RaceEvent; fromId?: number
+  events: RaceEvent[]; eventsError: boolean; initialEvent?: RaceEvent; fromId?: number; initialTemplate?: PrebuiltTemplate
   onCreated: (id: number) => void
 }) {
   const { toast } = useToast()
@@ -51,7 +52,7 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
   const [step, setStep] = useState(!initial || initialStep === "goal" ? 0 : initialStep === "volume" ? 1 : 2)
   const [validationAttempt, setValidationAttempt] = useState(0)
   const sources = useMemo(() => initial ? [] : repeatSources(plans), [initial, plans])
-  const [mode, setMode] = useState<"custom" | "prebuilt" | "mine">(fromId == null ? "custom" : "mine")
+  const [mode, setMode] = useState<"custom" | "prebuilt" | "mine">(initialTemplate ? "prebuilt" : fromId == null ? "custom" : "mine")
   const custom = mode === "custom"
   const repeating = mode === "mine"
   const [seed] = useState(() => {
@@ -61,10 +62,10 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
   const [repeat, setRepeat] = useState(seed)
   const source = sources.find(p => p.id === repeat?.id)
   const candidate = repeating && source && repeat && repeatCandidate(source, repeat, today)
-  const [key, setKey] = useState("")
+  const [key, setKey] = useState(initialTemplate?.key ?? "")
   // Seed the first revision before the discard guard takes its snapshot.
   // Calendar changes after this point never rewrite the athlete's draft.
-  const [name, setName] = useState(initial?.name ?? (initialEvent ? initialEvent.name + " plan" : ""))
+  const [name, setName] = useState(initial?.name ?? initialTemplate?.name ?? (initialEvent ? initialEvent.name + " plan" : ""))
   const [event, setEvent] = useState(initial?.eventName ?? initialEvent?.name ?? "")
   const [target, setTarget] = useState(initial?.targetDate ?? initialEvent?.date ?? "")
   const [forGroup, setForGroup] = useState(initial?.forGroup ?? false)
@@ -85,8 +86,8 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
     setStart(date)
     setError("")
   }
-  const [manualWeeks, setManualWeeks] = useState(initial?.totalWeeks ?? 12)
-  const [focus, setFocus] = useState(initial?.focusAreas ?? [])
+  const [manualWeeks, setManualWeeks] = useState(initial?.totalWeeks ?? initialTemplate?.totalWeeks ?? 12)
+  const [focus, setFocus] = useState(initial?.focusAreas ?? initialTemplate?.focusAreas ?? [])
   const [notes, setNotes] = useState(initial?.notes ?? "")
   const [phases, setPhases] = useState<Phase[]>(initial?.phases ?? [])
   const [selection, setSelection] = useState<Sport[] | null>(() => initial
@@ -294,13 +295,7 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
     }
     persist(afterSave)
   }
-  const score = (template: PrebuiltTemplate) => {
-    const preferred = profile?.primarySport
-    const match = preferred === "running" ? template.focusAreas.includes("Endurance")
-      : preferred === "strength" ? template.focusAreas.includes("Strength") : preferred === "hybrid" && template.key === "hybrid-athlete"
-    return (match ? 3 : 0) + (profile?.focusAreas ?? []).filter(f => template.focusAreas.includes(f)).length * 2
-  }
-  const recommended = [...templates].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))
+  const recommended = rankedTemplates(templates, profile)
   const last = !custom || step === 2
   return <Card id="plan-builder" aria-busy={save.isPending} className="mx-auto max-w-3xl scroll-mt-16 border-primary/30">
     <fieldset className="contents" disabled={save.isPending}>
@@ -339,7 +334,7 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
           <label className="block space-y-1 text-sm">Template
             <select value={key} onChange={e => selectTemplate(e.target.value)} className="block h-10 w-full rounded-md border bg-background px-2">
               <option value="">Choose a training plan</option>
-              {recommended.map(t => <option key={t.key} value={t.key}>{t.name} · {t.totalWeeks} weeks{score(t) > 0 ? " · Profile match" : ""}</option>)}
+              {recommended.map(t => <option key={t.key} value={t.key}>{t.name} · {t.totalWeeks} weeks{templateScore(t, profile) > 0 ? " · Profile match" : ""}</option>)}
             </select>
           </label>}
         {custom && scanned.length > 0 && <p role="status" className="text-sm text-muted-foreground">{scanned.length} sessions to review in Schedule. Only dates in the first programming window will be added.</p>}
