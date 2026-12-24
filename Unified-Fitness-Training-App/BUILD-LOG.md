@@ -535,3 +535,21 @@ Added Speed to Bike and Pace to Swim using the Run view’s chart, gestures, wee
 | --- | --- | --- |
 | Speed | ![Speed in dark mode](docs/screenshots/bike-swim-trends/cycling-dark.png) | ![Speed in light mode](docs/screenshots/bike-swim-trends/cycling-light.png) |
 | Pace | ![Pace in dark mode](docs/screenshots/bike-swim-trends/swimming-dark.png) | ![Pace in light mode](docs/screenshots/bike-swim-trends/swimming-light.png) |
+
+## December 23, 2026 · Remove weekly speed targets and curve plan lines in Progress
+
+Removed Speed / wk from plan phases and their editor, generator and API. The Speed focus, workout scheduling and records are unchanged. Old saves can include the field. The retired column stays in the database and needs no migration.
+
+Targets and projected running volume now use the same monotone curve as actual mileage. When the values match this week, the previous target supplies the incoming slope for drawing only. The scheduled line and dots still start this week. Weekly totals and tooltips use the original data.
+
+### Verification
+
+- Checked matching and differing plans with synthetic sessions at 390 px and desktop widths in both themes. Compared the actual SVG paths, including a phase change next week, across all four ranges. Checked miles, minutes and sessions, plan-ahead toggling, the current and prior tooltips, cycling bars, and plans with targets only, sessions only or neither.
+- Checked the new plan, old phase values, quick edit, full save and sharing. The database retained the old value after a quick edit. A full save replaced the phases and kept the other targets.
+- Frozen install and production build passed. All 263 tests passed in Chicago, UTC and Auckland, and all 136 isolated PostgreSQL tests passed.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Matching weeks | ![Matching weeks in dark mode](docs/screenshots/plan-lines/match-dark.png) | ![Matching weeks in light mode](docs/screenshots/plan-lines/match-light.png) |
+| One different week | ![One different week in dark mode](docs/screenshots/plan-lines/different-dark.png) | ![One different week in light mode](docs/screenshots/plan-lines/different-light.png) |
+| Phase planner | ![Phase planner in dark mode](docs/screenshots/plan-lines/planner-dark.png) | ![Phase planner in light mode](docs/screenshots/plan-lines/planner-light.png) |

@@ -88,7 +88,6 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
     {onUpdated && editing ? <PhaseEditor phase={phase} cancel={() => setEditing(false)} save={save} /> : <>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium">
         {phase.volumeTargets.map(target => <span key={target.sport}>{sportNames[target.sport]} <span className="font-mono tabular-nums">{targetSummary([target])}</span></span>)}
-        {phase.weeklySpeedSessions != null && <span>Speed <span className="font-mono tabular-nums">{phase.weeklySpeedSessions}/wk</span></span>}
       </div>
       {phase.notes && <p className="break-words text-xs italic leading-relaxed text-muted-foreground">{phase.notes}</p>}
     </>}

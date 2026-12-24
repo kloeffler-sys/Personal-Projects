@@ -635,7 +635,7 @@ test("workout and profile API", { skip }, async (t) => {
     const bike = { sport: "cycling", metric: "minutes", value: 125 };
     const lift = { sport: "strength", metric: "sessions", value: 2.5 };
     const volumeTargets = [run, bike, lift];
-    const phase = { phaseName: "Base", weekStart: 1, weekEnd: 2, weeklySpeedSessions: 1, volumeTargets,
+    const phase = { phaseName: "Base", weekStart: 1, weekEnd: 2, volumeTargets,
       weeklyMileageTarget: 10, weeklyStrengthSessions: 4 };
     const body = { name: "Multi-sport", startDate: "2096-06-01", totalWeeks: 2, phases: [phase] };
     const response = await post("plans", body);
@@ -647,11 +647,14 @@ test("workout and profile API", { skip }, async (t) => {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
     });
     assert.deepEqual((await get(path)).phases[0].volumeTargets, volumeTargets);
-    const stored = async () => (await pool.query(
+    const stored = async (id = phaseId) => (await pool.query(
       "select volume_targets, weekly_mileage_target, weekly_strength_sessions, weekly_speed_sessions from training_plan_phases where id=$1",
-      [phaseId])).rows[0];
+      [id])).rows[0];
     assert.deepEqual(await stored(), { volume_targets: volumeTargets, weekly_mileage_target: "22.6",
-      weekly_strength_sessions: 3, weekly_speed_sessions: 1 });
+      weekly_strength_sessions: 3, weekly_speed_sessions: null });
+    // Simulate a phase saved by an earlier version, then change its active targets.
+    await pool.query("update training_plan_phases set weekly_speed_sessions=1 where id=$1", [phaseId]);
+    assert.ok(!("weeklySpeedSessions" in (await get(path)).phases[0]));
 
     for (const targets of [[run, { ...run, metric: "minutes" }], [{ ...lift, metric: "miles" }], [{ ...bike, value: -1 }]]) {
       assert.equal((await post("plans", { ...body, phases: [{ ...phase, volumeTargets: targets }] })).status, 400);
@@ -672,11 +675,28 @@ test("workout and profile API", { skip }, async (t) => {
     assert.equal((await patch({ weeklyMileageTarget: null, weeklyStrengthSessions: 4 })).status, 200);
     const merged = [...changed, { ...lift, value: 4 }];
     assert.deepEqual((await get(path)).phases[0].volumeTargets, merged);
-    assert.equal((await patch({ notes: "Easy week", weeklySpeedSessions: 0 })).status, 200);
-    assert.deepEqual((await get(path)).phases[0].volumeTargets, merged);
+    const legacyEdit = await patch({ notes: "Easy week", weeklySpeedSessions: 0 });
+    assert.equal(legacyEdit.status, 200);
+    assert.ok(!("weeklySpeedSessions" in await legacyEdit.json()));
+    const edited = (await get(path)).phases[0];
+    assert.equal(edited.notes, "Easy week");
+    assert.ok(!("weeklySpeedSessions" in edited));
+    assert.deepEqual(edited.volumeTargets, merged);
+    assert.equal((await stored()).weekly_speed_sessions, 1);
     assert.equal((await patch({ volumeTargets: [], weeklyMileageTarget: 20 })).status, 200);
     assert.deepEqual(await stored(), { volume_targets: [], weekly_mileage_target: null,
-      weekly_strength_sessions: null, weekly_speed_sessions: 0 });
+      weekly_strength_sessions: null, weekly_speed_sessions: 1 });
+
+    // A full save from an old phone replaces the phase without copying the retired value.
+    const replacement = await edit(path, { ...body, updatedAt: (await get(path)).updatedAt,
+      phases: [{ ...phase, notes: "New outline", weeklySpeedSessions: 2 }] }, "PUT");
+    assert.equal(replacement.status, 200);
+    const [saved] = (await replacement.json()).phases;
+    assert.ok(!("weeklySpeedSessions" in saved));
+    assert.notEqual(saved.id, phaseId);
+    assert.equal(saved.notes, "New outline");
+    assert.deepEqual(saved.volumeTargets, volumeTargets);
+    assert.equal((await stored(saved.id)).weekly_speed_sessions, null);
   });
 
   await t.test("legacy-only and preset plan bodies generate weekly volume targets", async () => {
@@ -690,10 +710,16 @@ test("workout and profile API", { skip }, async (t) => {
     assert.deepEqual(stored.volume_targets, expected);
     const preset = await post("plans", { name: "Preset", templateType: "prebuilt", prebuiltKey: "hybrid-athlete" });
     assert.equal(preset.status, 201);
-    for (const p of (await preset.json()).phases) {
+    const generated = await preset.json();
+    assert.ok(generated.focusAreas.includes("Speed"));
+    assert.match(generated.phases.find(p => p.phaseName === "Build").notes, /Introduce track\/speed sessions/);
+    for (const p of generated.phases) {
+      assert.ok(!("weeklySpeedSessions" in p));
       assert.ok(p.weeklyMileageTarget > 0 && p.weeklyStrengthSessions > 0);
       assert.deepEqual(p.volumeTargets, [{ ...expected[0], value: p.weeklyMileageTarget }, { ...expected[1], value: p.weeklyStrengthSessions }]);
     }
+    const speeds = await pool.query("select weekly_speed_sessions from training_plan_phases where plan_id=$1", [generated.id]);
+    assert.ok(speeds.rows.every(row => row.weekly_speed_sessions == null));
   });
 
   await t.test("Strava returns to Connected apps and imports only running activities", async (t) => {

@@ -38,7 +38,7 @@ export async function testPlanSync(t, { a, b, request, post, pool, date }) {
     name: "Trail club", eventName: "Autumn", focusAreas: ["Endurance"], startDate: date, targetDate: day(27),
     notes: "My own plan notes",
     phases: [
-      { phaseName: "Build", weekStart: 1, weekEnd: 2, notes: "Easy start", weeklyMileageTarget: 39, weeklySpeedSessions: 3 },
+      { phaseName: "Build", weekStart: 1, weekEnd: 2, notes: "Easy start", weeklyMileageTarget: 39 },
       { phaseName: "Taper", weekStart: 3, weekEnd: 4, weeklyStrengthSessions: 1 },
     ],
     programming: { interval: "weeks", weeks: 4, sessions, restDays },
@@ -59,7 +59,7 @@ export async function testPlanSync(t, { a, b, request, post, pool, date }) {
     for (const phase of phases) {
       assert.deepEqual(phase.volumeTargets, []);
       assert.equal(phase.weeklyMileageTarget, null);
-      assert.equal(phase.weeklySpeedSessions, null);
+      assert.ok(!("weeklySpeedSessions" in phase));
       assert.equal(phase.weeklyStrengthSessions, null);
     }
   };
@@ -69,6 +69,9 @@ export async function testPlanSync(t, { a, b, request, post, pool, date }) {
     const move = run("Tempo", 5), drop = run("Drop", 6);
     const body = draft([past, done, skipped, move, drop], [day(4)]);
     const source = await post(a, "plans", body);
+    await pool.query("UPDATE training_plan_phases SET weekly_speed_sessions=3 WHERE id=$1", [source.phases[0].id]);
+    const speed = async phase => (await pool.query("SELECT weekly_speed_sessions FROM training_plan_phases WHERE id=$1",
+      [phase.id])).rows[0].weekly_speed_sessions;
     const id = await join(await invite(source.id), day(1));
     const before = await copy(id);
     assert.deepEqual(before.programming.sessions.map(s => s.id), [done.id, move.id, drop.id, skipped.id]);
@@ -76,6 +79,7 @@ export async function testPlanSync(t, { a, b, request, post, pool, date }) {
     assert.equal(before.followerCount, 0);
     assert.equal((await request(a, "plans")).find(s => s.id === source.id).followerCount, 1);
     targetsArePrivate(before);
+    assert.equal(await speed(before.phases[0]), null);
     for (const [suffix, method, data] of [
       ["", "PUT", body], ["/notes", "PATCH", { notes: "change" }],
       ["/phases/" + before.phases[0].id, "PATCH", { weeklyMileageTarget: 1 }],
@@ -94,10 +98,12 @@ export async function testPlanSync(t, { a, b, request, post, pool, date }) {
 
     await request(a, plan(source.id) + "/notes", "PATCH", { notes: "Private edit" });
     await request(a, plan(source.id) + "/phases/" + source.phases[0].id, "PATCH", {
-      weeklyMileageTarget: 44, weeklySpeedSessions: 1, notes: "Start with strides",
+      weeklyMileageTarget: 44, notes: "Start with strides",
     });
     const patched = await copy(id);
     assert.equal(patched.phases[0].notes, "Start with strides");
+    assert.equal(await speed(source.phases[0]), 3);
+    assert.equal(await speed(patched.phases[0]), null);
     targetsArePrivate(patched);
     const moved = { ...move, title: "Faster", date: day(7), notes: "Shared" };
     const added = run("More hills", 9);

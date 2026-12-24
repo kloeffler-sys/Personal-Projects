@@ -27,9 +27,9 @@ const steps = ["Goal", "Phases & volume", "Schedule"]
 const focuses = ["Endurance", "Strength", "Speed", "Power", "Hypertrophy"]
 
 function phaseValues(phase: Phase, sports: Sport[]) {
-  const { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions } = phase
+  const { weekStart, weekEnd, phaseName, notes } = phase
   const volumeTargets = enteredTargets(targetRows(sports, phase.volumeTargets))
-  return { weekStart, weekEnd, phaseName, notes, weeklySpeedSessions, volumeTargets }
+  return { weekStart, weekEnd, phaseName, notes, volumeTargets }
 }
 
 export function PlanBuilder({ plan: initial, templates, onClose, onCreated, initialStep }: {
@@ -216,10 +216,9 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
       if (step !== 1) move(1)
       return setError(problem)
     }
-    if (proposed.map(phase => phaseValues(phase, sports)).some(p => !volumeTargetsSchema.safeParse(p.volumeTargets).success ||
-        (p.weeklySpeedSessions != null && (!Number.isInteger(p.weeklySpeedSessions) || p.weeklySpeedSessions < 0 || p.weeklySpeedSessions > 100)))) {
+    if (proposed.map(phase => phaseValues(phase, sports)).some(p => !volumeTargetsSchema.safeParse(p.volumeTargets).success)) {
       if (step !== 1) move(1)
-      return setError("Use targets from 0 to 99,999.9 and whole speed session counts from 0 to 100.")
+      return setError("Use targets from 0 to 99,999.9.")
     }
     if (next === 2) {
       if (scanned.length) {

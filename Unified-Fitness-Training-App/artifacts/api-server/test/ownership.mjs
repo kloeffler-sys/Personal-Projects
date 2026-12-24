@@ -875,7 +875,7 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
       const plan = await post(a, "plans", {
         ...draft, notes: "creator only plan notes", eventName: "Spring", focusAreas: ["Endurance"],
         phases: [{ phaseName: "Build", notes: "Easy days", weekStart: 1, weekEnd: 2,
-          weeklyMileageTarget: 37, weeklyStrengthSessions: 2, weeklySpeedSessions: 1 }],
+          weeklyMileageTarget: 37, weeklyStrengthSessions: 2 }],
         programming: { interval: "weeks", weeks: 2, sessions, restDays: [addDays(date, 7)] },
       });
       const source = share(plan);
@@ -928,9 +928,9 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
       assert.deepEqual(copy.following, { creatorName: "Keagan", shareProgress: false });
       assert.equal(copy.followerCount, 0);
       assert.equal(copy.notes, null);
-      keys(copy.phases[0], "id planId phaseName weekStart weekEnd volumeTargets weeklyMileageTarget weeklyStrengthSessions weeklySpeedSessions notes");
+      keys(copy.phases[0], "id planId phaseName weekStart weekEnd volumeTargets weeklyMileageTarget weeklyStrengthSessions notes");
       assert.deepEqual(copy.phases[0].volumeTargets, []);
-      for (const key of ["weeklyMileageTarget", "weeklyStrengthSessions", "weeklySpeedSessions"]) assert.equal(copy.phases[0][key], null);
+      for (const key of ["weeklyMileageTarget", "weeklyStrengthSessions"]) assert.equal(copy.phases[0][key], null);
       assert.equal(copy.phases[0].notes, "Easy days");
       keys(copy.programming, "interval weeks sessions restDays savedOn");
       assert.deepEqual(copy.programming.restDays, plan.programming.restDays);

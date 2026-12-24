@@ -2,11 +2,12 @@ import { Router, type IRouter } from "express";
 import { and, eq, desc, asc, inArray, count } from "drizzle-orm";
 import { loadOutcomes, withOutcomes } from "./plan-links";
 import {
-  db, trainingPlansTable, trainingPlanPhasesTable, planSessionLinksTable as links,
+  db, trainingPlansTable, trainingPlanPhasesTable as phasesTable, planSessionLinksTable as links,
   planFollowsTable as follows, trainingProfileTable as profile, workoutTemplatesTable,
 } from "@workspace/db";
 import { detachFollowers, isFollowed, readonlyPlanError, sharingName, syncFollowers } from "../lib/plan-sync";
 import type { Tx } from "../lib/plan-links";
+import { insertPlanPhases } from "../lib/plan-phases";
 import { isDeepStrictEqual } from "node:util";
 import {
   addDays, compareSessions, dateSchema, legacyFromTargets, outlineError, programmingSchema,
@@ -25,7 +26,6 @@ const phaseSchema = z.object({
   volumeTargets: volumeTargetsSchema.optional(),
   weeklyMileageTarget: z.number().min(0).max(99999.9).nullable().optional(),
   weeklyStrengthSessions: z.number().int().min(0).max(100).nullable().optional(),
-  weeklySpeedSessions: z.number().int().min(0).max(100).nullable().optional(),
   notes: z.string().nullable().optional(),
 });
 
@@ -56,7 +56,13 @@ const upsertPlanSchema = z.object({
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-type StoredPhase = typeof trainingPlanPhasesTable.$inferSelect;
+const phaseColumns = {
+  id: phasesTable.id, planId: phasesTable.planId, phaseName: phasesTable.phaseName,
+  weekStart: phasesTable.weekStart, weekEnd: phasesTable.weekEnd, notes: phasesTable.notes,
+  volumeTargets: phasesTable.volumeTargets, weeklyMileageTarget: phasesTable.weeklyMileageTarget,
+  weeklyStrengthSessions: phasesTable.weeklyStrengthSessions,
+};
+type StoredPhase = Pick<typeof phasesTable.$inferSelect, keyof typeof phaseColumns>;
 
 function readTargets(phase: StoredPhase) {
   // A schema push on an existing database adds the column with an empty
@@ -86,7 +92,6 @@ function serializePhase(p: StoredPhase) {
     weekEnd: p.weekEnd,
     volumeTargets,
     ...legacyFromTargets(volumeTargets),
-    weeklySpeedSessions: p.weeklySpeedSessions,
     notes: p.notes,
   };
 }
@@ -128,8 +133,8 @@ async function fullPlans(userId: number, id?: number) {
   if (!plans.length) return [];
   const ids = plans.map(p => p.id);
   const [phases, outcomes, following, counts] = await Promise.all([
-    db.select().from(trainingPlanPhasesTable).where(inArray(trainingPlanPhasesTable.planId, ids))
-      .orderBy(asc(trainingPlanPhasesTable.weekStart)),
+    db.select(phaseColumns).from(phasesTable).where(inArray(phasesTable.planId, ids))
+      .orderBy(asc(phasesTable.weekStart)),
     loadOutcomes(userId, plans.filter(p => p.programming.sessions.length).map(p => p.id)),
     db.select({ id: follows.copyPlanId, shareProgress: follows.shareProgress, name: profile.displayName }).from(follows)
       .innerJoin(trainingPlansTable, eq(follows.sourcePlanId, trainingPlansTable.id))
@@ -184,21 +189,6 @@ async function getFullPlan(userId: number, planId: number) {
   return (await fullPlans(userId, planId))[0] ?? null;
 }
 
-async function insertPhases(tx: Pick<typeof db, "insert">, planId: number, phases: z.infer<typeof phaseSchema>[]) {
-  if (!phases.length) return;
-  await tx.insert(trainingPlanPhasesTable).values(
-    phases.map((p) => ({
-      planId,
-      phaseName: p.phaseName,
-      weekStart: p.weekStart,
-      weekEnd: p.weekEnd,
-      ...volumeColumns(p.volumeTargets ?? targetsFromLegacy(p)),
-      weeklySpeedSessions: p.weeklySpeedSessions ?? null,
-      notes: p.notes ?? null,
-    })),
-  );
-}
-
 // ─── Phase generator ──────────────────────────────────────────────────────────
 
 function generatePhases(
@@ -207,7 +197,6 @@ function generatePhases(
 ): z.infer<typeof phaseSchema>[] {
   const hasEndurance = focusAreas.includes("Endurance");
   const hasStrength = focusAreas.includes("Strength") || focusAreas.includes("Hypertrophy");
-  const hasSpeed = focusAreas.includes("Speed") || focusAreas.includes("Power");
 
   // Split weeks into Base / Build / Peak / Taper proportions
   const taper = totalWeeks >= 8 ? Math.max(1, Math.round(totalWeeks * 0.1)) : 1;
@@ -249,9 +238,6 @@ function generatePhases(
         weeklyMileageTarget: hasEndurance ? Math.round(baseMileage * mileageMultipliers[name]!) : null,
         weeklyStrengthSessions: hasStrength ? name === "Taper" ? 1 : name === "Base" ? 3 : 2 : null,
       }),
-      weeklySpeedSessions: hasSpeed
-        ? name === "Base" ? 0 : name === "Taper" ? 1 : 2
-        : null,
       notes: getPhaseNotes(name, focusAreas),
     };
   });
@@ -406,8 +392,11 @@ async function savePlan(userId: number, body: unknown, id?: number) {
       ? await tx.update(trainingPlansTable).set(row).where(ownedPlan(userId, existing.id)).returning()
       : await tx.insert(trainingPlansTable).values({ ...row, userId }).returning();
     if (phases || !existing) {
-      if (existing) await tx.delete(trainingPlanPhasesTable).where(eq(trainingPlanPhasesTable.planId, existing.id));
-      await insertPhases(tx, saved!.id, phases ?? generatePhases(values.totalWeeks, values.focusAreas));
+      if (existing) await tx.delete(phasesTable).where(eq(phasesTable.planId, existing.id));
+      const outline = phases ?? generatePhases(values.totalWeeks, values.focusAreas);
+      await insertPlanPhases(tx, saved!.id, outline.map(p => ({
+        ...p, ...volumeColumns(p.volumeTargets ?? targetsFromLegacy(p)),
+      })));
     }
     if (existing) await syncFollowers(tx, saved!, localDay(now));
     return { id: saved!.id, status: existing ? 200 : 201 };
@@ -453,7 +442,7 @@ router.patch("/plans/:id/notes", async (req, res): Promise<void> => {
 });
 
 const phasePatch = phaseSchema.pick({
-  notes: true, volumeTargets: true, weeklyMileageTarget: true, weeklyStrengthSessions: true, weeklySpeedSessions: true,
+  notes: true, volumeTargets: true, weeklyMileageTarget: true, weeklyStrengthSessions: true,
 });
 
 function patchedTargets(phase: StoredPhase, patch: z.infer<typeof phasePatch>) {
@@ -484,12 +473,12 @@ router.patch("/plans/:id/phases/:phaseId", async (req, res): Promise<void> => {
     const parsed = phasePatch.safeParse(preferVolumeTargets(req.body));
     if (!parsed.success || !Object.keys(parsed.data).length) return { status: 400, error: "Check your phase targets." };
     const patch = parsed.data;
-    const match = and(eq(trainingPlanPhasesTable.id, phaseId), eq(trainingPlanPhasesTable.planId, plan.id));
-    const [phase] = await tx.select().from(trainingPlanPhasesTable).where(match).for("update");
+    const match = and(eq(phasesTable.id, phaseId), eq(phasesTable.planId, plan.id));
+    const [phase] = await tx.select(phaseColumns).from(phasesTable).where(match).for("update");
     if (!phase) return { status: 404, error: "Phase not found" };
-    await tx.update(trainingPlanPhasesTable).set({
+    await tx.update(phasesTable).set({
       ...volumeColumns(patchedTargets(phase, patch)),
-      notes: patch.notes, weeklySpeedSessions: patch.weeklySpeedSessions,
+      notes: patch.notes,
     }).where(match);
     const [saved] = await tx.update(trainingPlansTable).set(quickRevision(plan))
       .where(ownedPlan(req.userId, plan.id)).returning();
