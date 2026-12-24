@@ -1516,6 +1516,11 @@ export interface RunTypeCount {
 }
 
 export interface RunStats {
+  /**
+     * Earliest workout for this activity through today, including workouts before the requested period.
+     * @nullable
+     */
+  firstWorkoutDate: string | null;
   weeklyMileage: WeeklyMileage[];
   totalRuns: number;
   totalMiles: number;
@@ -1541,11 +1546,21 @@ export interface ExerciseBest {
 }
 
 export interface LiftStats {
+  /**
+     * Earliest workout for this activity through today, including workouts before the requested period.
+     * @nullable
+     */
+  firstWorkoutDate: string | null;
   weeklyTonnage: WeeklyTonnage[];
   totalSessions: number;
   totalTonnage: number;
   exerciseBests: ExerciseBest[];
 }
+
+/**
+ * Invalid weeks, allTime or local day.
+ */
+export type InvalidStatsPeriodResponse = ErrorResponse;
 
 /**
  * Invalid event details or date
@@ -1566,6 +1581,11 @@ export type InvalidPerformanceResponse = ErrorResponse;
  * Goal or result not found
  */
 export type MissingPerformanceResponse = ErrorResponse;
+
+/**
+ * Start at the first workout's Monday through today. Overrides weeks when true.
+ */
+export type AllTimeParameter = boolean;
 
 /**
  * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
@@ -1595,16 +1615,34 @@ date: string;
 
 export type GetRunStatsParams = {
 /**
- * Number of weeks to include (default 12)
+ * Weeks for all totals and weekly values, starting Monday and ending today (default 12).
+ * @minimum 1
  */
 weeks?: number;
+/**
+ * Start at the first workout's Monday through today. Overrides weeks when true.
+ */
+allTime?: AllTimeParameter;
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
 };
 
 export type GetLiftStatsParams = {
 /**
- * Number of weeks to include (default 12)
+ * Weeks for all totals and weekly values, starting Monday and ending today (default 12).
+ * @minimum 1
  */
 weeks?: number;
+/**
+ * Start at the first workout's Monday through today. Overrides weeks when true.
+ */
+allTime?: AllTimeParameter;
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
 /**
  * Filter tonnage trend by exercise name
  */

@@ -9,6 +9,11 @@ import type { ExerciseBest } from './exerciseBest';
 import type { WeeklyTonnage } from './weeklyTonnage';
 
 export interface LiftStats {
+  /**
+     * Earliest workout for this activity through today, including workouts before the requested period.
+     * @nullable
+     */
+  firstWorkoutDate: string | null;
   weeklyTonnage: WeeklyTonnage[];
   totalSessions: number;
   totalTonnage: number;

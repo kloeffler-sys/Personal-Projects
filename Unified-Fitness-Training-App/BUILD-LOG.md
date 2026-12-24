@@ -654,3 +654,24 @@ Schedule shows private events automatically as the editing window advances. **Ad
 | Race day in Schedule | ![Race day in Schedule in dark mode](docs/screenshots/event-goals/schedule-dark.png) | ![Race day in Schedule in light mode](docs/screenshots/event-goals/schedule-light.png) |
 | Next event | ![Next event in dark mode](docs/screenshots/event-goals/dashboard-dark.png) | ![Next event in light mode](docs/screenshots/event-goals/dashboard-light.png) |
 | Race day on Today | ![Race day on Today in dark mode](docs/screenshots/event-goals/today-dark.png) | ![Race day on Today in light mode](docs/screenshots/event-goals/today-light.png) |
+
+## December 24, 2026 · Progress follows the selected timeframe
+
+The Progress menu controls totals, best lifts, activity breakdowns and charts through the athlete's local day. The stats endpoints now filter totals by weeks unless allTime=true. The API supplies the first workout date for the All time caption and to tell an empty period from a new account. Future workouts and scheduled training stay out of logged totals. No migration is needed.
+
+The cards keep their size and show placeholders while a new period loads. Changing periods keeps the carousel position and exercise, run type and swim unit selections. Charts include four to 260 weeks of history. Longer histories retain all their totals, use years on chart dates and keep markers on selected and isolated weeks. Plan previews still extend beyond today.
+
+### Verification
+
+- The frozen install and production build passed. All 326 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 163 isolated PostgreSQL tests passed. API coverage includes Monday and Sunday boundaries, the athlete's date, future entries, fractional totals, filtering, empty history and account isolation.
+- In Chrome and WebKit at 390 and 1360 px in both themes, used 18 months of synthetic workouts. Checked all five selections for Run and Strength and the four-week and All time views for Bike, Swim, Track & Jumps, Sports and Sauna. Checked that planned mileage never entered the cards.
+- Tested a delayed response, retry on Pace, a period with older history, empty and single-workout accounts, the five-year limit, chart interaction by touch, hover and keyboard, and retained filters after a swipe.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Run · Last 4 Weeks | ![Run · Last 4 Weeks in dark mode](docs/screenshots/progress-timeframe/run-four-dark.png) | ![Run · Last 4 Weeks in light mode](docs/screenshots/progress-timeframe/run-four-light.png) |
+| Run · All time | ![Run · All time in dark mode](docs/screenshots/progress-timeframe/run-all-dark.png) | ![Run · All time in light mode](docs/screenshots/progress-timeframe/run-all-light.png) |
+| Strength · Last 12 Weeks | ![Strength · Last 12 Weeks in dark mode](docs/screenshots/progress-timeframe/strength-twelve-dark.png) | ![Strength · Last 12 Weeks in light mode](docs/screenshots/progress-timeframe/strength-twelve-light.png) |
+| Strength · All time | ![Strength · All time in dark mode](docs/screenshots/progress-timeframe/strength-all-dark.png) | ![Strength · All time in light mode](docs/screenshots/progress-timeframe/strength-all-light.png) |
+| Best lifts · Last 12 Weeks | ![Best lifts · Last 12 Weeks in dark mode](docs/screenshots/progress-timeframe/bests-dark.png) | ![Best lifts · Last 12 Weeks in light mode](docs/screenshots/progress-timeframe/bests-light.png) |
+| Personal records · All time | ![Personal records · All time in dark mode](docs/screenshots/progress-timeframe/records-dark.png) | ![Personal records · All time in light mode](docs/screenshots/progress-timeframe/records-light.png) |

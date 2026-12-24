@@ -15,7 +15,8 @@ import { scheduledDrawing } from "@/lib/plan-curve"
 import { fetchPlans } from "@/lib/plans"
 import { activePlanForSport, localWeeklyActuals, loggedWeeks, volumeSeries, volumeTimeline, type WeeklyActual } from "@/lib/plan-volume"
 import { planDay } from "@/lib/plan-views"
-import { trainingDate } from "@/lib/training"
+import { axisDate, shortDate } from "@/lib/progress-plot"
+import { WeeklyDot } from "@/components/weekly-dot"
 import { sportNames, type Sport } from "@/workout/model"
 import { SportIcon } from "@/workout/shared"
 
@@ -41,9 +42,9 @@ function tick(value: number, metric: Metric) {
   return number + { miles: " mi", minutes: " min", sessions: "", tonnage: " lb" }[metric]
 }
 
-type Breakdown = { point: Point; metric: Metric; showTarget: boolean }
+type Breakdown = { point: Point; metric: Metric; showTarget: boolean; long?: boolean }
 
-function WeekBreakdown({ point, metric, showTarget, inline = false }: Breakdown & { inline?: boolean }) {
+function WeekBreakdown({ point, metric, showTarget, long, inline = false }: Breakdown & { inline?: boolean }) {
   const { actual, scheduled, projected, target, missing } = point
   const rows: [string, number | null][] = []
   if (scheduled == null) {
@@ -67,7 +68,7 @@ function WeekBreakdown({ point, metric, showTarget, inline = false }: Breakdown 
     </dl>
     {!inline && actual == null && scheduled == null && <p className="text-xs text-muted-foreground">Not scheduled yet</p>}
     {!inline && point.scheduledThrough && <p className="text-xs text-muted-foreground">
-      Scheduled through {planDay(point.scheduledThrough, true)}
+      Scheduled through {planDay(point.scheduledThrough, true)}{long && " '" + point.scheduledThrough.slice(2, 4)}
     </p>}
     {!inline && percent}
     {!!missing && <p className="text-xs text-muted-foreground">
@@ -77,29 +78,28 @@ function WeekBreakdown({ point, metric, showTarget, inline = false }: Breakdown 
 }
 
 function WeekTooltip(props: Breakdown) {
-  const date = trainingDate(props.point.week).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  const date = shortDate(props.point.week, props.long)
   return <div className="max-w-52 space-y-1 whitespace-normal rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg">
     <p className="font-semibold">Week of <span className="font-mono tabular-nums">{date}</span></p>
     <WeekBreakdown {...props} />
   </div>
 }
 
-function ScheduledDot({ payload, active, ...dot }: DotProps & { payload?: Point; active?: boolean }) {
-  if (payload?.projected == null) return null
-  return active ? <Dot {...dot} /> : <Dot {...dot} className="recharts-line-dot"
-    r={3.5} fill="hsl(var(--card))" strokeDasharray="none" strokeWidth={2} />
+function ActiveScheduledDot({ payload, ...dot }: DotProps & { payload?: Point }) {
+  return payload?.projected == null ? null : <Dot {...dot} />
 }
 
 function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
   sport: Sport; metric: Metric; points: Point[]; today?: string; showTarget?: boolean
 }) {
+  const long = points.length > 52
   const actual = "var(--plot-actual)"
   const target = "var(--plot-target)"
   const scheduled = "var(--plot-scheduled)"
   const hatch = useId()
   const showScheduled = points.some(p => p.scheduled != null)
   // On touch screens Recharts' hover handler can focus the first week on tap.
-  const tap = (showScheduled || showTarget) && window.matchMedia("(hover: none)").matches
+  const tap = window.matchMedia("(hover: none)").matches
   const [tappedWeek, setTappedWeek] = useState<string | null>(null)
   const currentWeek = today && mondayOf(today)
   const current = showScheduled && currentWeek && points.find(p => p.week === currentWeek)
@@ -143,7 +143,7 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
           </defs>}
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
           <XAxis dataKey="week" stroke="hsl(var(--muted-foreground))" fontSize={11} minTickGap={18} tickMargin={8}
-            tickFormatter={date => trainingDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric" })} />
+            interval="preserveStartEnd" tickFormatter={date => axisDate(date, long)} />
           <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} width={metric === "sessions" ? 28 : 60}
             allowDecimals={metric !== "sessions" || points.some(p => p.target != null && !Number.isInteger(p.target))}
             tickFormatter={value => tick(value, metric)} />
@@ -151,21 +151,21 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
             cursor={sport === "run" ? { stroke: "hsl(var(--border))" } : { fill: "hsl(var(--muted) / 0.3)" }}
             content={({ active, payload }) => {
               const point: Point | undefined = payload?.[0]?.payload
-              return active && point ? <WeekTooltip point={point} metric={metric} showTarget={showTarget} /> : null
+              return active && point ? <WeekTooltip point={point} metric={metric} showTarget={showTarget} long={long} /> : null
             }} />
           {today && <ReferenceLine x={mondayOf(today)} stroke="hsl(var(--muted-foreground))" strokeDasharray="3 3"
             label={{ value: "Today", position: "top", fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />}
           {sport === "run" ? <Line type="monotone" dataKey="actual" name="Actual" stroke={actual} strokeWidth={2.5}
-            dot={{ r: 3, fill: actual, strokeWidth: 0 }} isAnimationActive={false} /> :
+            dot={<WeeklyDot series={points.map(p => p.actual)} />} isAnimationActive={false} /> :
             <Bar dataKey="actual" name="Actual" fill={actual} stackId={showScheduled ? "volume" : undefined}
               maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false} />}
           {showScheduled && sport !== "run" && <Bar dataKey="scheduled" name="Scheduled" stackId="volume"
             fill={"url(#" + hatch + ")"} maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false} />}
           {showTarget && <Line type="monotone" dataKey="target" name="Plan target" stroke={target} strokeWidth={2.5}
-            strokeDasharray="6 4" dot={{ r: 2.5, fill: target, strokeWidth: 0 }} isAnimationActive={false} />}
+            strokeDasharray="6 4" dot={<WeeklyDot series={points.map(p => p.target)} radius={2.5} />} isAnimationActive={false} />}
           {drawing && <Line type={drawing.curve} dataKey="scheduledPlot" name="Scheduled"
             stroke={scheduled} strokeDasharray="1 5" strokeLinecap="round" strokeWidth={2.5}
-            dot={<ScheduledDot />} activeDot={<ScheduledDot active />} isAnimationActive={false} />}
+            dot={<WeeklyDot series={points.map(p => p.projected)} scheduled radius={3.5} />} activeDot={<ActiveScheduledDot />} isAnimationActive={false} />}
         </ComposedChart>
       </ResponsiveContainer>
     </div>

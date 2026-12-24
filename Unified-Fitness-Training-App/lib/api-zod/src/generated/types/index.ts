@@ -9,6 +9,7 @@
 export * from './activityDetail';
 export * from './activityItem';
 export * from './activityItemType';
+export * from './allTimeParameter';
 export * from './calendarActivity';
 export * from './calendarDay';
 export * from './calendarLift';
@@ -47,6 +48,7 @@ export * from './goalUpdate';
 export * from './healthStatus';
 export * from './invalidEventResponse';
 export * from './invalidPerformanceResponse';
+export * from './invalidStatsPeriodResponse';
 export * from './liftPR';
 export * from './liftPRBest1RM';
 export * from './liftSession';

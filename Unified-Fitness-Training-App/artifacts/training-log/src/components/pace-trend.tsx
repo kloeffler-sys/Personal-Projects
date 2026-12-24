@@ -5,7 +5,7 @@ import { EditSessionLink } from "@/components/edit-session-link"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
-import { activityRange } from "@/lib/dashboard-activities"
+import { timeframe, type Timeframe } from "@/lib/timeframe"
 import { paceAxis, paceTrend, type PaceWeek } from "@/lib/pace-trend"
 import { useToday } from "@/hooks/use-today"
 import { formatPace } from "@/lib/utils"
@@ -22,14 +22,15 @@ function weekStats(point: PaceWeek) {
   return [formatPace(point.pace), distance(point.miles), count + (count === 1 ? " run" : " runs")].join(" · ")
 }
 
-function emptyMessage(type: string | null, weeks: number, treadmillOnly: boolean, omitted: boolean) {
+function emptyMessage(type: string | null, suffix: string, treadmillOnly: boolean, omitted: boolean) {
   const label = type?.toLowerCase().replace(/ run$/, "")
   const runs = (label ? label + " " : "") + "runs"
   if (omitted) return "No " + runs + " to chart. Check the entries below."
-  return "No " + (treadmillOnly ? "outdoor " : "") + runs + " in the last " + weeks + " weeks."
+  return "No " + (treadmillOnly ? "outdoor " : "") + runs + " " + suffix + "."
 }
 
-function Notes({ type, other, omitted, chooseOther }: {
+function Notes({ type, other, omitted, chooseOther, long }: {
+  long: boolean
   type: string | null; other: number; omitted: Run[]; chooseOther: () => void
 }) {
   const note = type === null ? "Mixes easy and hard days. Pick a run type for a fairer comparison."
@@ -46,20 +47,21 @@ function Notes({ type, other, omitted, chooseOther }: {
       <p>{omitted.length === 1 ? "1 run left out. Check its distance or time." :
         omitted.length + " runs left out. Check their distances or times."}</p>
       <ul>{omitted.map(run => <li key={run.id} className="flex flex-wrap items-center justify-between gap-x-2">
-        <span>{shortDate(run.date)} · {distance(run.distanceMiles)} · {formatPace(run.durationSeconds / run.distanceMiles / 60)}</span>
+        <span>{shortDate(run.date, long)} · {distance(run.distanceMiles)} · {formatPace(run.durationSeconds / run.distanceMiles / 60)}</span>
         <EditSessionLink kind="run" id={run.id} />
       </li>)}</ul>
     </>}
   </div>
 }
 
-export function PaceSlide({ weeks, filters, onChange }: {
+export function PaceSlide({ period, weeks, filters, onChange }: {
+  period: Timeframe
   weeks: number; filters: PaceFilters; onChange: (filters: PaceFilters) => void
 }) {
   const today = useToday()
-  const range = activityRange(today, weeks)
-  const { data: runs, isError, refetch } = useListRuns(range, {
-    query: { queryKey: getListRunsQueryKey(range), retry: false },
+  const { request, emptySuffix, allTime } = timeframe(period, today)
+  const { data: runs, isError, refetch } = useListRuns(request, {
+    query: { queryKey: getListRunsQueryKey(request), retry: false },
   })
   const { includeTreadmill } = filters
   const type = filters.type === undefined ? (runs?.some(run => run.type === "Easy") ? "Easy" : null) : filters.type
@@ -67,8 +69,8 @@ export function PaceSlide({ weeks, filters, onChange }: {
   useEffect(() => {
     if (runs && filters.type === undefined) onChange({ ...filters, type })
   }, [runs, filters, type, onChange])
-  const data = useMemo(() => paceTrend(runs ?? [], weeks, today, type, includeTreadmill),
-    [runs, weeks, today, type, includeTreadmill])
+  const data = useMemo(() => paceTrend(runs ?? [], weeks, today, type, includeTreadmill, allTime),
+    [runs, weeks, today, type, includeTreadmill, allTime])
   const choose = (type: string | null) => onChange({ ...filters, type })
   if (isError) return <div role="alert" className="space-y-3 p-6 text-center">
     <p>Couldn’t load average pace.</p>
@@ -95,14 +97,14 @@ export function PaceSlide({ weeks, filters, onChange }: {
         weeks={data.weeks.map(w => ({ week: w.week, value: w.pace, stats: weekStats(w) }))}
         axis={paceAxis(data.weeks)} tick={value => formatPace(value).split(" ")[0]}>
         {index => data.weeks[index].runs.map(run =>
-          <RateRow key={run.id} href={activityHref("run", run.id)} date={run.date}
+          <RateRow long={weeks > 52} key={run.id} href={activityHref("run", run.id)} date={run.date}
             detail={[type === null && run.type, run.treadmill && "Treadmill"].filter(Boolean).join(" · ")}
             distance={distance(run.distanceMiles)} rate={formatPace(run.durationSeconds / run.distanceMiles / 60)} />)}
       </RatePlot>
     </> : <p className="py-12 text-center text-sm text-muted-foreground" role="status">
-      {emptyMessage(type, weeks, data.hasTreadmill && !includeTreadmill, !!data.omitted.length)}
+      {emptyMessage(type, data.truncated ? "in the last 5 years" : emptySuffix, data.hasTreadmill && !includeTreadmill, !!data.omitted.length)}
     </p>}
-    <Notes type={type} other={data.types.find(t => t.type === "Other")?.count ?? 0}
+    <Notes long={weeks > 52} type={type} other={data.types.find(t => t.type === "Other")?.count ?? 0}
       omitted={data.omitted} chooseOther={() => choose("Other")} />
   </section>
 }

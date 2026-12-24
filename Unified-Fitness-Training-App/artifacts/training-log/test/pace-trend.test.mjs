@@ -75,6 +75,18 @@ test("type counts follow the form, retain custom types and Other, and ignore fil
   assert.equal(series([indoor], "Easy", false).weeks[3].pace, null)
 })
 
+test("All time keeps every run in the type counts but limits pace points to the visible weeks", () => {
+  const recent = run("2024-01-05", 3, 1800)
+  const older = run("2018-06-01", 5, 2400, "Tempo")
+  const future = run("2026-03-12", 4, 1800)
+  const all = paceTrend([older, recent, future], 260, today, null, true, true)
+  assert.equal(all.total, 2)
+  assert.equal(all.truncated, true)
+  assert.deepEqual(all.types, [{ type: "Easy", count: 1 }, { type: "Tempo", count: 1 }])
+  assert.deepEqual(all.weeks.flatMap(w => w.runs), [recent])
+  assert.equal(paceTrend([older, recent], 52, today, null, true).total, 0)
+})
+
 test("only matching typos are reported, and both pace boundaries are inclusive", () => {
   const fast = run(today, 3, 180)
   const slow = run(today, 1, 1801, "Other")

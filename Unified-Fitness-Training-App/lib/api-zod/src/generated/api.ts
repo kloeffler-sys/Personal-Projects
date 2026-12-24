@@ -718,11 +718,17 @@ export const GetDashboardResponse = zod.object({
 /**
  * @summary Weekly running mileage trend and aggregates
  */
+
+
+
 export const GetRunStatsQueryParams = zod.object({
-  "weeks": zod.coerce.number().optional().describe('Number of weeks to include (default 12)')
+  "weeks": zod.coerce.number().min(1).optional().describe('Weeks for all totals and weekly values, starting Monday and ending today (default 12).'),
+  "allTime": zod.coerce.boolean().optional().describe('Start at the first workout\'s Monday through today. Overrides weeks when true.'),
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
 })
 
 export const GetRunStatsResponse = zod.object({
+  "firstWorkoutDate": zod.string().nullable().describe('Earliest workout for this activity through today, including workouts before the requested period.'),
   "weeklyMileage": zod.array(zod.object({
   "week": zod.string().describe('Week start date YYYY-MM-DD'),
   "mileage": zod.number(),
@@ -743,12 +749,18 @@ export const GetRunStatsResponse = zod.object({
 /**
  * @summary Weekly lifting tonnage trend and per-exercise bests
  */
+
+
+
 export const GetLiftStatsQueryParams = zod.object({
-  "weeks": zod.coerce.number().optional().describe('Number of weeks to include (default 12)'),
+  "weeks": zod.coerce.number().min(1).optional().describe('Weeks for all totals and weekly values, starting Monday and ending today (default 12).'),
+  "allTime": zod.coerce.boolean().optional().describe('Start at the first workout\'s Monday through today. Overrides weeks when true.'),
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.'),
   "exerciseName": zod.coerce.string().optional().describe('Filter tonnage trend by exercise name')
 })
 
 export const GetLiftStatsResponse = zod.object({
+  "firstWorkoutDate": zod.string().nullable().describe('Earliest workout for this activity through today, including workouts before the requested period.'),
   "weeklyTonnage": zod.array(zod.object({
   "week": zod.string(),
   "tonnage": zod.number(),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { metersToMiles } from "@workspace/planning"
-import { activityRecords, recordSports, swimPaceSeconds, weeklyStats } from "../src/lib/activity-stats.ts"
+import { activityPeriod, activityRecords, recordSports, swimPaceSeconds, weeklyStats } from "../src/lib/activity-stats.ts"
 import { activityRange } from "../src/lib/dashboard-activities.ts"
 
 const entry = (activityType, date, durationSeconds, distanceMiles, durationMinutes = 1) =>
@@ -26,10 +26,41 @@ test("weekly trends respect the selected sport, local Mondays, timeframe, and su
       { week: "2026-10-26", seconds: 26, sessions: 1, distanceMiles: 0.1 },
       { week: "2026-11-02", seconds: 73, sessions: 2, distanceMiles: 0.25 },
     ],
-    totalSeconds: 1359, sessionCount: 4, distanceMiles: 0.35, distanceCount: 2,
+    weeksLogged: 3, totalSeconds: 1359, sessionCount: 4, distanceMiles: 0.35, distanceCount: 2,
     floors: 0, floorCount: 0, steps: 0, stepCount: 0, bySport: [],
   })
   assert.equal(weeklyStats(data, "cycling", 52, today).sessionCount, 5)
+})
+
+test("All time uses the earliest matching workout and counts sessions before the graph limit", () => {
+  const today = "2026-12-24"
+  const data = [
+    entry("sauna", "2010-01-01", 300),
+    { ...entry("sports", today, 5400, 4), sportType: "soccer" },
+    { ...entry("sports", "2019-02-01", 3000, 2), sportType: "soccer" },
+    { ...entry("sports", "2019-01-31", 4500, 5), sportType: "rugby" },
+    { ...entry("sports", "2026-12-25", 7200, 3), sportType: "rugby" },
+    entry("cycling", "2025-06-01", 3600, 16),
+  ]
+  const frame = activityPeriod(data, "sports", "all", today)
+  assert.deepEqual(frame.request, { dateTo: today })
+  assert.equal(frame.weeks, 260)
+  assert.equal(frame.truncated, true)
+  const stats = weeklyStats(data, "sports", frame.weeks, today, frame.allTime)
+  assert.equal(stats.sessionCount, 3)
+  assert.equal(stats.weeksLogged, 2)
+  assert.equal(stats.totalSeconds, 12900)
+  assert.equal(stats.distanceMiles, 11)
+  assert.equal(stats.weeks.reduce((sum, week) => sum + week.distanceMiles, 0), 4)
+  assert.deepEqual(stats.bySport, [
+    { label: "Soccer", sessions: 2, seconds: 8400 },
+    { label: "Rugby", sessions: 1, seconds: 4500 },
+  ])
+  const cycling = activityPeriod(data, "cycling", "all", today)
+  assert.equal(cycling.range.dateFrom, "2025-05-26")
+  assert.equal(cycling.truncated, false)
+  assert.equal(activityPeriod(data, "swimming", "all", today).weeks, 4)
+  assert.equal(activityPeriod(data, "sports", "4", today).range.dateFrom, "2026-11-30")
 })
 
 test("Sports trends group games, practices and case-insensitive custom names inside the selected weeks", () => {

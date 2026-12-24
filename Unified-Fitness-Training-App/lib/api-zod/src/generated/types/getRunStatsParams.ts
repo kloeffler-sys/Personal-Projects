@@ -5,10 +5,21 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { AllTimeParameter } from './allTimeParameter';
+import type { TodayParameter } from './todayParameter';
 
 export type GetRunStatsParams = {
 /**
- * Number of weeks to include (default 12)
+ * Weeks for all totals and weekly values, starting Monday and ending today (default 12).
+ * @minimum 1
  */
 weeks?: number;
+/**
+ * Start at the first workout's Monday through today. Overrides weeks when true.
+ */
+allTime?: AllTimeParameter;
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
 };
