@@ -1,3 +1,6 @@
+import { useState, type ReactNode } from "react"
+import { ChartCarousel } from "@/components/chart-carousel"
+import { EnduranceSlide } from "@/components/endurance-trend"
 import { getListTrainingActivitiesQueryKey, useListTrainingActivities } from "@workspace/api-client-react"
 import { formatActivityDistance } from "@workspace/planning"
 import { WeeklyVolume } from "@/components/weekly-volume"
@@ -29,12 +32,23 @@ function Metric({ label, value, note }: { label: string; value: string | number;
 }
 
 export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: number }) {
+  const [unit, setUnit] = useState<"yd" | "m">()
+  const endurance = sport === "cycling" || sport === "swimming"
   const range = activityRange(localDateInput(), weeks)
   const query = useListTrainingActivities(range, {
-    query: { queryKey: getListTrainingActivitiesQueryKey(range), staleTime: 60_000 },
+    query: { queryKey: getListTrainingActivitiesQueryKey(range), staleTime: 60_000, ...(endurance && { retry: false }) },
   })
-  if (query.isError) return <StatsError retry={() => query.refetch()} />
-  if (!query.data) return <Skeleton className="h-72" />
+  function charts(volume: ReactNode, rate?: ReactNode) {
+    if (!endurance) return volume
+    const bike = sport === "cycling"
+    return <ChartCarousel key={sport} label={bike ? "Cycling charts" : "Swimming charts"} testId={sport + "-chart-carousel"} showLabels
+      slides={[{ label: "Weekly volume", content: volume }, { label: bike ? "Speed" : "Pace", content: rate }]} />
+  }
+  // Keep the carousel mounted through range changes, even on a slow connection.
+  if (query.isError || !query.data) {
+    const state = query.isError ? <StatsError retry={() => query.refetch()} /> : <Skeleton className="h-72" />
+    return <>{endurance && !query.isError && <Skeleton className="h-72 sm:h-28" />}{charts(state, state)}</>
+  }
   const stats = weeklyStats(query.data, sport, weeks, range.dateTo)
   const coverage = (count: number) => `in ${count} of ${stats.sessionCount} ${stats.sessionCount === 1 ? "session" : "sessions"}`
   return <>
@@ -68,8 +82,9 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
         </ul>
       </CardContent>
     </Card>}
-    <WeeklyVolume sport={sport} actuals={stats.weeks.map(w => ({
+    {charts(<WeeklyVolume embedded={endurance} sport={sport} actuals={stats.weeks.map(w => ({
       week: w.week, minutes: w.seconds / 60, sessions: w.sessions, miles: w.distanceMiles,
-    }))} />
+    }))} />, endurance && <EnduranceSlide sport={sport} sessions={query.data} weeks={weeks} today={range.dateTo}
+      preferredUnit={unit} onUnit={setUnit} />)}
   </>
 }
