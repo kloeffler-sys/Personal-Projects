@@ -3,14 +3,17 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { addDays } from "../../../lib/planning/src/index.ts";
 
-// Queue both HTTP requests on a real row lock in the disposable database.
+// Queue both operations on a real lock in the disposable database.
 // Observe the blocked queries before releasing it, regardless of machine speed.
-async function race(pool, planId, first, second) {
+export async function race(pool, planId, first, second) {
   const db = await pool.connect();
   const pending = [];
   try {
     await db.query("BEGIN");
-    await db.query("SELECT id FROM training_plans WHERE id=$1 FOR UPDATE", [planId]);
+    // When testing new plans there's no existing row to lock. Permit reads
+    // but hold the first write until both concurrent requests are in flight.
+    if (planId === null) await db.query("LOCK TABLE training_plans IN SHARE MODE");
+    else await db.query("SELECT id FROM training_plans WHERE id=ANY($1) FOR UPDATE", [[planId].flat()]);
     for (const start of [first, second]) {
       const job = start();
       pending.push(job);
@@ -20,7 +23,7 @@ async function race(pool, planId, first, second) {
           SELECT count(*)::integer AS n FROM pg_stat_activity
           WHERE datname=current_database() AND wait_event_type='Lock'`);
         if (n >= pending.length) break;
-        assert.ok(Date.now() < deadline, "both requests should contend for a plan row");
+        assert.ok(Date.now() < deadline, "both operations should contend for locks");
         await Promise.race([job, delay(10)]);
       }
     }
@@ -84,6 +87,8 @@ export async function testPlanSync(t, { a, b, request, post, pool, date }) {
       ["", "PUT", body], ["/notes", "PATCH", { notes: "change" }],
       ["/phases/" + before.phases[0].id, "PATCH", { weeklyMileageTarget: 1 }],
       ["", "DELETE"], ["/invite", "POST", {}],
+      ["/end", "POST", { today: date }], ["/reopen", "POST", { today: date }],
+      ["/move", "POST", { today: date, startDate: day(2), updatedAt: before.updatedAt }],
     ]) {
       assert.deepEqual(await request(b, plan(id) + suffix, method, data, 409),
         { error: "Leave this shared plan before changing it." });
@@ -247,5 +252,132 @@ export async function testPlanSync(t, { a, b, request, post, pool, date }) {
     assert.deepEqual(await request(b, "runs/" + workout.id), workout);
     await remove(a, plan(source.id));
     await remove(b, "runs/" + workout.id);
+  });
+
+  const lifecycle = (who, id, action, changes = {}) =>
+    request(who, plan(id) + "/" + action, "POST", { today: date, ...changes });
+  const preview = (access, status = 200) =>
+    request(b, "plan-invites/preview", "POST", { ...access, today: date }, status);
+  const joinBody = access => ({ ...access, today: date, shareProgress: true });
+  const group = { name: "Team", startDate: date, totalWeeks: 2, forGroup: true };
+
+  await t.test("sharing a personal plan leaves its creator's group slot free and checks only the friend's shared slot", async () => {
+    const source = await post(a, "plans", draft([]));
+    const access = await invite(source.id);
+    const club = await post(a, "plans", group);
+    const clubLink = await invite(club.id);
+    const personal = await post(b, "plans", draft([]));
+    const old = await post(b, "plans", { ...group, startDate: day(-14) });
+    const current = await post(b, "plans", group);
+    assert.deepEqual((await preview(access)).conflict, {
+      id: current.id, name: current.name, startDate: date, targetDate: day(13), joined: false,
+    });
+    assert.match((await request(b, "plan-invites/join", "POST", joinBody(access), 409)).error, /end that plan first/);
+    assert.equal((await request(a, plan(source.id))).followerCount, 0);
+    await lifecycle(b, current.id, "end");
+    assert.equal((await preview(access)).conflict, undefined);
+    const id = await join(access);
+    assert.deepEqual(await request(b, "plan-invites/join", "POST", joinBody(access)), { copyPlanId: id });
+    assert.deepEqual((await preview(clubLink)).conflict, {
+      id, name: source.name, startDate: date, targetDate: day(27), joined: true,
+    });
+    assert.match((await request(b, "plans", "POST", group, 409)).error, /leave that plan first/);
+    await request(b, plan(personal.id), "PUT", { forGroup: true }, 409);
+    await leave(id, false);
+    const next = await join(clubLink);
+    assert.equal((await copy(next)).forGroup, false);
+    assert.deepEqual(await copy(personal.id), personal);
+    await leave(next, false);
+    for (const p of [current, old, personal]) await remove(b, plan(p.id));
+    for (const p of [club, source]) await remove(a, plan(p.id));
+  });
+
+  await t.test("move, end and reopen sync even when another shared plan now overlaps, and the link follows status", async () => {
+    const future = await post(a, "plans", {
+      ...draft([run("Tempo", 20), run("Hills", 21)], [day(22)]), startDate: day(14), targetDate: day(41), forGroup: true,
+    });
+    const access = await invite(future.id);
+    const id = await join(access);
+    const mine = await post(b, "plans", group);
+    const moved = await lifecycle(a, future.id, "move", { updatedAt: future.updatedAt, startDate: date });
+    const after = await copy(id);
+    assert.equal(moved.forGroup, true);
+    assert.equal(after.forGroup, false);
+    assert.deepEqual([after.startDate, after.targetDate], [date, day(27)]);
+    assert.deepEqual(after.programming.sessions.map(s => s.date), [day(6), day(7)]);
+    assert.deepEqual(after.programming.restDays, [day(8)]);
+    await skip(id, after.programming.sessions[0]);
+    await lifecycle(a, future.id, "end");
+    assert.equal((await copy(id)).endedOn, date);
+    const { followers: [friend] } = await request(a, plan(future.id) + "/sharing");
+    assert.deepEqual(friend.sessions.map(s => s.status), ["skipped"]);
+    await request(a, plan(future.id) + "/invite", "POST", {}, 400);
+    const inactive = { error: "This invite link isn't active. Ask for a new one." };
+    assert.deepEqual(await preview(access, 404), inactive);
+    assert.deepEqual(await request(b, "plan-invites/join", "POST", joinBody(access), 404), inactive);
+    await lifecycle(a, future.id, "reopen");
+    assert.equal((await preview(access)).copyPlanId, id);
+    assert.equal((await copy(id)).endedOn, null);
+    assert.deepEqual((await copy(id)).programming.sessions.map(s => s.status), ["skipped", "planned"]);
+    assert.deepEqual(await copy(mine.id), mine);
+    await leave(id, false);
+    await remove(b, plan(mine.id));
+    await remove(a, plan(future.id));
+  });
+
+  await t.test("leaving, removal and simultaneous source deletion and personal save archive only overlapping copies", async () => {
+    const personal = { name: "My week", startDate: day(21), totalWeeks: 1 };
+    const mine = await post(b, "plans", personal);
+    for (const reason of ["leave", "remove", "delete"]) {
+      const last = run("Finish", 27);
+      const source = await post(a, "plans", { ...draft([last]), forGroup: true });
+      const id = await join(await invite(source.id));
+      await skip(id, last);
+      // Only extending the copy to accommodate this skip creates the overlap.
+      await save(source.id, draft([]));
+      await save(source.id, { ...group, phases: [{ phaseName: "Short", weekStart: 1, weekEnd: 2 }],
+        programming: { interval: "weeks", weeks: 2, sessions: [] } });
+      assert.equal((await copy(id)).totalWeeks, 2);
+      if (reason === "leave") await leave(id, true);
+      if (reason === "remove") {
+        const { followers: [f] } = await request(a, plan(source.id) + "/sharing");
+        await remove(a, plan(source.id) + "/followers/" + f.id);
+      }
+      if (reason === "delete") {
+        const [, updated] = await race(pool, [source.id, mine.id], () => remove(a, plan(source.id)),
+          () => request(b, plan(mine.id), "PUT", { ...personal, name: "Revised" }));
+        assert.deepEqual(updated, { ...mine, name: "Revised", updatedAt: updated.updatedAt,
+          programming: { ...mine.programming, savedOn: date } });
+        assert.deepEqual(await copy(mine.id), updated);
+      } else {
+        assert.deepEqual(await copy(mine.id), mine);
+        await remove(a, plan(source.id));
+      }
+      const detached = await copy(id);
+      assert.equal(detached.following, null);
+      assert.equal(detached.forGroup, false);
+      assert.equal(detached.endedOn, date);
+      assert.equal(detached.totalWeeks, 4);
+      assert.equal(detached.programming.sessions[0].status, "skipped");
+      await remove(b, plan(id));
+    }
+    await remove(b, plan(mine.id));
+  });
+
+  await t.test("racing joins at different sources and racing join versus group create give one shared plan", async () => {
+    const one = await post(a, "plans", draft([]));
+    const two = await post(a, "plans", group);
+    const first = await invite(one.id), second = await invite(two.id);
+    const send = (url, body) => () => b(url, { method: "POST", body: JSON.stringify(body) });
+    for (const challenger of [send("plan-invites/join", joinBody(second)), send("plans", group)]) {
+      const responses = await race(pool, null, send("plan-invites/join", joinBody(first)), challenger);
+      assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
+      assert.match((await responses.find(r => r.status === 409).json()).error, /These dates overlap/);
+      const winner = await responses.find(r => r.status === 201).json();
+      if (winner.copyPlanId) await leave(winner.copyPlanId, false);
+      else await remove(b, plan(winner.id));
+    }
+    await remove(a, plan(one.id));
+    await remove(a, plan(two.id));
   });
 }

@@ -1,25 +1,15 @@
 import {
-  addDays, defaultMetric, sportMatches, targetsFromLegacy, weeksBetween,
+  addDays, coversDate, defaultMetric, endOfPlan, planSessionCounts, planSlot, startOfPlan, targetsFromLegacy, weeksBetween,
   type PlanSession, type ScheduledWorkout, type VolumeMetric,
 } from "@workspace/planning"
 import type { PlanPhase, TrainingPlan } from "./plans.ts"
 import type { Sport } from "../workout/model.ts"
 import { mondayOf } from "./dashboard-activities.ts"
-import { localDateInput } from "./training.ts"
 
 // Thursday is the fourth day of a chart week. Its plan week owns at least
 // four of the seven days, even when the plan starts midweek or clocks change.
 export function planWeekForChartWeek(planStart: string, monday: string) {
   return weeksBetween(planStart, addDays(monday, 3))
-}
-
-export function startOfPlan(plan: TrainingPlan) {
-  // Older plans without an explicit start use their creation date in the API.
-  return plan.startDate ?? localDateInput(new Date(plan.createdAt))
-}
-
-export function endOfPlan(plan: TrainingPlan) {
-  return plan.targetDate ?? addDays(startOfPlan(plan), plan.totalWeeks * 7 - 1)
 }
 
 type VolumePhase = Pick<PlanPhase, "weekStart" | "weekEnd" | "volumeTargets"> &
@@ -47,25 +37,29 @@ export function weeklyTarget(plan: TrainingPlan, sport: Sport, monday: string) {
   return targetForWeek({ start: startOfPlan(plan), target: endOfPlan(plan), phases: plan.phases }, sport, monday)
 }
 
-function stillScheduled(session: ScheduledWorkout, sport: Sport, today: string) {
-  const kind = sport === "run" ? "run" : sport === "strength" ? "lift" : "activity"
-  return session.status === "planned" && session.date >= today && sportMatches(session.sport, kind, sport)
+function stillScheduled(plan: TrainingPlan, session: ScheduledWorkout, sport: Sport, today: string) {
+  return session.status === "planned" && session.date >= today && session.sport === sport && planSessionCounts(plan, session)
 }
 
 export function hasWeeklyTarget(plan: TrainingPlan, sport: Sport) {
   return plan.phases.some(p => phaseTargets(p).some(t => t.sport === sport))
 }
 
+// Conflicting plans can predate the slot limit. Within a slot, prefer the
+// athlete's own plan and then the latest edit, independent of API order.
+function priority(a: TrainingPlan, b: TrainingPlan) {
+  return Number(planSlot(a) === "shared") - Number(planSlot(b) === "shared")
+    || Number(!!a.following) - Number(!!b.following)
+    || Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id - a.id
+}
+
+function hasSchedule(plan: TrainingPlan, sport: Sport, today: string) {
+  return plan.programming?.sessions.some(s => stillScheduled(plan, s, sport, today))
+}
+
 export function activePlanForSport(plans: TrainingPlan[], sport: Sport | null, today: string) {
-  let best: TrainingPlan | null = null
-  for (const plan of plans) {
-    if (startOfPlan(plan) > today || endOfPlan(plan) < today) continue
-    if (sport && !hasWeeklyTarget(plan, sport) && !plan.programming?.sessions.some(s => stillScheduled(s, sport, today))) continue
-    // A creator's edits must not switch the athlete's chart away from their own targets.
-    if (!best || (best.following && !plan.following) ||
-        (!!best.following === !!plan.following && Date.parse(plan.updatedAt) > Date.parse(best.updatedAt))) best = plan
-  }
-  return best
+  return plans.filter(plan => coversDate(plan, today) &&
+    (!sport || hasWeeklyTarget(plan, sport) || hasSchedule(plan, sport, today))).sort(priority)[0] ?? null
 }
 
 // Prefer this week's unit, then other units in phase order.
@@ -164,16 +158,20 @@ export function draftWeekRows(plan: DraftVolumePlan, sessions: readonly VolumeSe
     .filter(row => row.target != null || scheduled.has(row.sport))
 }
 
-export function scheduledWeeks(plan: TrainingPlan | null, sport: Sport, metric: VolumeMetric, today: string) {
+export function scheduledWeeks(source: TrainingPlan | null | Set<TrainingPlan>, sport: Sport, metric: VolumeMetric, today: string,
+  owners?: ReadonlyMap<string, TrainingPlan>) {
   // Progress needs only the work still to do. Group first to keep this linear
   // in the number of sessions, including for plans with many weeks of history.
   const byWeek = new Map<string, ScheduledWorkout[]>()
-  for (const session of plan?.programming?.sessions ?? []) {
-    if (!stillScheduled(session, sport, today)) continue
-    const monday = mondayOf(session.date)
-    const week = byWeek.get(monday) ?? []
-    week.push(session)
-    byWeek.set(monday, week)
+  const plans = source instanceof Set ? source : source ? [source] : []
+  for (const plan of plans) {
+    for (const session of plan.programming?.sessions ?? []) {
+      if (!stillScheduled(plan, session, sport, today) || (owners && owners.get(session.date) !== plan)) continue
+      const monday = mondayOf(session.date)
+      const week = byWeek.get(monday) ?? []
+      week.push(session)
+      byWeek.set(monday, week)
+    }
   }
   const totals = new Map<string, { value: number; missing: number }>()
   for (const [monday, sessions] of byWeek) {
@@ -185,28 +183,111 @@ export function scheduledWeeks(plan: TrainingPlan | null, sport: Sport, metric: 
 
 export type WeeklyActual = { week: string } & Partial<Record<VolumeMetric, number>>
 
-export function volumeSeries(actuals: WeeklyActual[], plan: TrainingPlan | null, sport: Sport,
-  metric: VolumeMetric, today: string, showAhead: boolean) {
-  const remaining = scheduledWeeks(plan, sport, metric, today)
+// The run/lift stats endpoint buckets by the server's local Monday. When the
+// athlete's week differs, use the dated logs for the same number of weeks.
+export function localWeeklyActuals(count: number, today: string,
+  logs: { date: string; durationSeconds?: number | null; distanceMiles?: number }[]): WeeklyActual[] {
+  const totals = loggedWeeks(logs, today)
+  const miles = new Map<string, number>()
+  for (const log of logs) {
+    if (log.date > today || !log.distanceMiles) continue
+    const week = mondayOf(log.date)
+    miles.set(week, (miles.get(week) ?? 0) + log.distanceMiles)
+  }
+  return Array.from({ length: count }, (_, index) => {
+    const week = mondayOf(today, count - 1 - index)
+    const log = totals.get(week)
+    return { week, miles: Math.round((miles.get(week) ?? 0) * 100) / 100,
+      minutes: (log?.seconds ?? 0) / 60, sessions: log?.sessions ?? 0 }
+  })
+}
+
+// Resolve one owner per day before counting days or summing sessions. At a
+// rollover both plans contribute, but an overlap never doubles the schedule.
+export function volumeTimeline(plans: readonly TrainingPlan[], sport: Sport, today: string, firstWeek: string, showAhead: boolean) {
   const current = mondayOf(today)
-  const first = plan && mondayOf(startOfPlan(plan))
-  const end = plan && endOfPlan(plan)
+  const until = addDays(current, (showAhead ? 12 : 0) * 7 + 6)
+  const candidates = plans.filter(plan => {
+    const first = startOfPlan(plan), last = endOfPlan(plan)
+    if (first > last || first > until || last < firstWeek) return false
+    return hasWeeklyTarget(plan, sport) || hasSchedule(plan, sport, today)
+  }).sort(priority)
+  const owners = new Map<string, TrainingPlan>()
+  const slot = candidates[0] && planSlot(candidates[0])
+  for (const plan of candidates) {
+    // Use a single slot across the whole range, including gaps.
+    if (planSlot(plan) !== slot) break
+    const first = startOfPlan(plan), last = endOfPlan(plan)
+    for (let day = first < firstWeek ? firstWeek : first; day <= last && day <= until; day = addDays(day, 1)) {
+      if (!owners.has(day)) owners.set(day, plan)
+    }
+  }
+
+  const scheduled = new Set<TrainingPlan>()
+  const used = new Set(owners.values())
+  for (const plan of used) {
+    if (plan.programming?.sessions.some(s => stillScheduled(plan, s, sport, today) &&
+        (s.date > until || owners.get(s.date) === plan))) scheduled.add(plan)
+  }
+
+  const weeks = new Map<string, { goal: ReturnType<typeof weeklyTarget>; scheduled: boolean }>()
+  let through = current
+  for (let week = firstWeek; week <= until; week = addDays(week, 7)) {
+    const days = new Map<TrainingPlan, number>()
+    for (let offset = 0; offset < 7; offset++) {
+      const plan = owners.get(addDays(week, offset))
+      if (plan) days.set(plan, (days.get(plan) ?? 0) + 1)
+    }
+    const byCoverage = [...days.keys()].sort((a, b) => days.get(b)! - days.get(a)! || priority(a, b))
+    const winner = byCoverage[0]
+    if (!winner) continue
+    // Keep the builder's Thursday phase rule. For a split week with a gap,
+    // Thursday can fall outside the winning plan; use its nearest phase.
+    let thursday = addDays(week, 3)
+    if (days.size > 1) {
+      if (thursday < startOfPlan(winner)) thursday = startOfPlan(winner)
+      if (thursday > endOfPlan(winner)) thursday = endOfPlan(winner)
+    }
+    const goal = weeklyTarget(winner, sport, addDays(thursday, -3))
+    weeks.set(week, { goal, scheduled: week >= current && byCoverage.some(plan => scheduled.has(plan)) })
+    if (week > through) through = week
+  }
+
+  const ordered = [...used].sort((a, b) => startOfPlan(a).localeCompare(startOfPlan(b)) || priority(a, b))
+  const active = owners.get(today)
+  const upcoming = ordered.find(p => startOfPlan(p) > today)
+  const previous = ordered.filter(p => endOfPlan(p) < today).sort((a, b) => endOfPlan(b).localeCompare(endOfPlan(a)))[0]
+  const metrics = new Set<VolumeMetric>()
+  const preferred = weeks.get(current)?.goal?.metric
+  if (preferred) metrics.add(preferred)
+  for (const plan of ordered) for (const metric of chartMetrics(plan, sport, today)) metrics.add(metric)
+  if (!metrics.size) metrics.add(defaultMetric(sport))
+  return {
+    owners, scheduled, weeks, through, active, upcoming, previous, metrics: [...metrics],
+    hasTarget: ordered.some(plan => hasWeeklyTarget(plan, sport)),
+  }
+}
+
+export function volumeSeries(actuals: WeeklyActual[], source: TrainingPlan | TrainingPlan[] | null | ReturnType<typeof volumeTimeline>,
+  sport: Sport, metric: VolumeMetric, today: string, showAhead: boolean) {
+  const current = mondayOf(today)
+  const timeline = source && "owners" in source ? source
+    : volumeTimeline(Array.isArray(source) ? source : source ? [source] : [], sport, today, actuals[0]?.week ?? current, showAhead)
+  const remaining = scheduledWeeks(timeline.scheduled, sport, metric, today, timeline.owners)
   function point(week: string, actual: number | null) {
-    const goal = plan && weeklyTarget(plan, sport, week)
-    // Empty weeks within a live schedule are zero. Without a schedule the
-    // extra series stays entirely absent, including on target-only plans.
-    const covered = remaining.size > 0 && first && end && week >= current && week >= first && week <= end
+    const slot = timeline.weeks.get(week)
+    const goal = slot?.goal
+    // Empty weeks within a live schedule are zero. Target-only plans and
+    // gaps between plans leave the series empty instead of drawing a zero.
     const total = remaining.get(week)
-    const scheduled = covered ? total?.value ?? 0 : null
+    const scheduled = slot?.scheduled ? total?.value ?? 0 : null
     const projected = scheduled == null ? null : scheduled + (week === current ? actual ?? 0 : 0)
     return { week, actual, target: goal?.metric === metric ? goal.value : null,
-      scheduled, projected, missing: covered ? total?.missing ?? 0 : null }
+      scheduled, projected, missing: slot?.scheduled ? total?.missing ?? 0 : null }
   }
   const rows = actuals.map(w => point(w.week, w[metric] ?? 0))
-  if (end && showAhead) {
-    for (let ahead = 1; ahead <= 12; ahead++) {
-      const week = mondayOf(today, -ahead)
-      if (week > end) break
+  if (showAhead) {
+    for (let week = addDays(current, 7); week <= timeline.through; week = addDays(week, 7)) {
       rows.push(point(week, null))
     }
   }

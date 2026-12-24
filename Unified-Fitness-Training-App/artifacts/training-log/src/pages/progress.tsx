@@ -1,13 +1,22 @@
 import { sessionFetch } from "@workspace/api-client-react"
 import { useLayoutEffect, useState } from "react"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Redirect, useLocation, useSearch } from "wouter"
 import { useHistoryState } from "wouter/use-browser-location"
 import { confirmEditNavigation } from "@/lib/edit-navigation"
 import { PlanBuilder } from "@/components/plan-builder"
 import { PlanSharingDialog, type SharingPanel } from "@/components/plan-sharing"
-import { canShare, followerLabel } from "@/lib/plan-sharing"
-import { localDateInput } from "@/lib/training"
+import { canShare } from "@/lib/plan-sharing"
+import { planSlot, planStatus, startOfPlan, plannedEndOfPlan, weeksBetween } from "@workspace/planning"
+import { useToday } from "@/hooks/use-today"
+import { PlanConflicts } from "@/components/plan-conflicts"
+import { DeletePlanDialog, EndPlanDialog, MovePlanDialog, NextPlanDialog, ReopenPlanDialog } from "@/components/plan-actions"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { selectStyle } from "@/workout/shared"
+import {
+  endedWeek, planDates, planDay, planResults, plansByView, planView, planViews, upcomingDetails,
+  upNext, viewFromLink, type PlanView,
+} from "@/lib/plan-views"
 import { fetchPlans, fetchPrebuiltTemplates, type TrainingPlan, type PlanPhase } from "@/lib/plans"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import {
@@ -29,9 +38,9 @@ import { PhaseEditor } from "@/components/phase-editor"
 import { targetSummary } from "@/lib/volume-draft"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  Activity, Dumbbell, LineChart as ChartIcon, Trophy, Target,
+  Activity, ArrowRight, Dumbbell, LineChart as ChartIcon, Trophy, Target,
   Plus, Pencil, Trash2, ChevronDown, ChevronUp,
-  Calendar, Clock, Zap, Mountain, FlameKindling, BarChart2,
+  Calendar, CalendarClock, Ellipsis, Square, Zap, Mountain, FlameKindling, BarChart2,
   Brain, LockKeyhole, Share2, Users,
 } from "lucide-react"
 import { ChartCarousel } from "@/components/chart-carousel"
@@ -40,10 +49,6 @@ import { WeeklyTonnage, WeeklyVolume } from "@/components/weekly-volume"
 import { useToast } from "@/hooks/use-toast"
 
 
-async function deletePlan(id: number) {
-  const response = await sessionFetch(`/api/plans/${id}`, { method: "DELETE" })
-  if (!response.ok) throw new Error("Couldn’t delete plan.")
-}
 async function updatePhase(planId: number, phaseId: number, patch: object) {
   return sessionFetch(`/api/plans/${planId}/phases/${phaseId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) })
 }
@@ -60,9 +65,6 @@ const FOCUS_AREAS = [
   { value: "Power",       icon: FlameKindling },
   { value: "Hypertrophy", icon: Mountain },
 ]
-const fmtDate = (ds: string) =>
-  new Date(ds + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
-
 // ─── Plan phase row (editable) ────────────────────────────────────────────────
 
 function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: number; onUpdated?: () => void }) {
@@ -96,34 +98,26 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
 
 // ─── Plan card ────────────────────────────────────────────────────────────────
 
-function PlanCard({ plan, edit, selected }: { plan: TrainingPlan; edit: (volume?: boolean) => void; selected: boolean }) {
+type Panel = SharingPanel | "end" | "move" | "reopen" | "delete" | "next"
+type PlanAction = { panel: Panel; plan: TrainingPlan }
+
+function PlanCard({ plan, plans, today, edit, expanded, toggle, show }: {
+  plan: TrainingPlan; plans: TrainingPlan[]; today: string; edit: (volume?: boolean) => void
+  expanded: boolean; toggle: () => void; show: (panel: Panel) => void
+}) {
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const [expanded, setExpanded] = useState(selected)
-  const [panel, setPanel] = useState<SharingPanel | null>(null)
   useLayoutEffect(() => {
-    if (!selected) return
-    setExpanded(true)
-    document.getElementById("plan-" + plan.id)?.scrollIntoView({ block: "start" })
-  }, [selected, plan.id])
+    if (expanded) document.getElementById("plan-" + plan.id)?.scrollIntoView({ block: "start" })
+  }, [expanded, plan.id])
   const [editingNotes, setEditingNotes] = useState(false)
   const [notesValue, setNotesValue] = useState(plan.notes ?? "")
-  const [confirmDelete, setConfirmDelete] = useState(false)
-
-  const progress = Math.min(100, Math.round((Math.max(0, plan.currentWeek - 1) / plan.totalWeeks) * 100))
-  const isComplete = plan.currentWeek > plan.totalWeeks
-  const sessions = plan.programming?.sessions ?? []
-  const completedCount = sessions.filter(s => s.status === "completed").length
-  const skippedCount = sessions.filter(s => s.status === "skipped").length
-
-  const deleteMutation = useMutation({
-    mutationFn: () => deletePlan(plan.id),
-    onSuccess: () => {
-      toast({ title: "Plan deleted" })
-      queryClient.invalidateQueries({ queryKey: ["plans"] })
-    },
-    onError: () => toast({ title: "Failed to delete plan", variant: "destructive" }),
-  })
+  const status = planStatus(plan, today)
+  const past = status === "ended" || status === "completed"
+  const week = Math.min(weeksBetween(startOfPlan(plan), today), plan.totalWeeks)
+  const progress = Math.round((week - 1) / plan.totalWeeks * 100)
+  const { sessions, done, skipped, total, unused } = planResults(plan)
+  const upcoming = status === "upcoming" && upcomingDetails(plan, plans, today)
 
   async function saveNotes() {
     const response = await updatePlanNotes(plan.id, notesValue).catch(() => null)
@@ -136,95 +130,106 @@ function PlanCard({ plan, edit, selected }: { plan: TrainingPlan; edit: (volume?
   return (
     <Card id={"plan-" + plan.id} className="scroll-mt-4 border-border/60">
       <CardContent className="space-y-4 p-4 [overflow-wrap:anywhere] sm:p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-bold text-xl">{plan.name}</h3>
-              {isComplete && <Badge variant="outline" className="bg-success/15 text-success-foreground border-success/30 text-xs">Complete</Badge>}
-              {plan.templateType === "prebuilt" && <Badge variant="secondary" className="text-xs">Pre-built</Badge>}
+        <div className="flex items-start justify-between gap-1">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-lg font-bold leading-tight">{plan.name}</h3>
+              {past && <Badge variant="secondary">{status === "completed" ? "Completed" : "Ended early"}</Badge>}
+              {plan.templateType === "prebuilt" && <Badge variant="outline">Pre-built</Badge>}
             </div>
-            {plan.eventName && <p className="text-sm text-foreground font-medium mt-0.5">{plan.eventName}</p>}
-            <div className="flex flex-wrap gap-3 text-xs font-mono tabular-nums text-muted-foreground mt-1.5">
-              {plan.targetDate && <span className="flex items-center gap-1"><Target className="size-3" />{fmtDate(plan.targetDate)}</span>}
-              {plan.daysRemaining != null && !isComplete && <span className="flex items-center gap-1"><Clock className="size-3" />{plan.daysRemaining}d remaining</span>}
-              <span className="flex items-center gap-1"><Calendar className="size-3" />{plan.currentWeek ? "Wk " + Math.min(plan.currentWeek, plan.totalWeeks) + " / " + plan.totalWeeks : plan.totalWeeks + " weeks"}</span>
-            </div>
+            {plan.eventName && <p className="mt-0.5 text-sm font-medium">{plan.eventName}</p>}
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
+              <Calendar aria-hidden className="size-3.5 shrink-0" />{planDates(plan)}
+            </p>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <Button aria-label={expanded ? "Collapse plan" : "Expand plan"} variant="ghost" size="icon" className="size-7" onClick={() => setExpanded(!expanded)}>
+          <div className="-mr-2 -mt-2 flex shrink-0">
+            <Button aria-label={expanded ? "Collapse plan" : "Expand plan"} aria-expanded={expanded}
+              variant="ghost" size="icon" className="size-11" onClick={toggle}>
               {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
             </Button>
-            {!plan.following && !confirmDelete && (
-              <Button variant="ghost" size="icon" aria-label={"Delete " + plan.name} className="size-7 text-muted-foreground hover:text-destructive" onClick={() => setConfirmDelete(true)}>
-                <Trash2 className="size-3.5" />
-              </Button>
-            )}
+            {!plan.following && <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button aria-label="More" variant="ghost" size="icon" className="size-11"><Ellipsis className="size-5" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {status === "active" && <DropdownMenuItem className="min-h-11" onSelect={() => show("end")}><Square />End plan</DropdownMenuItem>}
+                {status === "upcoming" && <DropdownMenuItem className="min-h-11" onSelect={() => show("move")}><CalendarClock />Move start date</DropdownMenuItem>}
+                <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => show("delete")}><Trash2 />Delete</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>}
           </div>
         </div>
 
-        {plan.following ? <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-xl bg-muted/60 px-3 py-2.5 text-sm">
-          <span className="font-semibold">From {plan.following.creatorName}</span>
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        {planSlot(plan) === "shared" && <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+          <span className="font-semibold">{plan.following ? "From " + plan.following.creatorName : "For a group"}</span>
+          {plan.following && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             {plan.following.shareProgress ? <Users aria-hidden className="size-3.5" /> : <LockKeyhole aria-hidden className="size-3.5" />}
             {plan.following.shareProgress ? "Sharing progress" : "Progress private"}
-          </span>
-        </div> : confirmDelete && <div className="space-y-2 rounded-xl border border-destructive/30 p-3 text-sm">
-          <p className="font-semibold">Delete this plan?</p>
-          {plan.followerCount > 0 && <p>{followerLabel(plan.followerCount)} They'll keep their copies but won't get updates.</p>}
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>No</Button>
-            <Button variant="destructive" size="sm" onClick={() => deleteMutation.mutate()} disabled={deleteMutation.isPending}>Yes</Button>
-          </div>
+          </span>}
         </div>}
 
-        <div className="flex flex-wrap gap-1.5">
-          {plan.focusAreas.map((area) => {
-            const fa = FOCUS_AREAS.find((f) => f.value === area)
-            const Icon = fa?.icon ?? Brain
-            return (
-              <span key={area} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border bg-muted/30 text-xs font-medium text-muted-foreground">
-                <Icon className="size-3" />{area}
-              </span>
-            )
+        {(status === "active" || expanded) && plan.focusAreas.length > 0 && <div className="flex flex-wrap gap-1.5">
+          {plan.focusAreas.map(area => {
+            const Icon = FOCUS_AREAS.find(f => f.value === area)?.icon ?? Brain
+            return <span key={area} className="inline-flex items-center gap-1 rounded-full border bg-muted/30 px-2 py-0.5 text-xs font-medium text-muted-foreground">
+              <Icon aria-hidden className="size-3" />{area}
+            </span>
           })}
-        </div>
+        </div>}
 
-        {!isComplete && (
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs font-mono tabular-nums text-muted-foreground">
-              <span>{plan.currentWeek ? "Week " + plan.currentWeek + " of " + plan.totalWeeks : "Starts " + fmtDate(plan.startDate!)}</span>
-              <span>{progress}%</span>
-            </div>
-            <div className="h-2 rounded-full bg-border overflow-hidden">
-              <div className="h-full rounded-full bg-primary transition-all duration-500" style={{ width: `${progress}%` }} />
-            </div>
+        {status === "active" && <div className="space-y-1.5">
+          <div className="flex justify-between font-mono text-xs tabular-nums text-muted-foreground">
+            <span>Week {week} of {plan.totalWeeks}</span><span>{progress}%</span>
           </div>
-        )}
+          <div className="h-2 overflow-hidden rounded-full bg-border">
+            <div className="h-full rounded-full bg-primary" style={{ width: progress + "%" }} />
+          </div>
+        </div>}
+        {upcoming && <div className="space-y-1 text-sm">
+          <p className="font-semibold">{upcoming.starts}</p>
+          {upcoming.gap && <p className="text-xs text-muted-foreground">{upcoming.gap}</p>}
+          {upcoming.overlap && <div className="rounded-lg border bg-muted/40 px-3 py-2">
+            <p>{upcoming.overlap}</p>
+            {!plan.following && <button className="min-h-11 font-medium text-action-selected underline underline-offset-2"
+              onClick={() => show("move")}>Move start date</button>}
+          </div>}
+        </div>}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {sessions.length ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
-            className="flex flex-wrap items-center gap-1 text-left text-xs text-muted-foreground hover:text-primary">
-            <span className="font-medium text-primary">{expanded ? "Hide" : "View"} <span className="font-mono tabular-nums">{sessions.length}</span> {sessions.length === 1 ? "session" : "sessions"}</span>
-            {completedCount > 0 && <span className="text-success-foreground">· <span className="font-mono tabular-nums">{completedCount}</span> completed</span>}
-            {skippedCount > 0 && <span>· <span className="font-mono tabular-nums">{skippedCount}</span> skipped</span>}
-          </button> : <p className="text-xs text-muted-foreground">No sessions scheduled</p>}
+          <div className="space-y-1">
+            <button type="button" aria-expanded={expanded} onClick={toggle}
+              className="flex min-h-8 flex-wrap items-center gap-1 text-left text-sm tabular-nums text-muted-foreground hover:text-primary">
+              {past ? <span className="font-semibold text-foreground">{done} of {total} {total === 1 ? "session" : "sessions"} done</span> : <>
+                <span className="font-medium text-action-selected">{sessions.length
+                  ? (expanded ? "Hide " : "View ") + sessions.length + (sessions.length === 1 ? " session" : " sessions")
+                  : "No sessions scheduled"}</span>
+                {done > 0 && <span>· {done} completed</span>}
+              </>}
+              {skipped > 0 && <span>· {skipped} skipped</span>}
+            </button>
+            {status === "ended" && <div className="text-xs leading-relaxed text-muted-foreground">
+              {endedWeek(plan) && <p>{endedWeek(plan)}</p>}
+              {unused > 0 && <p>{unused} {unused === 1 ? "later session wasn't" : "later sessions weren't"} used</p>}
+            </div>}
+          </div>
           {plan.following ?
-            <Button variant="outline" className="h-11 gap-2" onClick={() => setPanel("Sharing & leaving")}>
+            <Button variant="outline" className="h-11 gap-2" onClick={() => show("Sharing & leaving")}>
               <Users aria-hidden className="size-4" />Sharing &amp; leaving
             </Button> : <>
-            {plan.followerCount > 0 && <Button variant="ghost" size="sm" className="gap-1.5 px-1.5 text-action-selected" onClick={() => setPanel("Following")}>
+            {plan.followerCount > 0 && <Button variant="ghost" size="sm" className="gap-1.5 px-1.5 text-action-selected" onClick={() => show("Following")}>
               <Users aria-hidden className="size-4" />{plan.followerCount} following
             </Button>}
-            <div className="flex flex-wrap gap-1.5 [&>button]:gap-1.5 [&>button]:px-2.5">
-              <Button size="sm" variant="outline" onClick={() => edit(true)}><Pencil className="size-3.5" /> Edit plan</Button>
-              <Button size="sm" variant="outline" onClick={() => edit()}><Calendar className="size-3.5" /> Schedule</Button>
-              {canShare(plan, localDateInput()) && <Button size="sm" variant="outline" onClick={() => setPanel("Share plan")}>
+            <div className="flex flex-wrap gap-1.5 [&>button]:h-11 [&>button]:gap-1.5 [&>button]:px-2.5">
+              {status !== "ended" && <Button size="sm" variant="outline" onClick={() => edit(true)}><Pencil className="size-3.5" />Edit plan</Button>}
+              {!past && <Button size="sm" variant="outline" onClick={() => edit()}><Calendar className="size-3.5" />Schedule</Button>}
+              {canShare(plan, today) && <Button size="sm" variant="outline" onClick={() => show("Share plan")}>
                 <Share2 aria-hidden className="size-3.5" />Share
               </Button>}
+              {status === "ended" && plannedEndOfPlan(plan) >= today &&
+                <Button size="sm" variant="outline" onClick={() => show("reopen")}>Reopen</Button>}
             </div>
           </>}
         </div>
-        {panel && <PlanSharingDialog plan={plan} panel={panel} close={() => setPanel(null)} />}
 
         {expanded && (
           <div className="space-y-4 pt-2 border-t border-border/40">
@@ -239,7 +244,7 @@ function PlanCard({ plan, edit, selected }: { plan: TrainingPlan; edit: (volume?
                 <div className="space-y-2">
                   {plan.phases.map((phase) => (
                     <PhaseRow key={phase.id} phase={phase} planId={plan.id}
-                      onUpdated={plan.following ? undefined : () => queryClient.invalidateQueries({ queryKey: ["plans"] })} />
+                      onUpdated={plan.following || plan.endedOn ? undefined : () => queryClient.invalidateQueries({ queryKey: ["plans"] })} />
                   ))}
                 </div>
               </div>
@@ -276,86 +281,118 @@ function PlanCard({ plan, edit, selected }: { plan: TrainingPlan; edit: (volume?
 
 // ─── Plans tab content ────────────────────────────────────────────────────────
 
-function PlansTab() {
+function NextRow({ plan, open }: { plan: TrainingPlan; open: () => void }) {
+  return <button className="flex min-h-11 w-full items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left text-sm hover:border-primary" onClick={open}>
+    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+      <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Up next</span>
+      <span className="font-semibold">{plan.name}</span> · starts {planDay(startOfPlan(plan), true)}
+    </span>
+    <ArrowRight className="size-4 shrink-0 text-action-selected" aria-hidden />
+  </button>
+}
+
+function PlansTab({ today }: { today: string }) {
   const [, navigate] = useLocation()
   const params = new URLSearchParams(useSearch())
   const editId = Number(params.get("edit"))
-  const selected = Number(params.get("plan"))
+  const selectedId = Number(params.get("plan"))
   const step = params.get("step")
   const creating = params.get("new") === "1"
   const historyState = useHistoryState<{ createdPlan?: number } | null>()
   const client = useQueryClient()
-  const create = () => navigate("/progress?tab=plans&new=1")
-  const { data: plans, isLoading, isError, refetch } = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000 })
+  const { toast } = useToast()
+  const [action, setAction] = useState<PlanAction | null>(null)
+  const { data: plans, isError, refetch } = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000 })
   const { data: prebuiltTemplates = [] } = useQuery({ queryKey: ["plansPrebuilt"], queryFn: fetchPrebuiltTemplates, staleTime: Infinity })
+  const retry = <p role="alert" className="text-destructive">Couldn’t load your plans. <Button variant="outline" onClick={() => refetch()}>Try again</Button></p>
+  if (!plans) return isError ? retry : <div className="space-y-3">{[1, 2].map(i => <Skeleton key={i} className="h-40" />)}</div>
 
-  // URL replacement can render before the query observer has seen the new plan.
-  const editing = plans?.find(p => p.id === editId) ?? client.getQueryData<TrainingPlan[]>(["plans"])?.find(p => p.id === editId)
-  const edit = (id: number, volume?: boolean) => {
-    navigate("/progress?tab=plans&edit=" + id + (volume ? "&step=volume" : ""))
-    window.scrollTo(0, 0)
-  }
+  const selected = plans.find(p => p.id === selectedId)
+  const view = viewFromLink(params.get("view"), selected, today)
+  const url = (tab: PlanView, plan?: TrainingPlan) => "/progress?tab=plans&view=" + tab + (plan ? "&plan=" + plan.id : "")
+  const open = (plan: TrainingPlan, replace = false) => navigate(url(planView(plan, today), plan), { replace })
+  const create = () => navigate(url(view) + "&new=1")
+  const edit = (id: number, volume?: boolean) => navigate(url(view) + "&edit=" + id + (volume ? "&step=volume" : ""))
+  // URL replacement can render before the observer has seen the plan saved by Save day.
+  const editing = plans.find(p => p.id === editId) ?? client.getQueryData<TrainingPlan[]>(["plans"])?.find(p => p.id === editId)
   const builderKey = creating || historyState?.createdPlan === editId ? "new" : editId + "-" + step
-  if (editing?.following) return <Redirect replace to={"/progress?tab=plans&plan=" + editing.id} />
-  if (creating || editing) return <PlanBuilder key={builderKey} initialStep={step} plan={editing} templates={prebuiltTemplates}
+  if (editing?.following || editing?.endedOn) return <Redirect replace to={url(planView(editing, today), editing)} />
+  if (creating || editing) return <PlanBuilder key={builderKey} initialStep={step} plan={editing} plans={plans} templates={prebuiltTemplates}
     onCreated={id => navigate("/progress?tab=plans&edit=" + id, { replace: true, state: { createdPlan: id } })}
-    onClose={() => navigate("/progress?tab=plans", { replace: true })} />
+    onClose={saved => saved ? open(saved, true) : navigate(url(view), { replace: true })} />
 
-  const activePlans = plans?.filter((p) => p.currentWeek <= p.totalWeeks) ?? []
-  const completedPlans = plans?.filter((p) => p.currentWeek > p.totalWeeks) ?? []
+  const views = plansByView(plans, today)
+  const personal = views.active.filter(p => planSlot(p) === "personal")
+  const shared = views.active.filter(p => planSlot(p) === "shared")
+  const next = upNext(views.upcoming, "personal")
+  const nextShared = upNext(views.upcoming, "shared")
+  const show = (panel: Panel, plan: TrainingPlan) => setAction({ panel, plan })
+  const close = () => setAction(null)
+  const onSaved = (saved: TrainingPlan) => {
+    close()
+    open(saved, true)
+  }
+  function dialog({ panel, plan }: PlanAction) {
+    if (panel === "end") return <EndPlanDialog plan={plan} close={close} onEnded={() => {
+      const following = upNext(views.upcoming, planSlot(plan), true)
+      if (following) show("next", following)
+      else { close(); toast({ title: "Plan moved to Past" }) }
+      navigate(url("past", plan), { replace: true })
+    }} />
+    if (panel === "next") return <NextPlanDialog plan={plan} close={close} onSaved={onSaved} />
+    if (panel === "move") return <MovePlanDialog plan={plan} close={close} onSaved={onSaved} />
+    if (panel === "reopen") return <ReopenPlanDialog plan={plan} close={close} onSaved={onSaved} />
+    if (panel === "delete") return <DeletePlanDialog plan={plan} close={close} onDeleted={() => {
+      close()
+      toast({ title: "Plan deleted" })
+      if (plan.id === selectedId) navigate(url(view), { replace: true })
+    }} />
+    const latest = plans?.find(p => p.id === plan.id)
+    return latest ? <PlanSharingDialog plan={latest} panel={panel} close={close} /> : null
+  }
+  const card = (plan: TrainingPlan) =>
+    <PlanCard key={plan.id} plan={plan} plans={plans} today={today} expanded={plan.id === selectedId}
+      toggle={() => plan.id === selectedId ? navigate(url(view), { replace: true }) : open(plan)}
+      edit={volume => edit(plan.id, volume)} show={panel => show(panel, plan)} />
 
-  return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-muted-foreground text-sm">Structure your training toward a goal or event.</p>
-        </div>
-        <Button className="gap-1.5 font-bold"
-          onClick={create}>
-          <Plus className="size-4" /> New Plan
-        </Button>
-      </div>
-
-      {isError ? (
-        <p role="alert" className="text-destructive">Couldn’t load your plans. <Button variant="outline" onClick={() => refetch()}>Try again</Button></p>
-      ) : isLoading ? (
-        <div className="space-y-3">{[1, 2].map((i) => <Skeleton key={i} className="h-40" />)}</div>
-      ) : activePlans.length === 0 && completedPlans.length === 0 ? (
-        <Card className="border-dashed border-border/50">
-          <CardContent className="p-10 flex flex-col items-center justify-center text-center gap-3">
-            <Target className="size-10 text-muted-foreground/30" />
-            <div>
-              <p className="font-semibold">No active plans</p>
-              <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-                Create a training plan to track your progress toward a race or goal.
-              </p>
-            </div>
-            <Button variant="outline" onClick={create}>Create your first plan</Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-4">
-          {activePlans.length > 0 && (
-            <>
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active (<span className="font-mono tabular-nums">{activePlans.length}</span>)</p>
-              {activePlans.map((plan) => <PlanCard key={plan.id} plan={plan} selected={selected === plan.id} edit={volume => edit(plan.id, volume)} />)}
-            </>
-          )}
-          {completedPlans.length > 0 && (
-            <div className="pt-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-success-foreground mb-3">Completed (<span className="font-mono tabular-nums">{completedPlans.length}</span>)</p>
-              {completedPlans.map((plan) => <PlanCard key={plan.id} plan={plan} selected={selected === plan.id} edit={volume => edit(plan.id, volume)} />)}
-            </div>
-          )}
-        </div>
-      )}
+  return <div className="space-y-4">
+    {isError && retry}
+    <PlanConflicts plans={plans} personal={personal} shared={shared} resolve={show} />
+    <div className="flex items-center justify-between gap-2">
+      <select aria-label="Plan view" className={selectStyle + " min-w-0 flex-1 font-semibold sm:max-w-56"}
+        value={view} onChange={e => navigate(url(e.target.value as PlanView))}>
+        {(Object.keys(planViews) as PlanView[]).map(key => (
+          <option key={key} value={key}>{planViews[key]} ({views[key].length})</option>
+        ))}
+      </select>
+      <Button className="h-11 gap-1.5 font-bold" onClick={create}><Plus className="size-4" />New Plan</Button>
     </div>
-  )
+    {view === "active" ? <>
+      {personal.length ? personal.map(card) : <Card className="flex flex-wrap items-center justify-between gap-3 border-dashed p-4">
+        <p className="font-semibold">No active plan</p>
+        <Button className="h-11" variant="outline" onClick={create}>Create a plan</Button>
+      </Card>}
+      {next ? <NextRow plan={next} open={() => open(next)} /> : personal.length > 0 &&
+        <Button variant="outline" className="h-11 w-full gap-2 border-dashed text-action-selected" onClick={create}>
+          <Plus aria-hidden className="size-4" />Plan what's next
+        </Button>}
+      {(shared.length > 0 || nextShared) && <section className="space-y-3 pt-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Shared plan</h2>
+        {shared.map(card)}
+        {nextShared && <NextRow plan={nextShared} open={() => open(nextShared)} />}
+      </section>}
+    </> : views[view].length > 0 ? views[view].map(card) :
+      <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+        {view === "upcoming" ? "No upcoming plans" : "No past plans"}
+      </p>}
+    {action && dialog(action)}
+  </div>
 }
 
 // ─── Main Progress page ───────────────────────────────────────────────────────
 
 export default function Progress() {
+  const today = useToday()
   const [, navigate] = useLocation()
   const showingPlans = new URLSearchParams(useSearch()).get("tab") === "plans"
   const [sport, setSport] = useState<Sport>("run")
@@ -367,17 +404,17 @@ export default function Progress() {
   const liftParams = liftExerciseFilter === "all" ? weekParams : { ...weekParams, exerciseName: liftExerciseFilter }
   const runs = useGetRunStats(weekParams, {
     query: {
-      queryKey: getGetRunStatsQueryKey(weekParams), enabled: !showingPlans && sport === "run",
+      queryKey: [...getGetRunStatsQueryKey(weekParams), today], enabled: !showingPlans && sport === "run",
       // Keep the all-time cards in place while the weekly range changes.
       placeholderData: previous => previous,
     },
   })
   const lifts = useGetLiftStats(weekParams, {
-    query: { queryKey: getGetLiftStatsQueryKey(weekParams), enabled: !showingPlans && sport === "strength" },
+    query: { queryKey: [...getGetLiftStatsQueryKey(weekParams), today], enabled: !showingPlans && sport === "strength" },
   })
   // Exercise selection narrows tonnage only. Plan volume includes every workout.
   const filtered = useGetLiftStats(liftParams, {
-    query: { queryKey: getGetLiftStatsQueryKey(liftParams), enabled: !showingPlans && sport === "strength" && liftExerciseFilter !== "all" },
+    query: { queryKey: [...getGetLiftStatsQueryKey(liftParams), today], enabled: !showingPlans && sport === "strength" && liftExerciseFilter !== "all" },
   })
   const tonnage = liftExerciseFilter === "all" ? lifts : filtered
   const runStats = runs.data
@@ -565,7 +602,7 @@ export default function Progress() {
 
         {/* ── PLANS TAB ───────────────────────────────────────────────────── */}
         <TabsContent value="plans" className="mt-6">
-          <PlansTab />
+          <PlansTab today={today} />
         </TabsContent>
       </Tabs>
     </div>

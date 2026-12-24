@@ -17,6 +17,77 @@ export function weeksBetween(start: string, target: string) {
   return Math.floor((Date.parse(target) - Date.parse(start)) / (7 * day)) + 1
 }
 
+// Plans own inclusive calendar days. endedOn is the first day given back.
+export type PlanDates = {
+  id?: number; startDate?: string | null; targetDate?: string | null
+  createdAt?: Date | string; totalWeeks: number; endedOn?: string | null
+  forGroup?: boolean; following?: unknown
+}
+export type PlanSlot = "personal" | "shared"
+
+export function startOfPlan(plan: PlanDates) {
+  if (plan.startDate) return plan.startDate
+  if (typeof plan.createdAt === "string" && validDate(plan.createdAt)) return plan.createdAt
+  if (!plan.createdAt) throw new Error("Missing plan start or creation date.")
+  const created = new Date(plan.createdAt)
+  return [created.getFullYear(), String(created.getMonth() + 1).padStart(2, "0"),
+    String(created.getDate()).padStart(2, "0")].join("-")
+}
+
+export function plannedEndOfPlan(plan: PlanDates) {
+  return plan.targetDate ?? addDays(startOfPlan(plan), plan.totalWeeks * 7 - 1)
+}
+
+export function endOfPlan(plan: PlanDates) {
+  const last = plannedEndOfPlan(plan)
+  return plan.endedOn && plan.endedOn <= last ? addDays(plan.endedOn, -1) : last
+}
+
+export function coversDate(plan: PlanDates, date: string) {
+  return startOfPlan(plan) <= date && date <= endOfPlan(plan)
+}
+
+export function planStatus(plan: PlanDates, today: string) {
+  if (plan.endedOn) return "ended"
+  if (today < startOfPlan(plan)) return "upcoming"
+  return today > plannedEndOfPlan(plan) ? "completed" : "active"
+}
+
+export function planSlot(plan: Pick<PlanDates, "forGroup" | "following">): PlanSlot {
+  return plan.forGroup || plan.following ? "shared" : "personal"
+}
+
+export function plansOverlap(a: PlanDates, b: PlanDates) {
+  const first = startOfPlan(a), second = startOfPlan(b)
+  const start = first > second ? first : second
+  return start <= endOfPlan(a) && start <= endOfPlan(b)
+}
+
+// A follower may have kept results outside the creator's revised dates.
+// Preview the same extended personal plan that leaving will actually save.
+export function personalCopyDates(plan: PlanDates & { programming: { sessions: { date: string }[]; restDays?: string[] } }) {
+  let startDate = startOfPlan(plan), last = plannedEndOfPlan(plan)
+  for (const date of [...plan.programming.sessions.map(s => s.date), ...(plan.programming.restDays ?? [])]) {
+    if (date < startDate) startDate = date
+    if (date > last) last = date
+  }
+  return { startDate, targetDate: plan.targetDate ? last : null, totalWeeks: weeksBetween(startDate, last), forGroup: false }
+}
+
+// Existing overlaps must not lock an athlete out of editing their schedule.
+// A slot change or an extension always has to pass the full check.
+export function planConflict<T extends PlanDates>(candidate: PlanDates, plans: readonly T[], original?: PlanDates) {
+  const slot = planSlot(candidate)
+  if (original && planSlot(original) === slot &&
+      startOfPlan(candidate) >= startOfPlan(original) && endOfPlan(candidate) <= endOfPlan(original)) return
+  const id = original?.id ?? candidate.id
+  return plans.find(p => (id == null || p.id !== id) && planSlot(p) === slot && plansOverlap(candidate, p))
+}
+
+export function planSessionCounts(plan: Pick<PlanDates, "endedOn">, session: { date: string; status?: string }) {
+  return !plan.endedOn || session.date < plan.endedOn || session.status === "completed" || session.status === "skipped"
+}
+
 // Include the starting day, through the day before the corresponding date
 // next month. For a missing anniversary (e.g. Jan 31), stop at month end.
 function lastDayOfWindow(start: string) {

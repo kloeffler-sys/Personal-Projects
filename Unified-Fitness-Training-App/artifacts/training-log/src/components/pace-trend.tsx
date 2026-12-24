@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { activityRange } from "@/lib/dashboard-activities"
 import { paceAxis, paceTrend, type PaceWeek } from "@/lib/pace-trend"
-import { localDateInput } from "@/lib/training"
+import { useToday } from "@/hooks/use-today"
 import { formatPace } from "@/lib/utils"
 import { activityHref } from "@/workout/history"
 import { selectStyle, SportIcon } from "@/workout/shared"
@@ -56,7 +56,7 @@ function Notes({ type, other, omitted, chooseOther }: {
 export function PaceSlide({ weeks, filters, onChange }: {
   weeks: number; filters: PaceFilters; onChange: (filters: PaceFilters) => void
 }) {
-  const today = localDateInput()
+  const today = useToday()
   const range = activityRange(today, weeks)
   const { data: runs, isError, refetch } = useListRuns(range, {
     query: { queryKey: getListRunsQueryKey(range), retry: false },

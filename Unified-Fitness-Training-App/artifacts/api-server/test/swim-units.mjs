@@ -62,5 +62,6 @@ export async function testSwimUnits(t, { request, post, create, patch, recent, o
     assert.equal(linked.distanceMiles, 0.25);
     assert.equal(linked.workout.distanceUnit, "m");
     assert.equal(linked.workout.distanceMiles, 0.24855);
+    await request(b, path, "DELETE", undefined, 204);
   });
 }

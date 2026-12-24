@@ -15,7 +15,9 @@ import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, 
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { compareSessions, detailOptions, formatActivityDistance, stairStats, trackSummary, validDate, type ScheduledWorkout } from "@workspace/planning"
+import { detailOptions, formatActivityDistance, stairStats, trackSummary, validDate } from "@workspace/planning"
+import { useToday } from "@/hooks/use-today"
+import { calendarSessions, type TodaySession as ScheduledSession } from "@/lib/today"
 import { TrackAttempts } from "@/components/track-attempts"
 import { fetchPlans } from "@/lib/plans"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
@@ -25,7 +27,6 @@ import { cn } from "@/lib/utils"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import "./calendar.css"
 
-type ScheduledSession = ScheduledWorkout & { planId: number; planName: string; creatorName?: string }
 type CalendarWorkout = CalendarRun | CalendarLift | CalendarActivity
 
 const competitionCategory = categoryDetails("competition")
@@ -80,8 +81,9 @@ function sameDayResults(sessions: ScheduledSession[]) {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function CalendarPage() {
+  const today = useToday()
   const requested = new URLSearchParams(useSearch()).get("date") ?? ""
-  const initial = validDate(requested) ? trainingDate(requested) : new Date()
+  const initial = trainingDate(validDate(requested) ? requested : today)
   const [year, setYear] = useState(initial.getFullYear())
   const [month, setMonth] = useState(initial.getMonth() + 1)
   const [selectedDate, setSelectedDate] = useState<string | null>(validDate(requested) ? requested : null)
@@ -89,10 +91,7 @@ export default function CalendarPage() {
   const { data: plans, isError: plansError, isLoading: plansLoading } = useQuery({
     queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000,
   })
-  const planned = useMemo(() => (plans ?? []).flatMap((plan) =>
-    (plan.programming?.sessions ?? []).filter((s) => s.date.startsWith(monthKey + "-"))
-      .map((session) => ({ ...session, planId: plan.id, planName: plan.name, creatorName: plan.following?.creatorName })),
-  ).sort(compareSessions), [monthKey, plans])
+  const planned = useMemo(() => calendarSessions(plans ?? [], monthKey), [monthKey, plans])
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["calendar", year, month],
@@ -193,6 +192,7 @@ export default function CalendarPage() {
               plugins={[dayGridPlugin, interactionPlugin]}
               initialView="dayGridMonth"
               initialDate={initial}
+              now={today}
               events={events}
               datesSet={handleDatesSet}
               eventClick={handleEventClick}
@@ -388,7 +388,7 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             </h4>
             {planned.map((session) => (
               <div key={session.planId + "-" + session.id}>
-                <ScheduledWorkoutCard session={session} planId={session.planId} planName={session.planName} creatorName={session.creatorName} />
+                <ScheduledWorkoutCard session={session} planId={session.planId} planName={session.planName} creatorName={session.creatorName} ended={session.ended} />
                 {!!session.workout?.results?.length && <div className="mt-3 px-2">
                   <TrackAttempts results={session.workout.results} />
                 </div>}

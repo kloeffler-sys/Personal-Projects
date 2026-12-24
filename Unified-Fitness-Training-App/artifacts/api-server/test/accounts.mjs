@@ -189,6 +189,23 @@ export async function testUpgrade(t, pool) {
     const index = await pool.query("SELECT to_regclass('performance_results_training_activity_id_idx') AS name");
     assert.ok(index.rows[0].name);
   });
+
+  await t.test("0016 preserves existing overlapping plans on upgrade and when reapplied", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0016_plan_lifecycle.sql", import.meta.url), "utf8");
+    const rows = async () => (await pool.query("SELECT * FROM training_plans ORDER BY id")).rows;
+    const original = await rows();
+    const owner = original[0].user_id;
+    await pool.query("ALTER TABLE training_plans DROP COLUMN IF EXISTS ended_on, DROP COLUMN IF EXISTS for_group");
+    const added = await pool.query(`INSERT INTO training_plans (user_id,name,start_date)
+      SELECT $1,'Current ' || n,current_date - 7 FROM generate_series(1,3) n RETURNING id`, [owner]);
+    const expected = (await rows()).map(row => ({ ...row, ended_on: null, for_group: false }));
+    for (let i = 0; i < 2; i++) {
+      await pool.query(sql);
+      assert.deepEqual(await rows(), expected);
+    }
+    await pool.query("DELETE FROM training_plans WHERE id = ANY($1::int[])", [added.rows.map(row => row.id)]);
+    assert.deepEqual(await rows(), original);
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {

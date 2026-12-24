@@ -5,15 +5,17 @@ import { Bar, CartesianGrid, ComposedChart, Dot, Line, ReferenceLine, Responsive
 import {
   getListLiftSessionsQueryKey, getListRunsQueryKey, useListLiftSessions, useListRuns,
 } from "@workspace/api-client-react"
-import type { VolumeMetric } from "@workspace/planning"
+import { startOfPlan, type VolumeMetric } from "@workspace/planning"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
+import { useToday } from "@/hooks/use-today"
 import { mondayOf } from "@/lib/dashboard-activities"
 import { curveAfterLeadIn, scheduledDrawing } from "@/lib/plan-curve"
 import { fetchPlans } from "@/lib/plans"
-import { activePlanForSport, chartMetrics, hasWeeklyTarget, loggedWeeks, volumeSeries, type WeeklyActual } from "@/lib/plan-volume"
-import { localDateInput, trainingDate } from "@/lib/training"
+import { activePlanForSport, localWeeklyActuals, loggedWeeks, volumeSeries, volumeTimeline, type WeeklyActual } from "@/lib/plan-volume"
+import { planDay } from "@/lib/plan-views"
+import { trainingDate } from "@/lib/training"
 import { sportNames, type Sport } from "@/workout/model"
 import { SportIcon } from "@/workout/shared"
 
@@ -176,43 +178,50 @@ export function WeeklyTonnage({ weeks }: { weeks: { week: string; tonnage: numbe
 
 export function WeeklyVolume({ sport, actuals, embedded = false }: { sport: Sport; actuals: WeeklyActual[]; embedded?: boolean }) {
   const [ahead, setAhead] = useState(true)
-  const today = localDateInput()
+  const today = useToday()
   const plans = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 60_000 })
-  const plan = activePlanForSport(plans.data ?? [], sport, today)
-  const showTarget = !!plan && hasWeeklyTarget(plan, sport)
-  const current = plan ?? activePlanForSport(plans.data ?? [], null, today)
-  const metrics = chartMetrics(plan, sport, today)
+  const localWeeks = (sport === "run" || sport === "strength") && actuals.length > 0 && actuals.at(-1)?.week !== mondayOf(today)
+  const range = { dateFrom: localWeeks ? mondayOf(today, actuals.length - 1) : actuals[0]?.week ?? mondayOf(today), dateTo: today }
+  const timeline = volumeTimeline(plans.data ?? [], sport, today, range.dateFrom, ahead)
+  const { metrics, active, previous, upcoming, hasTarget: showTarget } = timeline
+  const plan = active ?? previous
+  const canPreview = active || upcoming || (!ahead && volumeTimeline(plans.data ?? [], sport, today, range.dateFrom, true).upcoming)
+  const current = activePlanForSport((plans.data ?? []).filter(p => !p.following), null, today)
   // The stats endpoints already supply mileage and strength session counts.
   // Request dated workout logs only for measures missing from those summaries.
-  const range = { dateFrom: actuals[0]?.week ?? mondayOf(today), dateTo: today }
-  const needRuns = sport === "run" && metrics.some(m => m !== "miles")
-  const needLifts = sport === "strength" && metrics.includes("minutes")
+  const needRuns = sport === "run" && (localWeeks || metrics.some(m => m !== "miles"))
+  const needLifts = sport === "strength" && (localWeeks || metrics.includes("minutes"))
   const runs = useListRuns(range, { query: { queryKey: getListRunsQueryKey(range), enabled: needRuns, retry: false } })
   const lifts = useListLiftSessions(range, { query: { queryKey: getListLiftSessionsQueryKey(range), enabled: needLifts } })
   const extra = needRuns ? runs : needLifts ? lifts : null
-  if (plans.isPending || (extra?.isPending && !metrics.includes("miles"))) return <Skeleton className="h-80 w-full" />
+  if (plans.isPending || (extra?.isPending && (localWeeks || !metrics.includes("miles")))) return <Skeleton className="h-80 w-full" />
   const error = extra?.isError && <p role="alert" className="text-sm text-muted-foreground">
     Couldn’t load weekly training. <button className="underline" onClick={() => extra.refetch()}>Try again</button>
   </p>
-  if (error && !needRuns) return error
+  if (error && (localWeeks || !needRuns)) return error
   // Mileage is already available from stats while the dated runs load or if they fail.
   const visibleMetrics: VolumeMetric[] = needRuns && !runs.isSuccess ? ["miles"] : metrics
   const totals = loggedWeeks(extra?.data ?? [], today)
-  const weeks = extra ? actuals.map(w => {
+  const weeks = localWeeks ? localWeeklyActuals(actuals.length, today, extra?.data ?? []) : extra ? actuals.map(w => {
     const log = totals.get(w.week)
     return { sessions: log?.sessions ?? 0, minutes: (log?.seconds ?? 0) / 60, ...w }
   }) : actuals
 
   const content = (
     <CardContent className="space-y-5 p-4 sm:p-6">
-      {plan && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border pb-3">
-        <p className="min-w-0 break-words text-sm font-semibold">{plan.name}</p>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
+      {(plan || canPreview) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border pb-3">
+        <p className="min-w-0 break-words text-sm font-semibold">
+          {plan?.name}
+          {upcoming && <span className={plan ? "font-normal text-muted-foreground" : undefined}>
+            {plan && ", then "}{upcoming.name} from {planDay(startOfPlan(upcoming))}
+          </span>}
+        </p>
+        {canPreview && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
           Show plan ahead <Switch checked={ahead} onCheckedChange={setAhead} />
-        </label>
+        </label>}
       </div>}
-      {visibleMetrics.map(metric => <WeeklyPlot key={metric} sport={sport} metric={metric} today={plan ? today : undefined} showTarget={showTarget}
-        points={volumeSeries(weeks, plan, sport, metric, today, ahead)} />)}
+      {visibleMetrics.map(metric => <WeeklyPlot key={metric} sport={sport} metric={metric} today={plan || upcoming ? today : undefined} showTarget={showTarget}
+        points={volumeSeries(weeks, timeline, sport, metric, today, ahead)} />)}
       {error}
       {plans.isError ? <p role="alert" className="text-sm text-muted-foreground">
         Couldn’t load plan targets. <button className="underline" onClick={() => plans.refetch()}>Try again</button>

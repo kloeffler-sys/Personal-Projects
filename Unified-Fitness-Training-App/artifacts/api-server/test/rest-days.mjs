@@ -5,6 +5,9 @@ import { localDateInput } from "../../training-log/src/lib/training.ts";
 
 // Uses the authenticated client and disposable database from active-workouts.
 export async function testRestDays(t, client) {
+  async function remove(plan) {
+    assert.equal((await client("plans/" + plan.id, { method: "DELETE" })).status, 204);
+  }
   const start = "2096-01-30";
   const tomorrow = addDays(start, 1);
   const later = addDays(start, 9);
@@ -44,6 +47,7 @@ export async function testRestDays(t, client) {
     assert.deepEqual(narrowed.programming.restDays, [tomorrow, later]);
     const cleared = await save(narrowed, schedule([]));
     assert.deepEqual(cleared.programming.restDays, []);
+    await remove(cleared);
   });
 
   await t.test("sessions take precedence over rest marks even when a client omits restDays", async () => {
@@ -56,6 +60,7 @@ export async function testRestDays(t, client) {
     assert.deepEqual(removed.programming.restDays, [later]);
     const scheduled = await save(removed, schedule([later], "weeks", [session(later)]));
     assert.deepEqual(scheduled.programming.restDays, []);
+    await remove(scheduled);
   });
 
   await t.test("old plans keep restDays absent and old clients retain saved marks inside the plan dates", async () => {
@@ -72,6 +77,7 @@ export async function testRestDays(t, client) {
     await save(untouched, schedule([start, later]), 400, shorter);
     const shortened = await save(untouched, schedule(undefined), 200, shorter);
     assert.deepEqual(shortened.programming.restDays, [start]);
+    await remove(shortened);
   });
 
   await t.test("past rest days survive later saves and cannot be added or removed retroactively", async t => {

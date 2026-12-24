@@ -456,6 +456,7 @@ test("workout and profile API", { skip }, async (t) => {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     })).json();
     assert.equal(updated.programming.savedOn, localDateInput(new Date(updated.updatedAt)));
+    assert.equal((await a(path, { method: "DELETE" })).status, 204);
   });
 
   await t.test("link one actual, handle conflicts, skip, restore and remove links without double-counting", async () => {
@@ -465,7 +466,7 @@ test("workout and profile API", { skip }, async (t) => {
     const body = { name: "Links", startDate: day, totalWeeks: 1, phases: [{ phaseName: "Build", weekStart: 1, weekEnd: 1 }],
       programming: { interval: "weeks", weeks: 1, sessions } };
     const plan = await (await post("plans", body)).json();
-    const other = await (await post("plans", { ...body, name: "Other" })).json();
+    const other = await (await post("plans", { ...body, name: "Other", forGroup: true })).json();
     const path = "plans/" + plan.id;
     const session = async i => (await get(path)).programming.sessions[i];
     const put = (route, data) => a(route, {
@@ -708,6 +709,7 @@ test("workout and profile API", { skip }, async (t) => {
     assert.deepEqual(plan.phases[0].volumeTargets, expected);
     const { rows: [stored] } = await pool.query("select volume_targets from training_plan_phases where id=$1", [plan.phases[0].id]);
     assert.deepEqual(stored.volume_targets, expected);
+    assert.equal((await a("plans/" + plan.id, { method: "DELETE" })).status, 204);
     const preset = await post("plans", { name: "Preset", templateType: "prebuilt", prebuiltKey: "hybrid-athlete" });
     assert.equal(preset.status, 201);
     const generated = await preset.json();
@@ -720,6 +722,7 @@ test("workout and profile API", { skip }, async (t) => {
     }
     const speeds = await pool.query("select weekly_speed_sessions from training_plan_phases where plan_id=$1", [generated.id]);
     assert.ok(speeds.rows.every(row => row.weekly_speed_sessions == null));
+    assert.equal((await a("plans/" + generated.id, { method: "DELETE" })).status, 204);
   });
 
   await t.test("Strava returns to Connected apps and imports only running activities", async (t) => {
@@ -814,6 +817,6 @@ test("workout and profile API", { skip }, async (t) => {
       [["2030-03-04", 1, 0], ["2030-03-11", 1, 0]]);
   });
 
-  await testOwnership(t, { base, a, b, c, pool, server });
+  await testOwnership(t, { base, a, b, c, pool, server, api });
   await testRestDays(t, b);
 });

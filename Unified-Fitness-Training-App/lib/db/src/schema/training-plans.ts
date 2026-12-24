@@ -1,6 +1,6 @@
 import { usersTable } from "./users";
 import type { Programming } from "@workspace/planning";
-import { pgTable, serial, text, integer, date, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, date, timestamp, jsonb, boolean } from "drizzle-orm/pg-core";
 
 export const trainingPlansTable = pgTable("training_plans", {
   id: serial("id").primaryKey(),
@@ -14,6 +14,8 @@ export const trainingPlansTable = pgTable("training_plans", {
   prebuiltKey: text("prebuilt_key"),   // e.g. 'basic-5k', 'half-marathon-build'
   notes: text("notes"),
   startDate: date("start_date", { mode: "string" }),
+  endedOn: date("ended_on", { mode: "string" }),
+  forGroup: boolean("for_group").notNull().default(false),
   programming: jsonb("programming").$type<Programming>().notNull().default({ interval: "weeks", weeks: 1, sessions: [] }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),

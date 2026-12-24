@@ -8,16 +8,16 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/hooks/use-toast"
-import { inviteAddress, needsAddressWarning } from "@/lib/plan-sharing"
+import { inviteAddress, keptCopyConflict, needsAddressWarning } from "@/lib/plan-sharing"
 import {
-  disableInvite, enableInvite, fetchPlanSharing, leavePlan, setProgressSharing, type TrainingPlan,
+  disableInvite, enableInvite, fetchPlanSharing, fetchPlans, leavePlan, setProgressSharing, type TrainingPlan,
 } from "@/lib/plans"
 import { dialogStyle } from "@/workout/shared"
 
 export type SharingPanel = "Share plan" | "Following" | "Sharing & leaving"
 
-export function PlanSharingDialog({ plan, panel, close }: {
-  plan: TrainingPlan; panel: SharingPanel; close: () => void
+export function PlanSharingDialog({ plan, panel, close, onLeft }: {
+  plan: TrainingPlan; panel: SharingPanel; close: () => void; onLeft?: () => void
 }) {
   return <Dialog open onOpenChange={open => { if (!open) close() }}>
     <DialogContent className={dialogStyle + " max-w-md grid-cols-1 overscroll-contain [overflow-wrap:anywhere]"}>
@@ -26,7 +26,7 @@ export function PlanSharingDialog({ plan, panel, close }: {
         <DialogDescription>{plan.name}</DialogDescription>
       </div>
       {plan.following
-        ? <FollowSettings id={plan.id} following={plan.following} close={close} />
+        ? <FollowSettings plan={plan} following={plan.following} close={close} onLeft={onLeft} />
         : <OwnerPanel id={plan.id} following={panel === "Following"} />}
     </DialogContent>
   </Dialog>
@@ -145,9 +145,12 @@ function SharingError({ error }: { error: Error }) {
   </p>
 }
 
-function FollowSettings({ id, following, close }: {
-  id: number; following: NonNullable<TrainingPlan["following"]>; close: () => void
+function FollowSettings({ plan, following, close, onLeft }: {
+  plan: TrainingPlan; following: NonNullable<TrainingPlan["following"]>; close: () => void; onLeft?: () => void
 }) {
+  const id = plan.id
+  const { data: plans = [] } = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000 })
+  const conflict = keptCopyConflict(plan, plans)
   const client = useQueryClient()
   const { toast } = useToast()
   const [leaving, setLeaving] = useState(false)
@@ -157,9 +160,9 @@ function FollowSettings({ id, following, close }: {
       "keepCopy" in action ? leavePlan(id, action.keepCopy) : setProgressSharing(id, action.shareProgress),
     onSuccess: async (_, action) => {
       const left = "keepCopy" in action
-      if (left) close()
       await refreshPlans(client, id)
-      toast({ title: left ? action.keepCopy ? "You kept an editable copy" : "You left the plan"
+      if (left) { close(); onLeft?.() }
+      toast({ title: left ? action.keepCopy ? conflict ? "Copy saved under Past" : "You kept a copy" : "You left the plan"
         : action.shareProgress ? "Sharing progress" : "Progress private" })
     },
   })
@@ -168,7 +171,8 @@ function FollowSettings({ id, following, close }: {
     {leaving ? <>
       <h3 className="font-semibold">Leave plan?</h3>
       <p className="text-sm text-muted-foreground">Updates and progress sharing will stop. Your logged workouts stay in History either way.</p>
-      <p className="text-sm">Keep a copy to edit this plan yourself, or remove the plan and its schedule.</p>
+      {conflict ? <p className="rounded-lg bg-muted p-3 text-sm">You already have an active or upcoming plan for these dates, so the copy will be saved under Past.</p> :
+        <p className="text-sm">Keep a copy of this plan, or remove the plan and its schedule.</p>}
       <div className="grid grid-cols-2 gap-2">
         <Button className="h-11" disabled={change.isPending} onClick={() => change.mutate({ keepCopy: true })}>Keep a copy</Button>
         <Button className="h-11" variant="destructive" disabled={change.isPending} onClick={() => change.mutate({ keepCopy: false })}>Remove it</Button>

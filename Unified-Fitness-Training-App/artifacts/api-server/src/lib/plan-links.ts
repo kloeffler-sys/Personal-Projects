@@ -3,7 +3,7 @@ import {
   db, runsTable as runs, liftSessionsTable as lifts, trainingActivitiesTable as activities,
   trainingPlansTable as plans, planSessionLinksTable as links,
 } from "@workspace/db";
-import { addDays, sportMatches, type PlanTarget, type WorkoutKind } from "@workspace/planning";
+import { coversDate, sportMatches, type PlanTarget, type WorkoutKind } from "@workspace/planning";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type PlanAction = { type: "unlink" } | { type: "skip"; reason?: string } |
@@ -66,9 +66,7 @@ export async function autoLinkWorkout(tx: Tx, userId: number, kind: WorkoutKind,
     sql`${plans.programming}->'sessions' @> ${JSON.stringify([{ date, sport }])}::jsonb`))
     .orderBy(plans.id).for("update");
   const matching = candidates.flatMap(plan => {
-    const start = plan.startDate ?? plan.createdAt.toISOString().slice(0, 10);
-    const end = plan.targetDate ?? addDays(start, plan.totalWeeks * 7 - 1);
-    if (date < start || date > end) return [];
+    if (!coversDate(plan, date)) return [];
     return plan.programming.sessions.filter(s => s.date === date && s.sport === sport)
       .map(session => ({ planId: plan.id, sessionId: session.id.toLowerCase(), session }));
   });

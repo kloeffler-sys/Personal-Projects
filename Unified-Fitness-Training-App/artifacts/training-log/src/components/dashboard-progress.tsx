@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { ChartCarousel } from "@/components/chart-carousel"
 import { milesToMeters, usesMeters } from "@workspace/planning"
 import { Link } from "wouter"
@@ -13,7 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { sportColor } from "@/lib/calendar-categories"
 import { chartLabels, glanceStats, statLabels, type DashboardModality, type GlanceStat } from "@/lib/dashboard-settings"
 import { activityRange, dashboardProgress, type GlanceTotals } from "@/lib/dashboard-activities"
-import { localDateInput, trainingDate } from "@/lib/training"
+import { useToday } from "@/hooks/use-today"
+import { trainingDate } from "@/lib/training"
 import { chartStats, coverageNote, hasReading, sessionCount, statValue } from "@/lib/glance-stats"
 import { cn } from "@/lib/utils"
 import { sports } from "@/workout/shared"
@@ -21,20 +22,7 @@ import { sports } from "@/workout/shared"
 // Share the same three bounded queries between the charts and every summary
 // card, including the all-activity count when only one sport is displayed.
 export function useDashboardProgress() {
-  const [today, setToday] = useState(() => localDateInput())
-  useEffect(() => {
-    const update = () => setToday(localDateInput())
-    const tomorrow = trainingDate(today)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    tomorrow.setHours(0, 0, 0, 0)
-    const timer = window.setTimeout(update, Math.max(0, tomorrow.getTime() - Date.now()) + 100)
-    document.addEventListener("visibilitychange", update)
-    return () => {
-      window.clearTimeout(timer)
-      document.removeEventListener("visibilitychange", update)
-    }
-  }, [today])
-
+  const today = useToday()
   const range = activityRange(today)
   const runs = useListRuns(range, { query: { queryKey: getListRunsQueryKey(range), staleTime: 60_000 } })
   const lifts = useListLiftSessions(range, { query: { queryKey: getListLiftSessionsQueryKey(range), staleTime: 60_000 } })

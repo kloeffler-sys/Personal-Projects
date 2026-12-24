@@ -46,8 +46,8 @@ async function check(browser, width, height) {
       const issues = []
       const checks = document.querySelectorAll("html, body, main, [role=dialog], button, a[href], .fc-daygrid-event, .fc-daygrid-day-frame, input, select, textarea, [role=combobox]")
       for (const el of checks) {
-        // The wrapping label is the tap target for a native checkbox or radio.
-        const toggle = el.matches('input[type="checkbox"], input[type="radio"]')
+        // The wrapping label is the tap target for a checkbox, radio or switch.
+        const toggle = el.matches('input[type="checkbox"], input[type="radio"], button[role="switch"]')
         const target = toggle ? el.closest("label") ?? el : el
         const rect = target.getBoundingClientRect()
         if (!rect.width || !rect.height || el.closest('[aria-hidden=true], [inert]') || el.matches("input[type=file]")) continue
@@ -133,6 +133,14 @@ async function check(browser, width, height) {
   ] })
   await page.goto("/progress?tab=plans&new=1")
   await page.getByPlaceholder("Spring training").fill("Sample plan")
+  // The occupied personal slot queues a new plan. A new group plan can
+  // still start today, keeping both workouts on the dashboard.
+  const start = page.getByLabel("Start date", { exact: true })
+  const afterBase = new Date(Date.parse(date) + plan.totalWeeks * 7 * 86400000).toISOString().slice(0, 10)
+  assert.equal(await start.inputValue(), afterBase)
+  await page.getByText("Starts the day after Spring base ends.").waitFor()
+  await page.getByRole("switch", { name: "This plan is for a group" }).click()
+  assert.equal(await start.inputValue(), date)
   await layout("Plan goal")
   await button("Endurance").click()
   await button("Phases & volume").click()
@@ -170,12 +178,13 @@ async function check(browser, width, height) {
   // Narrow the saved window so the dashboard still checks an unscheduled tomorrow.
   await button("Day by day").click()
   await button("Finish Scheduling").click()
-  await page.waitForURL("**/progress?tab=plans")
+  await page.waitForURL("**/progress?tab=plans&view=active&plan=" + createdId)
   const plans = await page.request.get("/api/plans")
   assert(plans.ok())
   const created = (await plans.json()).filter(p => p.id !== id)
   assert.equal(created.length, 1, "Save day and Finish Scheduling must create only one new plan")
   assert.equal(created[0].id, createdId)
+  assert.equal(created[0].forGroup, true)
   assert.equal(created[0].programming.interval, "day")
   assert.deepEqual(created[0].programming.sessions.map(s => s.date), [date])
   assert.equal(created[0].programming.sessions[0].templateId, legs.id)
