@@ -1,4 +1,5 @@
 import {
+  bestTrack, formatTrack, trackMeasure, trackEvent, type TrackResult,
   benchmarks, bestPerformance, exerciseKey, metricInfo, metricsFor, mileMeters, swimPaceSeconds,
   type GoalMatch, type Measure, type Performance, type WorkoutType,
 } from "@workspace/planning"
@@ -61,7 +62,7 @@ export function recordRows(sport: WorkoutType, goals: readonly Goal[], results: 
     if (sport === "skiing") add({ sport, metric, activityDetail: "ski-erg" })
     if (sport === "hiking") add({ sport, metric, activityDetail: "ruck" })
   }
-  for (const b of benchmarks) add({ sport: b.sport, metric: "time", activityDetail: b.activityDetail, distanceMeters: b.meters })
+  for (const b of benchmarks) if (b.sport !== "track") add({ sport: b.sport, metric: "time", activityDetail: b.activityDetail, distanceMeters: b.meters })
   for (const m of [...goals, ...results]) add(m)
 
   const general: RecordRow[] = [], timed: RecordRow[] = []
@@ -92,4 +93,19 @@ export function fastestSession(entries: readonly Performance[], sport: WorkoutTy
     : sport === "swimming" ? formatWorkoutDuration(swimPaceSeconds(mph, entry.distanceUnit)) + (entry.distanceUnit === "m" ? " /100 m" : " /100 yd")
     : mph.toFixed(2) + " mph"
   return { entry, value, label: sport === "rowing" || sport === "swimming" ? "Best average pace" : "Best average speed" }
+}
+
+// Compare once per event with the log as it was before this save. A first
+// measured attempt establishes a baseline and is not an improvement yet.
+export function improvedEvents(results: readonly TrackResult[], previous: readonly Performance[], today: string) {
+  const improvements: string[] = []
+  for (const result of bestTrack(results)) {
+    const measure = trackMeasure(result.event)
+    const prior = bestPerformance(measure, previous, today)
+    if (!prior) continue
+    if (metricInfo[measure.metric].direction === "lower" ? result.value < prior.value : result.value > prior.value) {
+      improvements.push(trackEvent(result.event)!.label + " " + formatTrack(result.event, result.value))
+    }
+  }
+  return improvements
 }

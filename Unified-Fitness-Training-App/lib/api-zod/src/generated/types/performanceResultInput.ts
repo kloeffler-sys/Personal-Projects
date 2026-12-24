@@ -7,8 +7,10 @@
  */
 import type { MeasureFields } from './measureFields';
 import type { PerformanceValue } from './performanceValue';
+import type { TrackTiming } from './trackTiming';
 
 export type PerformanceResultInput = MeasureFields & ({
+  timing?: TrackTiming | null;
   value: PerformanceValue;
   /** YYYY-MM-DD, no later than today */
   date: string;

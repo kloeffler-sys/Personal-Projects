@@ -172,6 +172,23 @@ export async function testUpgrade(t, pool) {
     await pool.query("DELETE FROM users WHERE id=$1", [user]);
     assert.deepEqual(await rows("training_plans"), original);
   });
+
+  await t.test("0015 upgrades hand-added results twice without changing them or existing goals", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0015_track_results.sql", import.meta.url), "utf8");
+    const rows = async table => (await pool.query("SELECT * FROM " + table + " ORDER BY id")).rows;
+    const goals = await rows("goals");
+    const manual = await rows("performance_results");
+    assert.ok(goals.length && manual.length);
+    const expected = manual.map(row => ({ ...row, training_activity_id: null, order_index: null, timing: null }));
+    for (let i = 0; i < 2; i++) {
+      await pool.query(sql);
+      assert.deepEqual(await rows("goals"), goals);
+      assert.deepEqual(await rows("performance_results"), expected);
+    }
+    await assert.rejects(pool.query("UPDATE performance_results SET timing='automatic'"), { code: "23514" });
+    const index = await pool.query("SELECT to_regclass('performance_results_training_activity_id_idx') AS name");
+    assert.ok(index.rows[0].name);
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {

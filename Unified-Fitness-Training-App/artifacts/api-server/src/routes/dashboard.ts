@@ -2,13 +2,15 @@ import { Router, type IRouter } from "express";
 import { desc, eq, gte, lte, and } from "drizzle-orm";
 import { db, runsTable, liftSessionsTable, exercisesTable, liftSetsTable, trainingActivitiesTable } from "@workspace/db";
 import { GetRunStatsQueryParams, GetLiftStatsQueryParams } from "@workspace/api-zod";
-import { activityLabel, formatActivityDistance, stairStats } from "@workspace/planning";
+import { activityLabel, formatActivityDistance, stairStats, trackSummary, type TrackResult } from "@workspace/planning";
+import { loadTrackResults } from "../lib/track-results";
 
 const router: IRouter = Router();
 
-function recentActivityLabel(activity: typeof trainingActivitiesTable.$inferSelect) {
+function recentActivityLabel(activity: typeof trainingActivitiesTable.$inferSelect, attempts: TrackResult[] = []) {
   const { activityType, activityDetail, distanceMiles, carriedWeightLbs } = activity;
   const name = activityLabel(activityType, activity);
+  if (activityType === "track") return trackSummary(attempts, 2) || name;
   if (["sports", "sauna", "conditioning", "mobility"].includes(activityType)) return name;
   const stats = activityType === "stairmaster" ? stairStats(activity) : [];
   if (!stats.length && Number(distanceMiles) > 0) {
@@ -152,13 +154,15 @@ router.get("/dashboard", async (req, res): Promise<void> => {
     detail: s.notes ?? null,
   }));
 
-  const trainingActivityItems = allTrainingActivities.slice(0, 20).map(activity => ({
+  const recent = allTrainingActivities.slice(0, 20);
+  const attempts = await loadTrackResults(req.userId, recent);
+  const trainingActivityItems = recent.map(activity => ({
     id: activity.id,
     type: "activity" as const,
     date: activity.date,
     createdAt: activity.createdAt,
-    durationSeconds: activity.durationSeconds ?? activity.durationMinutes * 60,
-    summary: recentActivityLabel(activity),
+    durationSeconds: activity.durationSeconds ?? (activity.durationMinutes ? activity.durationMinutes * 60 : null),
+    summary: recentActivityLabel(activity, attempts.get(activity.id)),
     detail: activity.notes ?? null,
   }));
 

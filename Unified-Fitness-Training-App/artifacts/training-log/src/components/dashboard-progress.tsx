@@ -101,15 +101,17 @@ function ProgressCard({ modality, progress }: { modality: DashboardModality; pro
   const query = progress.queryFor(modality)
   const stats = chartStats(modality, total)
   const [choice, setChoice] = useState(glanceStats[modality].bars)
-  const selected = stats.includes(choice) && hasReading(choice, total) ? choice : "seconds"
+  const selected = stats.includes(choice) && hasReading(choice, total) ? choice : stats.includes("seconds") ? "seconds" : stats[0]
   const title = label + " " + statLabels[selected].toLowerCase()
   // Scale only the chart coordinates. Totals and tooltips keep exact seconds.
   const minutes = selected === "seconds" && days.some(day => day.seconds >= 60)
   const meters = selected === "miles" && usesMeters(modality)
   const points = days.map(day => ({
     date: day.date,
-    value: !hasReading(selected, day) ? null : meters ? milesToMeters(day.miles) : day[selected] / (minutes ? 60 : 1),
-    detail: [...stats.map(stat => hasReading(stat, day) ? statValue(stat, day, modality) : coverageNote(stat, day)), sessionCount(day.sessions)].join(" · "),
+    value: !hasReading(selected, day) || (modality === "track" && selected === "seconds" && !day.seconds)
+      ? null : meters ? milesToMeters(day.miles) : day[selected] / (minutes ? 60 : 1),
+    detail: [...stats.filter(stat => modality !== "track" || stat !== "seconds" || day.seconds > 0)
+      .map(stat => hasReading(stat, day) ? statValue(stat, day, modality) : coverageNote(stat, day)), sessionCount(day.sessions)].join(" · "),
   }))
   const description = points.map(point => fullDay(point.date) + " · " + point.detail).join(". ")
 
@@ -134,7 +136,7 @@ function ProgressCard({ modality, progress }: { modality: DashboardModality; pro
                 <XAxis dataKey="date" tickFormatter={weekday} interval={0} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false}
                   allowDecimals={minutes || (selected === "miles" && !meters) || selected === "volume"}
-                  tickFormatter={value => formatAxis(value, selected, minutes, meters)} width={selected === "floors" || selected === "steps" ? 78 : 64} />
+                  tickFormatter={value => formatAxis(value, selected, minutes, meters)} width={["floors", "steps", "results"].includes(selected) ? 78 : 64} />
                 <Tooltip filterNull={false} cursor={{ fill: "hsl(var(--muted))" }} content={({ active, label }) => {
                   const day = points.find(point => point.date === label)
                   if (!active || !day) return null

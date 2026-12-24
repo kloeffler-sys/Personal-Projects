@@ -75,6 +75,9 @@ type DeviceMatch = Pick<DeviceSession, "sport" | "sportType" | "activityDetail">
 export function deviceSport(label: string, subSport = ""): DeviceMatch {
   const parent = key(label)
   const sub = key(subSport)
+  // A provider's track workout is still a run. A FIT "track" modifier
+  // alone must not override another parent sport such as cycling.
+  if (parent === "track" || parent === "trackworkout") return { sport: "run" }
   // FIT's ice, field and match modifiers have no meaning by themselves.
   if (parent === "hockey") {
     if (sub === "ice" || sub === "field") return { sport: "sports", sportType: sub === "ice" ? "ice-hockey" : "field-hockey" }

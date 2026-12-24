@@ -1,4 +1,4 @@
-import { benchmarkLabel, exerciseKey, metricInfo, mileMeters, type Measure } from "@workspace/planning"
+import { formatTrack, trackEvent, benchmarkLabel, exerciseKey, metricInfo, mileMeters, type Measure } from "@workspace/planning"
 
 export function sameMeasure(a: Measure, b: Measure) {
   return a.sport === b.sport && a.metric === b.metric &&
@@ -21,6 +21,7 @@ export function naturalUnit(m: Measure) {
 export const unitMeters = { mi: mileMeters, yd: 0.9144, m: 1 }
 
 export function formatValue(m: Measure, value: number, targetValue?: number) {
+  if (m.sport === "track") return formatTrack(trackEvent(m.activityDetail)!.key,value)
   if (m.metric === "weight" && targetValue === 0) return num(value) + (value === 1 ? " rep" : " reps")
   const {unit} = metricInfo[m.metric]
   if (unit === "sec") return formatClock(value)
@@ -35,6 +36,7 @@ export function formatValue(m: Measure, value: number, targetValue?: number) {
 }
 
 export function measureTitle(m: Measure) {
+  if (m.sport === "track") return benchmarkLabel(m)
   const prefix = m.activityDetail === "ski-erg" ? "SkiErg " : m.activityDetail === "ruck" ? "Ruck " : ""
   if (m.metric === "weight") return m.exerciseName?.trim() || "Strength"
   if (m.metric === "time") return prefix + benchmarkLabel(m)
@@ -48,11 +50,13 @@ export function goalTitle(goal: Measure & {targetValue: number}) {
   if (goal.metric === "weight" && !goal.targetValue) return name + " × " + goal.reps + (goal.reps === 1 ? " rep" : " reps")
   const reps = goal.metric === "weight" && (goal.reps ?? 1) > 1 ? " × " + goal.reps : ""
   const join = metricInfo[goal.metric].direction === "lower" ? " under " : " "
-  return name + join + formatValue(goal, goal.targetValue) + reps
+  const formatted = formatValue(goal, goal.targetValue)
+  const target = goal.sport === "track" && formatted.endsWith(" s") ? parseFloat(formatted) + " s" : formatted
+  return name + join + target + reps
 }
 
 export function paceLabel(m: Measure, value: number) {
-  if (m.metric !== "time" || !m.distanceMeters || !(value > 0)) return ""
+  if (m.sport === "track" || m.metric !== "time" || !m.distanceMeters || !(value > 0)) return ""
   const speed = m.distanceMeters / value
   if (m.sport === "cycling") return (speed * 3600 / mileMeters).toFixed(1) + " mph"
   const unit = naturalUnit(m)

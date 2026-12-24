@@ -7,7 +7,7 @@
  */
 
 /**
- * Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.
+ * Positive value except zero pounds for bodyweight. Track uses seconds to thousandths, centimeters, RSI or whole watts. Other times use hundredths.
  * @minimum 0
  * @maximum 999999999.999
  */

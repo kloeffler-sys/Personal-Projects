@@ -6,7 +6,7 @@ export type ActivityType = TrainingActivity["activityType"]
 type Logs = {
   runs: Pick<Run, "date" | "distanceMiles" | "durationSeconds">[]
   lifts: Pick<LiftSession, "date" | "totalTonnage" | "durationSeconds">[]
-  activities: Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles" | "floorsClimbed" | "stepsClimbed">[]
+  activities: Pick<TrainingActivity, "date" | "activityType" | "durationSeconds" | "durationMinutes" | "distanceMiles" | "floorsClimbed" | "stepsClimbed" | "results">[]
 }
 
 function shiftDay(day: string, offset: number) {
@@ -26,7 +26,7 @@ export function activityRange(today = localDateInput(), weeks?: number) {
 }
 
 function emptyTotals() {
-  return { sessions: 0, seconds: 0, volume: 0, miles: 0, floors: 0, steps: 0, recorded: { miles: 0, floors: 0, steps: 0 } }
+  return { sessions: 0, seconds: 0, results: 0, volume: 0, miles: 0, floors: 0, steps: 0, recorded: { miles: 0, floors: 0, steps: 0 } }
 }
 
 export type GlanceTotals = ReturnType<typeof emptyTotals>
@@ -34,6 +34,7 @@ export type GlanceTotals = ReturnType<typeof emptyTotals>
 type Readings = {
   seconds: number
   volume?: number
+  results?: number
   miles?: number | null
   floors?: number | null
   steps?: number | null
@@ -43,6 +44,7 @@ function accumulate(total: GlanceTotals, readings: Readings) {
   total.sessions++
   total.seconds += readings.seconds
   total.volume += readings.volume ?? 0
+  total.results += readings.results ?? 0
   for (const stat of ["miles", "floors", "steps"] as const) {
     const value = readings[stat]
     if (value == null || value <= 0) continue
@@ -80,6 +82,7 @@ export function dashboardProgress({ runs, lifts, activities }: Logs, today = loc
   for (const activity of activities) {
     record(activity.activityType, activity.date, {
       seconds: activity.durationSeconds ?? activity.durationMinutes * 60,
+      results: activity.activityType === "track" ? activity.results?.length : undefined,
       miles: activity.distanceMiles,
       floors: activity.floorsClimbed,
       steps: activity.stepsClimbed,

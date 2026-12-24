@@ -1,3 +1,4 @@
+import { bestPerformance, formatTrack, trackEvents, trackGroups, trackMeasure, trackSpeed } from "@workspace/planning"
 import { ArrowUpRight, ChevronDown, Pencil, Target, Trophy } from "lucide-react"
 import { Link } from "wouter"
 import { defaultMeasure, formatActivityDistance, mileMeters, sportNames, type GoalMatch, type Measure, type Performance, type WorkoutType } from "@workspace/planning"
@@ -185,4 +186,59 @@ export function HandResults({ results, sport, edit }: { results: PerformanceResu
       <Pencil aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </button>)}
   </details>
+}
+
+export function TrackRecords({data,today,edit}: {data: PerformanceData; today: string; edit: Edit}) {
+  const entries = data.performances.filter(p => p.sport === "track" && p.date <= today)
+  return <div className="space-y-4">
+    <p className="text-xs text-muted-foreground">Mile and longer are under Run.</p>
+    {!entries.length && <p className="rounded-xl border p-4 text-sm">Log your first event or add a past result to see your records here.</p>}
+    {trackGroups.map(group => {
+      const events = trackEvents.filter(e => e.group === group && entries.some(p => p.activityDetail === e.key))
+      if (!events.length) return null
+      return <section key={group} className="space-y-2">
+        <h3 className="font-semibold">{group}</h3>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {events.map(({key,label}) => {
+            const measure = trackMeasure(key)
+            const goal = data.goals.find(g => g.sport === "track" && g.activityDetail === key && !g.reached)
+            const recent = entries.filter(p => p.activityDetail === key).sort((a,b) => b.date.localeCompare(a.date))
+            const best = bestPerformance(measure, recent, today)
+            if (!best) return null
+            const gate = best.timing === "hand" && bestPerformance(measure,recent.filter(p => p.timing === "gates"),today)
+            const speed = trackSpeed(key,best.value)
+            return <article key={key} data-testid={"record-" + key} className="min-w-0 self-start rounded-2xl border bg-card px-4 pt-3">
+              <details className="group">
+                <summary className="cursor-pointer list-none space-y-1 pb-2 [&::-webkit-details-marker]:hidden">
+                  <span className="flex items-center gap-2">
+                    <span className="mr-auto font-semibold">{label}</span>
+                    <span className="font-mono font-bold text-earned-gold">{formatTrack(key,best.value)}</span>
+                    <ChevronDown className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" aria-hidden />
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {shortDate(best.date)} · {recent.length} {recent.length === 1 ? "result" : "results"}
+                    {best.timing && (best.timing === "hand" ? " · Hand timed" : " · Gates")}
+                    {best.source === "result" && " · Added by hand"}
+                  </span>
+                  {speed && <span className="block text-sm tabular-nums">{key === "fly-10m" ? "Top speed" : "Average speed"} {speed}</span>}
+                  {gate && <span className="block text-sm tabular-nums">Best gate time {formatTrack(key,gate.value)}</span>}
+                </summary>
+                <div className="divide-y border-t text-sm">
+                  {recent.slice(0,10).map((p,i) => <SourceLink key={i} source={p} results={data.results} edit={edit}
+                    className="flex min-h-11 w-full items-center justify-between gap-1 text-left hover:bg-muted">
+                    <span>{shortDate(p.date)}{p.source === "result" && <span className="block text-xs text-action-selected">Added by hand</span>}</span>
+                    <span className="text-right font-mono">{formatTrack(key,p.value!)}
+                      {p.timing && <span className="block font-sans text-xs text-muted-foreground">{p.timing === "hand" ? "Hand timed" : "Gates"}</span>}
+                    </span>
+                    <ArrowUpRight className="size-4 text-action-selected" />
+                  </SourceLink>)}
+                </div>
+              </details>
+              <div className="flex justify-end border-t"><GoalAction measure={measure} goal={goal} edit={edit}/></div>
+            </article>
+          })}
+        </div>
+      </section>
+    })}
+  </div>
 }

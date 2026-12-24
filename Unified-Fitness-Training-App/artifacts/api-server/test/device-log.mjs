@@ -33,6 +33,15 @@ export async function testDeviceLog(t, { pool, api }) {
       user, date(day), duration, miles))[0].id;
   try {
     await testImportedSwims(t, { query, me, log, date, save });
+    await t.test("an explicit Track & Jumps watch review keeps time but imports no distance or results", async () => {
+      const unknown = log(30, { sport: null, sportLabel: "Other", durationSeconds: 93 });
+      assert.equal(await save(unknown, "coros"), "review");
+      const [pending] = await listDeviceReviews(me, "coros");
+      assert.equal(await resolve(pending.id, { action: "add", sport: "track" }, "coros"), undefined);
+      const [saved] = await query("SELECT * FROM training_activities WHERE user_id=$1 AND activity_type='track'", me);
+      assert.deepEqual([saved.duration_seconds, saved.duration_minutes, saved.distance_miles, saved.activity_detail], [93, 2, null, null]);
+      assert.deepEqual(await query("SELECT id FROM performance_results WHERE training_activity_id=$1", saved.id), []);
+    });
     await t.test("watch imports keep edits, remember deletion, and do not repeat a manual or file import", async () => {
       const recorded = log(1);
       assert.equal(await save(recorded), "imported");

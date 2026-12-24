@@ -9,6 +9,7 @@ export function sessionCount(count: number) {
 
 export function chartStats(modality: DashboardModality, total: GlanceTotals) {
   return glanceStats[modality].stats.filter(stat => {
+    if (modality === "track" && stat === "seconds") return total.seconds > 0
     if (stat === "steps") return total.recorded.steps > 0
     if (stat === "floors") return total.recorded.floors > 0 || total.recorded.steps === 0
     return true
@@ -16,11 +17,11 @@ export function chartStats(modality: DashboardModality, total: GlanceTotals) {
 }
 
 export function hasReading(stat: GlanceStat, total: GlanceTotals) {
-  return stat === "seconds" || stat === "volume" || total.recorded[stat] > 0
+  return stat === "seconds" || stat === "volume" || stat === "results" || total.recorded[stat] > 0
 }
 
 export function coverageNote(stat: GlanceStat, total: GlanceTotals) {
-  if (stat === "seconds" || stat === "volume") return
+  if (stat === "seconds" || stat === "volume" || stat === "results") return
   const count = total.recorded[stat]
   if (!count) return "No " + statLabels[stat].toLowerCase() + " logged"
   if (count < total.sessions) return statLabels[stat] + " in " + count + " of " + sessionCount(total.sessions)
@@ -38,7 +39,7 @@ export function statValue(stat: GlanceStat, total: GlanceTotals, modality: Dashb
 }
 
 export function summaryText(modality: DashboardModality, total: GlanceTotals) {
-  const [main, ...extras] = glanceStats[modality].stats.filter(stat => hasReading(stat, total))
+  const [main, ...extras] = chartStats(modality, total).filter(stat => hasReading(stat, total))
   const detail = extras.map(stat => statValue(stat, total, modality))
   detail.push(sessionCount(total.sessions))
   return { value: statValue(main, total, modality), detail: detail.join(" · ") }

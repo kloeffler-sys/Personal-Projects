@@ -471,3 +471,22 @@ Source saves update copies inside the same transaction, keeping past sessions, r
 | Join | ![Join in dark mode](docs/screenshots/share-plans/join-dark.png) | ![Join in light mode](docs/screenshots/share-plans/join-light.png) |
 | Followed plan | ![Followed plan in dark mode](docs/screenshots/share-plans/followed-dark.png) | ![Followed plan in light mode](docs/screenshots/share-plans/followed-light.png) |
 | Following | ![Following in dark mode](docs/screenshots/share-plans/following-dark.png) | ![Following in light mode](docs/screenshots/share-plans/following-light.png) |
+
+## December 23, 2026 · Log sprints, track times, jumps and power
+
+Track & Jumps uses 19 distinct event keys. Log up to 100 attempts in order, mark timing, review the fastest gate time and set event goals. A result can stand alone in PRs or belong to one workout. Logged attempts appear in the calendar, workout history, weekly summaries and progress charts without changing run mileage. Repeating a session starts with blank attempts. A missing duration is allowed when there is at least one result.
+
+Apply `0015_track_results.sql` after backing up and before running this version. Watches still treat track runs as runs. Import review supports a manual change to Track & Jumps to record attempts later.
+
+### Verification
+
+- Ran the frozen install, production build, test suite in Chicago, UTC and Auckland, and isolated PostgreSQL tests. Covered conversions, event matching, stored precision, retried saves, rollback, ownership, editing dates and attempts, migration replay and separation from distance records.
+- Used synthetic workouts in Chrome and WebKit at phone and desktop widths in both themes. Checked a 28.5 in vertical jump, hand timing vs gates, a 1:58.42 800 m, a combined goals and PR toast, deleting the fastest attempt and adding a past 100 m by hand.
+- Checked timer drafts across reload, attempts and order on edit, history search, repeats and starting a planned workout. Verified one-day and two-day trends, results in At a glance and calendar details without an invented duration. Compared the requested plum `#8F6A8A` beside Skiing in light and dark mode.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Log | ![Log in dark mode](docs/screenshots/track-jumps/log-dark.png) | ![Log in light mode](docs/screenshots/track-jumps/log-light.png) |
+| Calendar | ![Calendar in dark mode](docs/screenshots/track-jumps/calendar-dark.png) | ![Calendar in light mode](docs/screenshots/track-jumps/calendar-light.png) |
+| Records | ![Records in dark mode](docs/screenshots/track-jumps/prs-dark.png) | ![Records in light mode](docs/screenshots/track-jumps/prs-light.png) |
+| Goals | ![Goals in dark mode](docs/screenshots/track-jumps/goal-dark.png) | ![Goals in light mode](docs/screenshots/track-jumps/goal-light.png) |

@@ -12,16 +12,17 @@ type Edit = (editor: Editor) => void
 
 function bestLine(goal: Goal, gap: number | null) {
   if (!goal.best || gap == null) {
-    const label = goal.metric === "time" ? benchmarkLabel(goal) : goal.metric === "weight" ? measureTitle(goal) + " set"
+    const label = goal.sport === "track" || goal.metric === "time" ? benchmarkLabel(goal) : goal.metric === "weight" ? measureTitle(goal) + " set"
       : goal.activityDetail === "ruck" ? "ruck" : goal.activityDetail === "ski-erg" ? "SkiErg session"
       : goal.sport === "run" ? "run" : sportNames[goal.sport] + " session"
     return <span className="text-muted-foreground">No {label} logged yet</span>
   }
-  const remaining = metricInfo[goal.metric].unit === "sec" && gap < 60
+  const remaining = goal.sport !== "track" && metricInfo[goal.metric].unit === "sec" && gap < 60
     ? Number(gap.toFixed(2)) + (gap === 1 ? " second" : " seconds")
     : formatValue(goal, gap, goal.targetValue)
   return <>
     Best <span className="font-medium">{formatValue(goal, goal.best.value, goal.targetValue)}</span>
+    {goal.best.timing && <span> · {goal.best.timing === "hand" ? "Hand timed" : "Gates"}</span> }
     <span className="text-muted-foreground"> · </span>
     <span className="font-semibold text-action-selected">{remaining} to go</span>
   </>
@@ -106,6 +107,9 @@ export function GoalList({ goals, lifts, today, edit }: {
             <span className="block font-semibold text-earned-gold">{goalTitle(goal)}</span>
             <span className="block text-sm tabular-nums">
               {formatValue(goal, goal.reached!.value, goal.targetValue)} <span className="text-muted-foreground">· {shortDate(goal.reached!.date)}</span>
+              {goal.reached!.timing && <span className="inline-block text-muted-foreground">
+                {goal.reached!.timing === "hand" ? " · Hand timed" : " · Gates"}
+              </span>}
             </span>
           </span>
         </button>

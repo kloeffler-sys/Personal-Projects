@@ -9,8 +9,14 @@ import type { ActivityDetail } from './activityDetail';
 import type { SportSession } from './sportSession';
 import type { SportType } from './sportType';
 import type { SwimDistanceUnit } from './swimDistanceUnit';
+import type { TrackResult } from './trackResult';
 
 export interface CalendarActivity {
+  /**
+     * Ordered attempts for Track & Jumps. Empty for other activities.
+     * @maxItems 100
+     */
+  results: TrackResult[];
   id: number;
   activityType: string;
   activityDetail?: ActivityDetail | null;

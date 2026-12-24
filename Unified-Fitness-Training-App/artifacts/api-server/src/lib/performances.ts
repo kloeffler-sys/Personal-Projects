@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte } from "drizzle-orm";
 import {
   db, exercisesTable, liftSessionsTable as lifts, liftSetsTable as sets,
   performanceResultsTable as results, runsTable as runs, trainingActivitiesTable as activities,
@@ -18,9 +18,10 @@ export function performanceDay(input: unknown) {
 }
 
 // The same owner and local-day filters apply to manual history, goals and PRs.
-export function readResults(userId: number, today: string, sports?: WorkoutType[]) {
+export function readResults(userId: number, today: string, sports?: WorkoutType[], includeSessions = false) {
   return db.select().from(results).where(and(
     eq(results.userId, userId), lte(results.date, today), sports && inArray(results.sport, sports),
+    includeSessions ? undefined : isNull(results.trainingActivityId),
   )).orderBy(desc(results.date), desc(results.createdAt), desc(results.id));
 }
 
@@ -72,9 +73,11 @@ export function readLiftSets(userId: number, today: string) {
 // many goals or benchmarks the athlete has.
 export async function loadPerformances(userId: number, today: string, sports: WorkoutType[] = goalSports): Promise<Performance[]> {
   if (!sports.length) return [];
-  const timed = sports.filter(sport => sport !== "strength" && sport !== "run");
-  const [manual, runs, lifts, activities] = await Promise.all([
-    readResults(userId, today, sports),
+  // Track records are individual attempts. The containing session is never
+  // another performance, even when a duration was logged for the workout.
+  const timed = sports.filter(sport => sport !== "strength" && sport !== "run" && sport !== "track");
+  const [recorded, runs, lifts, activities] = await Promise.all([
+    readResults(userId, today, sports, true),
     sports.includes("run") ? runEntries(userId, today) : [],
     sports.includes("strength") ? readLiftSets(userId, today) : [],
     timed.length ? activityEntries(userId, today, timed) : [],
@@ -85,8 +88,9 @@ export async function loadPerformances(userId: number, today: string, sports: Wo
     ...lifts.map(({ createdAt, weight, ...set }): Performance => ({
       ...set, source: "lift", sport: "strength", weight: Number(weight),
     })),
-    ...manual.map(({ id, userId, createdAt, updatedAt, notes, ...entry }): Performance => ({
-      ...entry, source: "result", sourceId: id,
+    ...recorded.map(({ id, userId, createdAt, updatedAt, notes, trainingActivityId, orderIndex, timing, ...entry }): Performance => ({
+      ...entry, ...(entry.sport === "track" && { timing }),
+      source: trainingActivityId == null ? "result" : "activity", sourceId: trainingActivityId ?? id,
     })),
   ];
 }

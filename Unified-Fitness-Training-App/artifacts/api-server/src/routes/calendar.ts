@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { db, runsTable, liftSessionsTable, trainingActivitiesTable } from "@workspace/db";
 import type { CalendarDay } from "@workspace/api-zod";
+import { loadTrackResults } from "../lib/track-results";
 
 const router: IRouter = Router();
 
@@ -92,12 +93,14 @@ router.get("/calendar", async (req, res): Promise<void> => {
     });
   }
 
+  const attempts = await loadTrackResults(req.userId, trainingActivities);
   for (const activity of trainingActivities) {
     const d = activity.date;
     ensureDay(d);
     dayMap[d]!.totalActivityMinutes += activity.durationMinutes;
     dayMap[d]!.activities.push({
       id: activity.id,
+      results: attempts.get(activity.id) ?? [],
       durationSeconds: activity.durationSeconds,
       activityType: activity.activityType,
       activityDetail: activity.activityDetail,

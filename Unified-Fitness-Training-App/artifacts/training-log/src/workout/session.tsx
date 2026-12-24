@@ -12,15 +12,15 @@ import { CarriedWeight } from "@/components/carried-weight"
 import { CompetitionField } from "@/components/competition-field"
 import { SportsFields } from "@/components/sports-fields"
 import { StairFields } from "@/components/stair-fields"
+import { TrackResults } from "@/components/track-results"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { useToast } from "@/hooks/use-toast"
 import { linkAfterSave } from "@/lib/plans"
 import { sportColor } from "@/lib/calendar-categories"
 import { hasActivityDistance, swimUnit } from "@/lib/edit-session"
-import { checkReached } from "@/lib/goal-notice"
+import { confirmWorkout } from "@/lib/goal-notice"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { cn, formatTonnage } from "@/lib/utils"
 import { changeWorkoutDetail, changeWorkoutSportDetails, finishIssue, finishPayload, toggleTimer, totals, type Workout } from "./model"
@@ -32,6 +32,7 @@ import { StrengthLog } from "./strength"
 type Props = { workout: Workout; update: (next: Workout) => void }
 
 function ActivityFields({ workout, update }: Props) {
+  if (workout.sport === "track") return <TrackResults value={workout.results} onChange={results => update({ ...workout, results })} />
   if (workout.sport === "stairmaster") return <StairFields value={workout} onChange={next => update({ ...workout, ...next })} />
   if (workout.sport === "sports") return <SportsFields value={workout} onChange={next => update(changeWorkoutSportDetails(workout, next))} />
   return <>
@@ -115,7 +116,6 @@ export function ActiveSession({ workout }: { workout: Workout }) {
   }, [workout, update, recent.isPending, recent.isFetching, recent.data])
   const [, navigate] = useLocation()
   const requestedStart = useSearch()
-  const { toast } = useToast()
   const client = useQueryClient()
   const [dialog, setDialog] = useState<"finish" | "discard" | null>(null)
   const [saving, setSaving] = useState(false)
@@ -152,10 +152,10 @@ export function ActiveSession({ workout }: { workout: Workout }) {
       const target = workout.planId && workout.sessionId ? { planId: workout.planId, sessionId: workout.sessionId } : undefined
       const linkWarning = await linkAfterSave(target, payload.kind === "strength" ? "lift" : payload.kind, saved.id)
       invalidateTraining(client)
-      checkReached(client, { source: payload.kind === "strength" ? "lift" : payload.kind, sourceId: saved.id })
       update(null)
       navigate(path, { replace: true })
-      toast({ variant: linkWarning ? "notice" : "default", duration: linkWarning ? 9000 : 2500, title: "Workout saved",
+      confirmWorkout(client, { source: payload.kind === "strength" ? "lift" : payload.kind, sourceId: saved.id }, saved, {
+        variant: linkWarning ? "notice" : "default", duration: linkWarning ? 9000 : 2500, title: "Workout saved",
         description: linkWarning ?? `${workout.name.trim() || label} added to your training history.` })
     } catch {
       setError("Couldn’t confirm the save. Your session is still here. Check your connection and try again.")

@@ -133,7 +133,7 @@ function QuickStart({ start }: { start: (source: Start) => void }) {
         <span>More</span>
       </button>
     </div>
-    <div id="more-activities" hidden={!expanded} className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+    <div id="more-activities" hidden={!expanded} className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7">
       {more.map(activity)}
     </div>
   </section>

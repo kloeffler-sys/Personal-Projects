@@ -9,8 +9,10 @@ import type { MeasureDetail } from './measureDetail';
 import type { MeasureMetric } from './measureMetric';
 import type { MeasureSport } from './measureSport';
 import type { PerformanceValue } from './performanceValue';
+import type { TrackTiming } from './trackTiming';
 
 export interface PerformanceResultUpdate {
+  timing?: TrackTiming | null;
   sport?: MeasureSport;
   metric?: MeasureMetric;
   activityDetail?: MeasureDetail | null;

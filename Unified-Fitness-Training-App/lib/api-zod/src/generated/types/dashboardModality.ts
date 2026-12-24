@@ -12,6 +12,7 @@ export type DashboardModality = typeof DashboardModality[keyof typeof DashboardM
 export const DashboardModality = {
   strength: 'strength',
   running: 'running',
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',

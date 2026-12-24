@@ -12,6 +12,7 @@ export type MeasureSport = typeof MeasureSport[keyof typeof MeasureSport];
 export const MeasureSport = {
   strength: 'strength',
   run: 'run',
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',

@@ -10,7 +10,7 @@ import type { MeasureMetric } from './measureMetric';
 import type { MeasureSport } from './measureSport';
 
 /**
- * Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.
+ * For track, activityDetail must be the event key and determines distanceMeters. Otherwise distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.
  */
 export interface MeasureFields {
   sport: MeasureSport;

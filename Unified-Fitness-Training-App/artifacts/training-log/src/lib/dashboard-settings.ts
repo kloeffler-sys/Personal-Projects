@@ -4,18 +4,19 @@ export type DashboardModality = TrainingProfile["favoriteModalities"][number]
 
 export const defaultCharts: DashboardModality[] = ["strength", "running"]
 export const chartLabels: Record<DashboardModality, string> = {
-  strength: "Lifting", running: "Running", cycling: "Cycling", swimming: "Swimming",
+  strength: "Lifting", running: "Running", track: "Track & Jumps", cycling: "Cycling", swimming: "Swimming",
   rowing: "Rowing", skiing: "Skiing", hiking: "Hike/Ruck", elliptical: "Elliptical", stairmaster: "StairMaster",
   conditioning: "Conditioning", sports: "Sports", mobility: "Mobility", sauna: "Sauna",
 }
 
-export const statLabels = { miles: "Distance", seconds: "Time", volume: "Volume", floors: "Floors", steps: "Steps" }
+export const statLabels = { miles: "Distance", seconds: "Time", volume: "Volume", floors: "Floors", steps: "Steps", results: "Results" }
 export type GlanceStat = keyof typeof statLabels
 
 // Stats are in summary priority order. The chart can start on a different stat.
 export const glanceStats: Record<DashboardModality, { stats: GlanceStat[]; bars: GlanceStat }> = {
   strength: { stats: ["volume"], bars: "volume" },
   running: { stats: ["miles", "seconds"], bars: "miles" },
+  track: { stats: ["results", "seconds"], bars: "results" },
   cycling: { stats: ["miles", "seconds"], bars: "seconds" },
   swimming: { stats: ["miles", "seconds"], bars: "seconds" },
   rowing: { stats: ["miles", "seconds"], bars: "seconds" },

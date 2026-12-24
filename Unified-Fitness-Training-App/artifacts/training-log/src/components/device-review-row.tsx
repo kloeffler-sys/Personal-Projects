@@ -54,6 +54,7 @@ export function DeviceReviewRow({ row, disabled, onChange, batch }: Props) {
         <SportsFields value={row} onChange={onChange} />
       </fieldset>}
       {row.sport === "strength" && <p className="text-xs text-muted-foreground">Strength imports include duration only. Sets and weights stay blank.</p>}
+      {row.sport === "track" && <p className="text-xs text-muted-foreground">Only the duration will be imported. Edit the saved activity to add results.</p>}
       {batch && row.sport === "run" && !miles && <p className="text-xs text-muted-foreground">A run needs a recorded distance that rounds to at least 0.01 mi.</p>}
       {batch?.possible && <p className="rounded-lg border p-2 text-xs text-foreground"><AlertTriangle aria-hidden className="mr-1.5 inline size-4" />A matching workout is already logged. Check this box only if it’s a separate activity.</p>}
     </>}

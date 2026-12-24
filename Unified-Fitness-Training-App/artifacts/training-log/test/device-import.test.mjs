@@ -12,6 +12,24 @@ const run = {
   durationSeconds: 1800, distanceMeters: 4828.032,
 }
 
+test("watch track runs stay runs unless the athlete selects Track & Jumps in review", async () => {
+  for (const label of ["Track", "Track Workout", "Track Run", "track_running", "trackRunning"]) {
+    assert.deepEqual(deviceSport(label), { sport: "run" })
+  }
+  assert.deepEqual(deviceSport("running", "track"), { sport: "run" })
+  assert.deepEqual(deviceSport("cycling", "track"), { sport: "cycling" })
+  for (const provider of ["garmin", "coros"]) {
+    const [row] = await reviewSessions(provider, [{ ...run, sportLabel: "Track Run" }], [])
+    assert.equal(logEntry(provider, row).kind, "run")
+    const changed = { ...row, sport: "track" }
+    assert.ok(canImport(changed))
+    assert.equal(storedMiles(changed), null)
+    const { kind, body } = logEntry(provider, changed)
+    assert.deepEqual([kind, body.activityType, body.durationSeconds, body.distanceMiles], ["activity", "track", 1800, null])
+    assert.equal(body.results, undefined)
+  }
+})
+
 test("sync duplicate candidates respect inclusive time, distance and known start tolerances", () => {
   const watch = { ...run, clientSessionId: null, distanceMiles: 10, notes: startMarker("garmin", run) }
   const matches = fields => matchesWorkout(watch, { ...watch, ...fields })

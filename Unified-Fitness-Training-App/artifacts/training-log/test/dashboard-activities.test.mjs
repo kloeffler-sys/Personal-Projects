@@ -8,7 +8,7 @@ const entry = (date, activityType, durationSeconds, durationMinutes = 1) =>
   ({ date, activityType, durationSeconds, durationMinutes })
 const run = (date, distanceMiles, durationSeconds) => ({ date, distanceMiles, durationSeconds })
 const lift = (date, totalTonnage, durationSeconds = null) => ({ date, totalTonnage, durationSeconds })
-const empty = { sessions: 0, seconds: 0, volume: 0, miles: 0, floors: 0, steps: 0, recorded: { miles: 0, floors: 0, steps: 0 } }
+const empty = { sessions: 0, seconds: 0, results: 0, volume: 0, miles: 0, floors: 0, steps: 0, recorded: { miles: 0, floors: 0, steps: 0 } }
 
 test("all dashboard activities have the expected summary priority and initial chart stat", () => {
   assert.deepEqual(Object.keys(glanceStats).sort(), Object.keys(chartLabels).sort())
@@ -27,13 +27,13 @@ test("all dashboard activities have the expected summary priority and initial ch
   assert.equal(statHint("sports"), "Time")
 })
 
-test("all thirteen charts show the past seven local dates with zeroes on rest days", () => {
+test("all fourteen charts show the past seven local dates with zeroes on rest days", () => {
   const today = "2026-12-16"
   const oldest = "2026-12-10"
   const earlier = "2026-12-09"
   const future = "2026-12-17"
   assert.deepEqual(activityRange(today), { dateFrom: oldest, dateTo: today })
-  const sports = ["cycling", "swimming", "rowing", "skiing", "hiking", "elliptical", "stairmaster", "conditioning", "sports", "mobility", "sauna"]
+  const sports = ["track", "cycling", "swimming", "rowing", "skiing", "hiking", "elliptical", "stairmaster", "conditioning", "sports", "mobility", "sauna"]
   const { byType, workouts } = dashboardProgress({
     runs: [run(earlier, 50, 15000), run(oldest, 3, 1440), run(today, 1, 510), run(future, 30, 14400)],
     lifts: [lift(earlier, 30000), lift(oldest, 1234), lift(today, 5600, 1801), lift(future, 13000)],
@@ -41,7 +41,7 @@ test("all thirteen charts show the past seven local dates with zeroes on rest da
       entry(earlier, type, 1200), entry(oldest, type, 75), entry(today, type, null, 32), entry(future, type, 1800),
     ]),
   }, today)
-  assert.equal(workouts, 26)
+  assert.equal(workouts, 28)
   assert.deepEqual(Object.keys(byType), ["strength", "running", ...sports])
   for (const [sport, summary] of Object.entries(byType)) {
     assert.equal(summary.total.sessions, 2)

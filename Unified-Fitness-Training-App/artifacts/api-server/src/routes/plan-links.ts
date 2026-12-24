@@ -7,6 +7,7 @@ import {
 } from "@workspace/db";
 import type { Programming, ScheduledWorkout, SessionOutcome } from "@workspace/planning";
 import { changePlanLink, type PlanAction } from "../lib/plan-links";
+import { loadTrackResults } from "../lib/track-results";
 
 const router = Router();
 const route = "/plans/:id/sessions/:sessionId";
@@ -40,6 +41,7 @@ export async function loadOutcomes(userId: number, planIds: number[]) {
     .leftJoin(lifts, and(eq(links.liftSessionId, lifts.id), eq(lifts.userId, userId)))
     .leftJoin(activities, and(eq(links.trainingActivityId, activities.id), eq(activities.userId, userId)))
     .where(inArray(links.planId, planIds));
+  const attempts = await loadTrackResults(userId, rows.flatMap(row => row.activity ?? []));
   for (const { planId, sessionId, status, run, lift, activity, skipReason, tonnage } of rows) {
     const key = planId + "/" + sessionId;
     if (status === "skipped") outcomes.set(key, { status, skipReason, workout: null });
@@ -50,7 +52,9 @@ export async function loadOutcomes(userId: number, planIds: number[]) {
       kind: "lift", workoutId: lift.id, date: lift.date, durationSeconds: lift.seconds, tonnage,
     } });
     else if (activity) outcomes.set(key, { status, skipReason: null, workout: {
-      kind: "activity", workoutId: activity.id, date: activity.date, durationSeconds: activity.seconds ?? activity.minutes * 60,
+      kind: "activity", workoutId: activity.id, date: activity.date,
+      durationSeconds: activity.seconds ?? (activity.minutes ? activity.minutes * 60 : null),
+      ...(activity.activityType === "track" && { results: attempts.get(activity.id) ?? [] }),
       activityType: activity.activityType, activityDetail: activity.activityDetail,
       ...(activity.distanceUnit && { distanceUnit: activity.distanceUnit }),
       distanceMiles: activity.miles == null ? null : Number(activity.miles),

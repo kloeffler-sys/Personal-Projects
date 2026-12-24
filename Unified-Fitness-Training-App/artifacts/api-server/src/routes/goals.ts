@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db, goalsTable as goals, performanceResultsTable as results } from "@workspace/db";
 import { goalInputSchema, goalProgress, resultInputSchema } from "@workspace/planning";
@@ -21,8 +21,12 @@ const missingResult = { error: "Result not found." };
 type Goal = typeof goals.$inferSelect;
 type Result = typeof results.$inferSelect;
 
-function publicResult({ userId, ...result }: Result) {
-  return result;
+function publicResult({ userId, trainingActivityId, orderIndex, timing, ...result }: Result) {
+  return result.sport === "track" ? { ...result, timing } : result;
+}
+
+function manualResult(userId: number, id: number) {
+  return and(eq(results.userId, userId), eq(results.id, id), isNull(results.trainingActivityId));
 }
 
 async function withProgress(userId: number, rows: Goal[], today: string) {
@@ -99,7 +103,7 @@ router.patch("/results/:id", async (req, res) => {
   const today = performanceDay(req.query.today);
   const id = idSchema.safeParse(req.params.id);
   if (!today || !id.success) return res.status(400).json(invalidResult);
-  const where = and(eq(results.userId, req.userId), eq(results.id, id.data));
+  const where = manualResult(req.userId, id.data);
   const saved = await db.transaction(async tx => {
     const [current] = await tx.select().from(results).where(where).for("update");
     if (!current) return null;
@@ -112,6 +116,8 @@ router.patch("/results/:id", async (req, res) => {
     const input = resultInputSchema.safeParse({
       ...current,
       ...(changedSport && { activityDetail: null }),
+      ...(changedSport && current.sport === "track" && { distanceMeters: null }),
+      ...((changedSport || changedMetric) && { timing: null }),
       ...(changedMetric && { distanceMeters: null, exerciseName: null, reps: null }),
       ...patch.data,
     });
@@ -128,7 +134,7 @@ router.delete("/results/:id", async (req, res) => {
   const id = idSchema.safeParse(req.params.id);
   if (!id.success) return res.status(400).json(invalidResult);
   const [removed] = await db.delete(results)
-    .where(and(eq(results.userId, req.userId), eq(results.id, id.data))).returning({ id: results.id });
+    .where(manualResult(req.userId, id.data)).returning({ id: results.id });
   if (!removed) return res.status(404).json(missingResult);
   return res.sendStatus(204);
 });

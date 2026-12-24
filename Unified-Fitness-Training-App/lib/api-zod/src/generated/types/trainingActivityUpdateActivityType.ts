@@ -10,6 +10,7 @@ export type TrainingActivityUpdateActivityType = typeof TrainingActivityUpdateAc
 
 
 export const TrainingActivityUpdateActivityType = {
+  track: 'track',
   cycling: 'cycling',
   swimming: 'swimming',
   rowing: 'rowing',

@@ -92,4 +92,6 @@ test("sync review sends only the classification and any missing distance", () =>
   }
   assert.equal(reviewAddition(run, "2.51").distanceMiles, 2.51)
   assert.equal(reviewAddition({ ...run, distanceMeters: 1000 }, "2.51").distanceMiles, undefined)
+  const track = reviewAddition({ ...row, sport: "track", distanceMeters: 1000 }, "2.51")
+  assert.deepEqual([track.action, track.sport, track.distanceMiles], ["add", "track", undefined])
 })

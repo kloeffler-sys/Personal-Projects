@@ -1,11 +1,11 @@
 import { getListTrainingActivitiesQueryKey, useListTrainingActivities } from "@workspace/api-client-react"
 import { formatActivityDistance } from "@workspace/planning"
 import { WeeklyVolume } from "@/components/weekly-volume"
+import { TrackProgress } from "@/components/track-progress"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { activityRange, type ActivityType } from "@/lib/dashboard-activities"
-import { chartLabels } from "@/lib/dashboard-settings"
 import { weeklyStats } from "@/lib/activity-stats"
 import { hasActivityDistance } from "@/lib/edit-session"
 import { localDateInput } from "@/lib/training"
@@ -40,7 +40,8 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
   return <>
     <div className="grid gap-3 sm:grid-cols-3">
       <Metric label="Sessions" value={stats.sessionCount} note={`Last ${weeks} weeks`} />
-      <Metric label="Total time" value={formatWorkoutDuration(stats.totalSeconds)} note={stats.totalSeconds >= 3600 ? "hr : min : sec" : "min : sec"} />
+      {(sport !== "track" || stats.totalSeconds > 0) &&
+        <Metric label="Total time" value={formatWorkoutDuration(stats.totalSeconds)} note={stats.totalSeconds >= 3600 ? "hr : min : sec" : "min : sec"} />}
       {!hasActivityDistance(sport)
         ? <Metric label="Weeks logged" value={stats.weeks.filter(w => w.sessions).length} />
         : <Metric label="Total distance" value={stats.distanceCount
@@ -51,6 +52,7 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
       {stats.stepCount > 0 && <Metric label="Total steps" value={stats.steps.toLocaleString("en-US")}
         note={"Steps " + coverage(stats.stepCount)} />}
     </div>
+    {sport === "track" && <TrackProgress sessions={query.data} range={range} />}
     {stats.bySport.length > 1 && <Card>
       <CardContent className="p-4">
         <h3 id="by-sport" className="mb-2 font-semibold">{sport === "sports" ? "By sport" : "By type"}</h3>

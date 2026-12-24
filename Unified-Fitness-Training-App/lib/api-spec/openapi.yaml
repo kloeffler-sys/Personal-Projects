@@ -1066,20 +1066,20 @@ components:
 
     MeasureSport:
       type: string
-      enum: [strength, run, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster]
+      enum: [strength, run, track, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster]
 
     MeasureMetric:
       type: string
-      enum: [time, distance, duration, weight, floors, steps, carried_weight]
+      enum: [time, distance, duration, weight, jump, rsi, peak_power, floors, steps, carried_weight]
 
     MeasureDetail:
       type: string
-      enum: [ski-erg, ruck]
+      enum: [ski-erg, ruck, fly-10m, 10m, 20m, 30m, 40yd, 60m, 100m, 200m, 400m, 800m, 1500m, vertical-jump, approach-jump, broad-jump, long-jump, triple-jump, high-jump, rsi, peak-power]
 
     MeasureFields:
       type: object
       required: [sport, metric]
-      description: Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.
+      description: For track, activityDetail must be the event key and determines distanceMeters. Otherwise distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.
       properties:
         sport: { $ref: "#/components/schemas/MeasureSport" }
         metric: { $ref: "#/components/schemas/MeasureMetric" }
@@ -1094,12 +1094,14 @@ components:
       minimum: 0
       maximum: 999999999.999
       multipleOf: 0.001
-      description: Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.
+      description: Positive value except zero pounds for bodyweight. Track uses seconds to thousandths, centimeters, RSI or whole watts. Other times use hundredths.
 
     GoalMatch:
       type: object
       required: [source, sourceId, date, value]
       properties:
+        timing:
+          anyOf: [{ $ref: "#/components/schemas/TrackTiming" }, { type: "null" }]
         source: { type: string, enum: [run, lift, activity, result] }
         sourceId: { type: integer }
         date: { type: string }
@@ -1138,6 +1140,8 @@ components:
     PerformanceResultUpdate:
       type: object
       properties:
+        timing:
+          anyOf: [{ $ref: "#/components/schemas/TrackTiming" }, { type: "null" }]
         sport: { $ref: "#/components/schemas/MeasureSport" }
         metric: { $ref: "#/components/schemas/MeasureMetric" }
         activityDetail:
@@ -1155,6 +1159,8 @@ components:
         - type: object
           required: [value, date]
           properties:
+            timing:
+              anyOf: [{ $ref: "#/components/schemas/TrackTiming" }, { type: "null" }]
             value: { $ref: "#/components/schemas/PerformanceValue" }
             date: { type: string, description: "YYYY-MM-DD, no later than today" }
             notes: { type: ["string", "null"], maxLength: 2000 }
@@ -1173,6 +1179,8 @@ components:
       type: object
       required: [sport, source, sourceId, date]
       properties:
+        timing:
+          anyOf: [{ $ref: "#/components/schemas/TrackTiming" }, { type: "null" }]
         sport: { $ref: "#/components/schemas/MeasureSport" }
         source: { type: string, enum: [run, lift, activity, result] }
         sourceId: { type: integer }
@@ -1341,16 +1349,49 @@ components:
       type: string
       enum: [indoor-row, water-row, cross-country-ski, downhill-ski, snowboard, ski-erg, hike, ruck, walk, crossfit, hyrox, hiit, circuit, yoga, mobility, pilates, stretching]
 
+    TrackKey:
+      type: string
+      enum: [fly-10m, 10m, 20m, 30m, 40yd, 60m, 100m, 200m, 400m, 800m, 1500m, vertical-jump, approach-jump, broad-jump, long-jump, triple-jump, high-jump, rsi, peak-power]
+
+    TrackTiming:
+      type: string
+      enum: [hand, gates]
+      description: Optional timing method for timed track events only.
+
+    TrackResultInput:
+      type: object
+      required: [event, value]
+      properties:
+        event: { $ref: "#/components/schemas/TrackKey" }
+        value: { type: number, exclusiveMinimum: 0, maximum: 20000, description: "Seconds up to 3600, centimeters up to 2000, RSI up to 20 or whole watts up to 20000." }
+        timing:
+          anyOf: [{ $ref: "#/components/schemas/TrackTiming" }, { type: "null" }]
+
+    TrackResult:
+      allOf:
+        - $ref: "#/components/schemas/TrackResultInput"
+        - type: object
+          required: [id, timing]
+          properties:
+            id: { type: integer }
+            timing:
+              anyOf: [{ $ref: "#/components/schemas/TrackTiming" }, { type: "null" }]
+
     TrainingActivity:
       type: object
-      required: [id, date, clientSessionId, durationSeconds, competition, activityType, durationMinutes, createdAt, updatedAt]
+      required: [id, results, date, clientSessionId, durationSeconds, competition, activityType, durationMinutes, createdAt, updatedAt]
       properties:
+        results:
+          type: array
+          maxItems: 100
+          description: Ordered attempts for Track & Jumps. Empty for other activities.
+          items: { $ref: "#/components/schemas/TrackResult" }
         clientSessionId: { type: ["string", "null"], format: uuid }
         durationSeconds: { type: ["integer", "null"] }
         competition: { type: boolean }
         id: { type: integer }
         date: { type: string, description: "YYYY-MM-DD" }
-        activityType: { type: string, enum: [cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
+        activityType: { type: string, enum: [track, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
         activityDetail:
           anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
         distanceUnit:
@@ -1372,13 +1413,18 @@ components:
 
     TrainingActivityInput:
       type: object
-      required: [date, activityType, durationMinutes]
+      required: [date, activityType]
       properties:
+        results:
+          type: array
+          maxItems: 100
+          description: Ordered attempts for track only. Omit on edit to keep saved results. A list replaces them all.
+          items: { $ref: "#/components/schemas/TrackResultInput" }
         clientSessionId: { type: string, format: uuid, description: "Reuse the same UUID when retrying a workout save." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
         competition: { type: boolean }
         date: { type: string }
-        activityType: { type: string, enum: [cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
+        activityType: { type: string, enum: [track, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
         activityDetail:
           anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
         distanceUnit:
@@ -1391,7 +1437,7 @@ components:
           anyOf: [{ $ref: "#/components/schemas/SportSession" }, { type: "null" }]
         floorsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 9999, multipleOf: 1 }
         stepsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 200000, multipleOf: 1 }
-        durationMinutes: { type: integer, minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        durationMinutes: { type: integer, description: "Positive duration required unless track results are present. Zero clears it for a result-only session.", minimum: 0, maximum: 2147483647, multipleOf: 1 }
         distanceMiles: { type: ["number", "null"], minimum: 0, maximum: 999999.99 }
         rpe: { type: ["integer", "null"], minimum: 1, maximum: 10, multipleOf: 1 }
         notes: { type: ["string", "null"] }
@@ -1400,11 +1446,16 @@ components:
       type: object
       required: [updatedAt]
       properties:
+        results:
+          type: array
+          maxItems: 100
+          description: Ordered attempts for track only. Omit on edit to keep saved results. A list replaces them all.
+          items: { $ref: "#/components/schemas/TrackResultInput" }
         updatedAt: { type: string, description: "Revision loaded before editing. Reload on conflict." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
         competition: { type: boolean }
         date: { type: string }
-        activityType: { type: string, enum: [cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
+        activityType: { type: string, enum: [track, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] }
         activityDetail:
           anyOf: [{ $ref: "#/components/schemas/ActivityDetail" }, { type: "null" }]
         distanceUnit:
@@ -1417,7 +1468,7 @@ components:
           anyOf: [{ $ref: "#/components/schemas/SportSession" }, { type: "null" }]
         floorsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 9999, multipleOf: 1 }
         stepsClimbed: { type: ["integer", "null"], minimum: 1, maximum: 200000, multipleOf: 1 }
-        durationMinutes: { type: integer, minimum: 1, maximum: 2147483647, multipleOf: 1 }
+        durationMinutes: { type: integer, description: "Positive duration required unless track results are present. Zero clears it for a result-only session.", minimum: 0, maximum: 2147483647, multipleOf: 1 }
         distanceMiles: { type: ["number", "null"], minimum: 0, maximum: 999999.99 }
         rpe: { type: ["integer", "null"], minimum: 1, maximum: 10, multipleOf: 1 }
         notes: { type: ["string", "null"] }
@@ -1473,8 +1524,13 @@ components:
 
     CalendarActivity:
       type: object
-      required: [id, activityType, competition, durationMinutes, durationSeconds, distanceMiles, rpe, notes]
+      required: [id, results, activityType, competition, durationMinutes, durationSeconds, distanceMiles, rpe, notes]
       properties:
+        results:
+          type: array
+          maxItems: 100
+          description: Ordered attempts for Track & Jumps. Empty for other activities.
+          items: { $ref: "#/components/schemas/TrackResult" }
         id: { type: integer }
         activityType: { type: string }
         activityDetail:
@@ -1498,12 +1554,12 @@ components:
 
     DashboardModality:
       type: string
-      enum: [strength, running, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna]
+      enum: [strength, running, track, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna]
 
     DashboardModalities:
       type: array
       minItems: 1
-      maxItems: 13
+      maxItems: 14
       uniqueItems: true
       description: Ordered dashboard selection. New profiles start with running and strength.
       items:
@@ -1539,7 +1595,7 @@ components:
           $ref: "#/components/schemas/NotificationPreferences"
         primarySport: { type: string, enum: [running, strength, hybrid, general] }
         focusAreas: { type: array, items: { type: string, enum: [Endurance, Strength, Speed, Power, Hypertrophy] } }
-        favoriteModalities: { type: array, items: { type: string, enum: [strength, running, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] } }
+        favoriteModalities: { type: array, items: { type: string, enum: [strength, running, track, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] } }
         trainingDaysPerWeek: { type: integer, minimum: 1, maximum: 7 }
         goalDescription: { type: ["string", "null"] }
         updatedAt: { type: string }
@@ -1553,7 +1609,7 @@ components:
           $ref: "#/components/schemas/DashboardModalities"
         primarySport: { type: string, enum: [running, strength, hybrid, general] }
         focusAreas: { type: array, items: { type: string, enum: [Endurance, Strength, Speed, Power, Hypertrophy] } }
-        favoriteModalities: { type: array, items: { type: string, enum: [strength, running, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] } }
+        favoriteModalities: { type: array, items: { type: string, enum: [strength, running, track, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna] } }
         trainingDaysPerWeek: { type: integer, minimum: 1, maximum: 7 }
         goalDescription: { type: ["string", "null"] }
 

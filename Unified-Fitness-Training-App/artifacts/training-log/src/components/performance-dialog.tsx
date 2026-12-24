@@ -2,9 +2,11 @@ import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createGoal, createResult, deleteGoal, deleteResult, updateGoal, updateResult, getGetExerciseNamesQueryKey, useGetExerciseNames } from "@workspace/api-client-react"
 import {
+  parseTrack, trackEvent, trackEvents, trackGroups, trackMeasure, trackText, type TrackKey, type TrackTiming,
   benchmarks, bestPerformance, defaultMeasure, goalInputSchema, goalProgress, goalSports, measureSchema, metricInfo,
   metricsFor, resultInputSchema, sportNames, type Measure, type Metric, type WorkoutType,
 } from "@workspace/planning"
+import { TimingChoice, TrackInput } from "@/components/track-input"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -36,7 +38,8 @@ export function PerformanceDialog({ editor, data, onClose }: Props) {
   const names = useGetExerciseNames({ query: { queryKey: getGetExerciseNamesQueryKey(), enabled: m.metric === "weight" } })
   const exercises = useMemo(() => [...new Set([...(names.data ?? []), ...data.performances.flatMap(p =>
     p.exerciseName ? [p.exerciseName] : [])])].sort(), [names.data, data.performances])
-  const options = metricsFor(m.sport)
+  const track = m.sport === "track"
+  const options = track ? [] : metricsFor(m.sport)
   const choices = benchmarks.filter(b => b.sport === m.sport && (b.activityDetail ?? null) === (m.activityDetail ?? null))
   const detail = m.sport === "skiing" ? "ski-erg" : m.sport === "hiking" ? "ruck" : null
   const open = goal ? data.goals.find(g => editor.id ? editor.id === g.id : !g.reached && sameMeasure(m, g)) : undefined
@@ -44,6 +47,7 @@ export function PerformanceDialog({ editor, data, onClose }: Props) {
   const title = goal ? open ? "Edit goal" : "Add goal" : result ? "Edit result" : "Add a result"
 
   function change(sport: WorkoutType, metric: Metric, activityDetail?: Measure["activityDetail"]) {
+    if (sport === "track") { setMeasure(defaultMeasure("track")); return }
     const next: Measure = { sport, metric, activityDetail: metric === "carried_weight" ? "ruck" : activityDetail }
     if (metric === "weight") Object.assign(next, { reps: 1, exerciseName: "" })
     const preset = benchmarks.find(b => b.sport === sport && (b.activityDetail ?? null) === (next.activityDetail ?? null))
@@ -66,7 +70,7 @@ export function PerformanceDialog({ editor, data, onClose }: Props) {
       </div>
       <fieldset className="grid min-w-0 gap-3" disabled={busy}>
         <div className="grid min-w-0 sm:grid-cols-2 gap-3">
-          <label className={label + (options.length === 1 ? " sm:col-span-2" : "")}>Activity
+          <label className={label + (options.length < 2 ? " sm:col-span-2" : "")}>Activity
             <select className={select} aria-label="Activity" value={m.sport} disabled={fixed} onChange={e => {
               const next = defaultMeasure(e.target.value as WorkoutType)
               change(next.sport, next.metric, next.activityDetail)
@@ -81,6 +85,14 @@ export function PerformanceDialog({ editor, data, onClose }: Props) {
             </select>
           </label>}
         </div>
+        {track && <label className={label}>Event
+          <select aria-label="Event" disabled={fixed} className={select} value={m.activityDetail ?? ""}
+            onChange={e => setMeasure(trackMeasure(e.target.value as TrackKey))}>
+            {trackGroups.map(group => <optgroup key={group} label={group}>
+              {trackEvents.filter(e => e.group === group).map(e => <option key={e.key} value={e.key}>{e.label}</option>)}
+            </optgroup>)}
+          </select>
+        </label>}
         {detail && m.metric !== "carried_weight" && <label className={label}>Type
           <select className={select} disabled={fixed} value={m.activityDetail ?? ""}
             onChange={e => change(m.sport, m.metric, e.target.value ? detail : null)}>
@@ -100,7 +112,7 @@ export function PerformanceDialog({ editor, data, onClose }: Props) {
               value={m.reps ?? ""} onChange={e => setMeasure({...m,reps:e.target.value ? Number(e.target.value) : null})} />
           </label>
         </div>}
-        {m.metric === "time" && <>
+        {!track && m.metric === "time" && <>
           {!!choices.length && <label className={label}>Distance
             <select className={select} aria-label="Distance" disabled={fixed} value={custom ? "" : m.distanceMeters ?? ""}
               onChange={e => {
@@ -108,7 +120,7 @@ export function PerformanceDialog({ editor, data, onClose }: Props) {
                 setDistance("")
                 setMeasure({...m, distanceMeters: Number(e.target.value) || null})
               }}>
-              {choices.map(b => <option key={b.meters} value={b.meters}>{b.label}</option>)}
+              {choices.map(b => <option key={b.meters} value={b.meters ?? ""}>{b.label}</option>)}
               <option value="">Custom</option>
             </select>
           </label>}
@@ -141,9 +153,16 @@ function Target({ measure: m, goal, existing, result, onClose, data, setBusy }: 
 }) {
   const client = useQueryClient()
   const today = localDateInput()
+  const event = m.sport === "track" ? trackEvent(m.activityDetail) : undefined
   const initial = existing?.targetValue ?? result?.value
+  const [attempt,setAttempt] = useState(() => event && result?.activityDetail === event.key && initial != null
+    ? trackText(event.key,initial) : event && existing ? trackText(event.key,existing.targetValue) : {major:"",minor:""})
+  const [timing,setTiming] = useState<TrackTiming|null>(() => event && event.metric === "time"
+    ? result?.timing ?? data.performances.find(p => p.sport === "track" && p.activityDetail === event.key && p.timing)?.timing ?? null
+    : null)
+  const parsed = event && parseTrack(event.key,attempt)
   const info = metricInfo[m.metric]
-  const timed = info.unit === "sec"
+  const timed = !event && info.unit === "sec"
   const [unit,setUnit] = useState<Unit>(naturalUnit(m))
   const [amount,setAmount] = useState(initial == null ? "" : m.metric === "distance" ? decimal(initial / unitMeters[unit]) : String(initial))
   const [clock,setClock] = useState(initial == null ? ["","",""] :
@@ -151,12 +170,12 @@ function Target({ measure: m, goal, existing, result, onClose, data, setBusy }: 
   const [date,setDate] = useState(goal ? existing?.targetDate ?? "" : result?.date ?? today)
   const [notes,setNotes] = useState(result?.notes ?? "")
   const [hr,min,sec] = clock.map(Number)
-  const value = timed ? Number((hr * 3600 + min * 60 + sec).toFixed(2))
+  const value = event ? parsed?.value ?? NaN : timed ? Number((hr * 3600 + min * 60 + sec).toFixed(2))
     : !amount.trim() ? NaN : m.metric === "distance" ? Number((Number(amount) * unitMeters[unit]).toFixed(3)) : Number(amount)
   const validClock = !timed || (clock.slice(0,2).every(v => /^\d{0,2}$/.test(v)) && min < 60 && sec < 60 && /^\d{0,2}(?:\.\d{1,2})?$/.test(clock[2]))
   const measure = measureSchema.safeParse(m)
   const target = goalInputSchema.safeParse({ ...m, targetValue:value, targetDate:date || null })
-  const entry = resultInputSchema.safeParse({ ...m, value, date, notes:notes.trim() || null })
+  const entry = resultInputSchema.safeParse({ ...m, value, date, timing, notes:notes.trim() || null })
   const best = measure.success && bestPerformance(m, data.performances, today, value)
   const reached = goal && target.success && goalProgress({...m,targetValue:value},data.performances,today).reached
   const pace = validClock && Number.isFinite(value) && paceLabel(m,value)
@@ -187,7 +206,14 @@ function Target({ measure: m, goal, existing, result, onClose, data, setBusy }: 
   const noun = goal ? "goal" : "result"
   return <form className="grid min-w-0 gap-4" onSubmit={e => { e.preventDefault(); if (valid && !save.isPending) save.mutate(false) }}>
     <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
-      {timed ? <fieldset className="grid grid-cols-3 gap-2">
+      {event ? <div className="grid min-w-0 gap-2">
+        <span className="text-sm font-medium">{goal ? "Target" : "Result"}</span>
+        <TrackInput event={event.key} label={goal ? "Target" : "Result"} value={attempt} onChange={setAttempt} />
+        {!goal && event.metric === "time" && <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm">Timing (optional)</span>
+          <TimingChoice value={timing} onChange={setTiming} />
+        </div>}
+      </div> : timed ? <fieldset className="grid grid-cols-3 gap-2">
         <legend className="mb-1.5 text-sm font-medium">{goal ? "Target time" : "Time"}</legend>
         {["Hours","Minutes","Seconds"].map((name,i) => <label key={name} className="relative">
           <Input className={input + " pr-9 tabular-nums"} placeholder="0" aria-label={name} inputMode={i === 2 ? "decimal" : "numeric"}

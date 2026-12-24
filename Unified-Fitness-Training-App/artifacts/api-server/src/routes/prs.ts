@@ -33,9 +33,9 @@ router.get("/prs/runs", async (req, res) => {
 
   const records: RunPRs = {
     longestRun: record("distance"),
-    fastestDistances: benchmarks.filter(b => b.sport === "run").map(({ label, meters }) => ({
-      label, targetMiles: metersToMiles(meters), run: record("time", meters),
-    })),
+    fastestDistances: benchmarks.flatMap(b => b.sport === "run" ? [{
+      label: b.label, targetMiles: metersToMiles(b.meters), run: record("time", b.meters),
+    }] : []),
   };
   return res.json(records);
 });

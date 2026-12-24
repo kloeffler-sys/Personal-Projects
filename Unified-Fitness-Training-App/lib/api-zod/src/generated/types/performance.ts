@@ -9,8 +9,10 @@ import type { MeasureMetric } from './measureMetric';
 import type { MeasureSport } from './measureSport';
 import type { PerformanceSource } from './performanceSource';
 import type { SwimDistanceUnit } from './swimDistanceUnit';
+import type { TrackTiming } from './trackTiming';
 
 export interface Performance {
+  timing?: TrackTiming | null;
   sport: MeasureSport;
   source: PerformanceSource;
   sourceId: number;
