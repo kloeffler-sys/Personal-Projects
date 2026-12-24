@@ -675,3 +675,25 @@ The cards keep their size and show placeholders while a new period loads. Changi
 | Strength · All time | ![Strength · All time in dark mode](docs/screenshots/progress-timeframe/strength-all-dark.png) | ![Strength · All time in light mode](docs/screenshots/progress-timeframe/strength-all-light.png) |
 | Best lifts · Last 12 Weeks | ![Best lifts · Last 12 Weeks in dark mode](docs/screenshots/progress-timeframe/bests-dark.png) | ![Best lifts · Last 12 Weeks in light mode](docs/screenshots/progress-timeframe/bests-light.png) |
 | Personal records · All time | ![Personal records · All time in dark mode](docs/screenshots/progress-timeframe/records-dark.png) | ![Personal records · All time in light mode](docs/screenshots/progress-timeframe/records-light.png) |
+
+## December 24, 2026 · Race results and upcoming competitions
+
+A race workout can link to one private calendar event. Choose it while logging, finishing a timed session or editing a workout. Race days also offer direct logging and a way to link a saved workout. The result compares elapsed time to the current goal and shows the distance and pace or speed from the workout. A written goal remains visible without a score.
+
+Calendar and Dashboard combine private events with scheduled competitions from personal and shared plans. The nearest race appears first. A matching scheduled copy shares a single row with the event. A completed result leaves the upcoming list and stays on its calendar day.
+
+Apply [0019_event_results.sql](lib/db/migrations/0019_event_results.sql) before restarting the API. The link keeps the event and workout independent of plan completion. The API checks ownership, sport and competition status, and saves the link and workout in one transaction.
+
+### Verification
+
+- The frozen install and production build passed. All 338 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 172 isolated PostgreSQL tests passed, including migration reruns, account isolation, concurrent saves, edits, rollback, deletion and independent plan completion.
+- Chrome and WebKit at 390 and 1360 px in both themes used synthetic races. A 3:28:35 marathon against 3:30:00 showed 1:25 under goal. Editing, unlinking and relinking updated the result without a second workout. Checked ordering, same-day starts, duplicate suppression and opening the nearest race across months.
+- Checked swimming in yards, cycling speed, a time-only multi-sport race, a written strength goal and linking a previously logged run. The timed workout test restored a paused draft, confirmed that repeating starts unlinked, and retried a lost save response with one result.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Log a race | ![Log a race in dark mode](docs/screenshots/race-results/logging-dark.png) | ![Log a race in light mode](docs/screenshots/race-results/logging-light.png) |
+| Race day | ![Race day in dark mode](docs/screenshots/race-results/result-dark.png) | ![Race day in light mode](docs/screenshots/race-results/result-light.png) |
+| Workout history | ![Workout history in dark mode](docs/screenshots/race-results/history-dark.png) | ![Workout history in light mode](docs/screenshots/race-results/history-light.png) |
+| Upcoming events | ![Upcoming events in dark mode](docs/screenshots/race-results/calendar-dark.png) | ![Upcoming events in light mode](docs/screenshots/race-results/calendar-light.png) |
+| Next event | ![Next event in dark mode](docs/screenshots/race-results/upcoming-dark.png) | ![Next event in light mode](docs/screenshots/race-results/upcoming-light.png) |

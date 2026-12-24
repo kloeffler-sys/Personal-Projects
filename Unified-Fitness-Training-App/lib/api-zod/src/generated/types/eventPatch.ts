@@ -9,7 +9,7 @@ import type { EventDistanceUnit } from './eventDistanceUnit';
 import type { EventSport } from './eventSport';
 
 /**
- * Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time.
+ * Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time and unlinks an incompatible workout.
  */
 export interface EventPatch {
   /**

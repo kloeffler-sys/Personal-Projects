@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button"
 import { useDiscardGuard } from "@/hooks/use-discard-guard"
 import { importInfo } from "@/lib/edit-session"
 import { confirmWorkout } from "@/lib/goal-notice"
+import { raceEventError } from "@/lib/race-result"
+import { useRaceStart } from "@/lib/events"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { sportNames } from "@/workout/model"
 import { ActivityForm } from "./activities-new"
@@ -30,7 +32,10 @@ export default function EditActivity() {
   const [, params] = useRoute("/activities/:kind/:id/edit")
   const kind = params?.kind
   const id = Number(params?.id)
-  const from = new URLSearchParams(useSearch()).get("from")
+  const search = new URLSearchParams(useSearch())
+  const from = search.get("from")
+  const eventId = Number(search.get("eventId"))
+  const start = useRaceStart(eventId)
   const [, navigate] = useLocation()
   const client = useQueryClient()
   const { dirty, confirmLeave } = useDiscardGuard("Discard your unsaved workout changes?")
@@ -65,7 +70,7 @@ export default function EditActivity() {
   useEffect(() => { header.current?.closest("main")?.scrollTo(0, 0) }, [entry])
   useEffect(() => { if (save.error) alert.current?.scrollIntoView({ block: "nearest" }) }, [save.error])
 
-  if (query.isLoading) return <p role="status">Loading workout…</p>
+  if (query.isLoading || start.isLoading) return <p role="status">Loading workout…</p>
   if (!entry) return <div className="space-y-3">
     <p role="alert" className="text-destructive">{status(query.error) === 404 ? "This workout no longer exists." : "Unable to load this workout."}</p>
     <Link className="text-primary hover:underline" href="/workout?tab=history">Back to history</Link>
@@ -74,9 +79,14 @@ export default function EditActivity() {
   const { updatedAt } = entry.session
   const provider = importInfo(entry.session).provider
   const sport = entry.kind === "lift" ? "strength" : entry.kind === "run" ? "run" : entry.session.activityType
+  const race = start.data ?? undefined
+  if (eventId && (!race || entry.session.eventId || (race.sport && race.sport !== sport))) {
+    return <p role="alert">The event or workout is unavailable or already linked. <Link className="underline" href={"/calendar?date=" + entry.session.date}>Back to calendar</Link></p>
+  }
   const problem = save.error && "data" in save.error ? save.error.data : null
   const linkedSport = !!problem && typeof problem === "object" && "code" in problem && problem.code === "linked_sport"
-  const conflict = status(save.error) === 409 && !linkedSport
+  const eventError = raceEventError(save.error)
+  const conflict = status(save.error) === 409 && !linkedSport && !eventError
   const saving = save.isPending || query.isFetching
   const options = {
     saving,
@@ -97,11 +107,13 @@ export default function EditActivity() {
   return <div className="mx-auto max-w-3xl space-y-5 pb-5">
     <header ref={header} className="space-y-2">
       <h1 className="text-3xl font-bold tracking-tight">Edit {entry.kind === "activity" ? "activity" : sportNames[sport]}</h1>
+      {race && <p className="text-sm font-medium">Review the race and save changes to link it to {race.name}.</p>}
       {provider && <p className="text-xs font-medium text-muted-foreground">Imported from {provider}</p>}
       <p className="text-sm text-muted-foreground">To switch between a run, strength workout or another activity, delete this session and log it again.</p>
     </header>
     {save.error && <div ref={alert} role="alert" className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/15 text-destructive p-4 text-sm">
-      {status(save.error) === 404 || status(query.error) === 404 ? "This workout was deleted. Your changes were not saved."
+      {eventError ? eventError
+        : status(save.error) === 404 || status(query.error) === 404 ? "This workout was deleted. Your changes were not saved."
         : linkedSport ? "Unlink this workout from its planned session before changing the activity type."
         : conflict ? "This workout changed since you opened it. Your edits have not been saved. Reload the latest session to edit it."
         : status(save.error) === 400 ? "Check the date, duration and other values before saving again."
@@ -111,12 +123,12 @@ export default function EditActivity() {
         <Button variant="outline" disabled={saving} onClick={reload}>Reload session</Button>
       </div>}
     </div>}
-    <fieldset key={entry.kind + id + updatedAt} disabled={saving} className="min-w-0" onChangeCapture={options.changed}>
-      {entry.kind === "lift" ? <LogLiftForm edit={{ ...options, session: entry.session,
+    <fieldset key={entry.kind + id + updatedAt + eventId} disabled={saving} className="min-w-0" onChangeCapture={options.changed}>
+      {entry.kind === "lift" ? <LogLiftForm race={race} edit={{ ...options, session: entry.session,
         save: data => save.mutate(() => replaceLiftSession(id, { ...data, updatedAt })) }} />
-        : entry.kind === "run" ? <LogRunForm edit={{ ...options, session: entry.session,
+        : entry.kind === "run" ? <LogRunForm race={race} edit={{ ...options, session: entry.session,
           save: data => save.mutate(() => updateRun(id, { ...data, updatedAt })) }} />
-        : <ActivityForm activityType={entry.session.activityType} edit={{ ...options, session: entry.session,
+        : <ActivityForm race={race} activityType={entry.session.activityType} edit={{ ...options, session: entry.session,
           save: data => save.mutate(() => updateTrainingActivity(id, { ...data, updatedAt })) }} />}
     </fieldset>
   </div>

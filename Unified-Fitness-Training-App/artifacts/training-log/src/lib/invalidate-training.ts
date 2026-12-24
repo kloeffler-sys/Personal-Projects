@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import {
   getGetDashboardQueryKey, getGetExerciseNamesQueryKey, getGetLiftStatsQueryKey,
   getGetPreviousLiftSetsQueryKey, getGetRunStatsQueryKey, getListLiftSessionsQueryKey,
-  getListRunsQueryKey, getListTrainingActivitiesQueryKey,
+  getListRunsQueryKey, getListTrainingActivitiesQueryKey, getListEventsQueryKey,
 } from "@workspace/api-client-react"
 
 export function invalidateRecords(client: QueryClient) {
@@ -19,7 +19,7 @@ export function invalidateTraining(client: QueryClient) {
     getGetDashboardQueryKey(), getListLiftSessionsQueryKey(), getListRunsQueryKey(),
     getListTrainingActivitiesQueryKey(), getGetLiftStatsQueryKey(), getGetRunStatsQueryKey(),
     getGetExerciseNamesQueryKey(), getGetPreviousLiftSetsQueryKey(),
-    ["calendar"], ["plans"], ["nearby-workouts"],
+    getListEventsQueryKey(), ["calendar"], ["plans"], ["nearby-workouts"],
   ]) {
     void client.invalidateQueries({ queryKey })
   }

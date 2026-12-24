@@ -26,7 +26,13 @@ export const ListRunsQueryParams = zod.object({
   "limit": zod.coerce.number().optional()
 })
 
+export const listRunsResponseEventIdMax = 2147483647;
+export const listRunsResponseEventIdMultipleOf = 1;
+
+
+
 export const ListRunsResponseItem = zod.object({
+  "eventId": zod.number().min(1).max(listRunsResponseEventIdMax).multipleOf(listRunsResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
@@ -51,6 +57,9 @@ export const ListRunsResponse = zod.array(ListRunsResponseItem)
 /**
  * @summary Create a run entry
  */
+export const createRunBodyEventIdMax = 2147483647;
+export const createRunBodyEventIdMultipleOf = 1;
+
 export const createRunBodyDistanceMilesMin = 0.001;
 export const createRunBodyDistanceMilesMax = 99999.999;
 
@@ -78,6 +87,7 @@ export const createRunBodyRpeMultipleOf = 1;
 
 
 export const CreateRunBody = zod.object({
+  "eventId": zod.number().min(1).max(createRunBodyEventIdMax).multipleOf(createRunBodyEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().optional().describe('Reuse the same UUID when retrying a workout save.'),
   "date": zod.string(),
   "distanceMiles": zod.number().min(createRunBodyDistanceMilesMin).max(createRunBodyDistanceMilesMax),
@@ -92,7 +102,13 @@ export const CreateRunBody = zod.object({
   "rpe": zod.number().min(1).max(createRunBodyRpeMax).multipleOf(createRunBodyRpeMultipleOf).nullish()
 })
 
+export const createRunResponseEventIdMax = 2147483647;
+export const createRunResponseEventIdMultipleOf = 1;
+
+
+
 export const CreateRunResponse = zod.object({
+  "eventId": zod.number().min(1).max(createRunResponseEventIdMax).multipleOf(createRunResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
@@ -120,7 +136,13 @@ export const GetRunParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const getRunResponseEventIdMax = 2147483647;
+export const getRunResponseEventIdMultipleOf = 1;
+
+
+
 export const GetRunResponse = zod.object({
+  "eventId": zod.number().min(1).max(getRunResponseEventIdMax).multipleOf(getRunResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
@@ -147,6 +169,9 @@ export const GetRunResponse = zod.object({
 export const UpdateRunParams = zod.object({
   "id": zod.coerce.number()
 })
+
+export const updateRunBodyEventIdMax = 2147483647;
+export const updateRunBodyEventIdMultipleOf = 1;
 
 export const updateRunBodyDistanceMilesMin = 0.001;
 export const updateRunBodyDistanceMilesMax = 99999.999;
@@ -175,6 +200,7 @@ export const updateRunBodyRpeMultipleOf = 1;
 
 
 export const UpdateRunBody = zod.object({
+  "eventId": zod.number().min(1).max(updateRunBodyEventIdMax).multipleOf(updateRunBodyEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "updatedAt": zod.string().describe('Revision loaded before editing. Reload on conflict.'),
   "date": zod.string().optional(),
   "distanceMiles": zod.number().min(updateRunBodyDistanceMilesMin).max(updateRunBodyDistanceMilesMax).optional(),
@@ -189,7 +215,13 @@ export const UpdateRunBody = zod.object({
   "rpe": zod.number().min(1).max(updateRunBodyRpeMax).multipleOf(updateRunBodyRpeMultipleOf).nullish()
 })
 
+export const updateRunResponseEventIdMax = 2147483647;
+export const updateRunResponseEventIdMultipleOf = 1;
+
+
+
 export const UpdateRunResponse = zod.object({
+  "eventId": zod.number().min(1).max(updateRunResponseEventIdMax).multipleOf(updateRunResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "id": zod.number(),
   "date": zod.string().describe('YYYY-MM-DD'),
@@ -230,7 +262,13 @@ export const ListLiftSessionsQueryParams = zod.object({
   "limit": zod.coerce.number().optional()
 })
 
+export const listLiftSessionsResponseEventIdMax = 2147483647;
+export const listLiftSessionsResponseEventIdMultipleOf = 1;
+
+
+
 export const ListLiftSessionsResponseItem = zod.object({
+  "eventId": zod.number().min(1).max(listLiftSessionsResponseEventIdMax).multipleOf(listLiftSessionsResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
   "competition": zod.boolean(),
@@ -251,6 +289,9 @@ export const ListLiftSessionsResponse = zod.array(ListLiftSessionsResponseItem)
 /**
  * @summary Create a lift session
  */
+export const createLiftSessionBodyEventIdMax = 2147483647;
+export const createLiftSessionBodyEventIdMultipleOf = 1;
+
 export const createLiftSessionBodyDurationSecondsMax = 2147483647;
 export const createLiftSessionBodyDurationSecondsMultipleOf = 1;
 
@@ -278,6 +319,7 @@ export const createLiftSessionBodyExercisesItemSetsItemSetNumberMultipleOf = 1;
 
 
 export const CreateLiftSessionBody = zod.object({
+  "eventId": zod.number().min(1).max(createLiftSessionBodyEventIdMax).multipleOf(createLiftSessionBodyEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().optional().describe('Reuse the same UUID when retrying a workout save.'),
   "durationSeconds": zod.number().min(1).max(createLiftSessionBodyDurationSecondsMax).multipleOf(createLiftSessionBodyDurationSecondsMultipleOf).nullish(),
   "competition": zod.boolean().optional(),
@@ -297,7 +339,13 @@ export const CreateLiftSessionBody = zod.object({
 })).optional()
 })
 
+export const createLiftSessionResponseEventIdMax = 2147483647;
+export const createLiftSessionResponseEventIdMultipleOf = 1;
+
+
+
 export const CreateLiftSessionResponse = zod.object({
+  "eventId": zod.number().min(1).max(createLiftSessionResponseEventIdMax).multipleOf(createLiftSessionResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
   "competition": zod.boolean(),
@@ -357,6 +405,9 @@ export const ReplaceLiftSessionParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const replaceLiftSessionBodyEventIdMax = 2147483647;
+export const replaceLiftSessionBodyEventIdMultipleOf = 1;
+
 export const replaceLiftSessionBodyDurationSecondsMax = 2147483647;
 export const replaceLiftSessionBodyDurationSecondsMultipleOf = 1;
 
@@ -384,6 +435,7 @@ export const replaceLiftSessionBodyExercisesItemSetsItemSetNumberMultipleOf = 1;
 
 
 export const ReplaceLiftSessionBody = zod.object({
+  "eventId": zod.number().min(1).max(replaceLiftSessionBodyEventIdMax).multipleOf(replaceLiftSessionBodyEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "updatedAt": zod.string().describe('Revision loaded before editing. Reload on conflict.'),
   "durationSeconds": zod.number().min(1).max(replaceLiftSessionBodyDurationSecondsMax).multipleOf(replaceLiftSessionBodyDurationSecondsMultipleOf).nullish(),
   "competition": zod.boolean().optional(),
@@ -403,7 +455,13 @@ export const ReplaceLiftSessionBody = zod.object({
 }))
 })
 
+export const replaceLiftSessionResponseEventIdMax = 2147483647;
+export const replaceLiftSessionResponseEventIdMultipleOf = 1;
+
+
+
 export const ReplaceLiftSessionResponse = zod.object({
+  "eventId": zod.number().min(1).max(replaceLiftSessionResponseEventIdMax).multipleOf(replaceLiftSessionResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
   "competition": zod.boolean(),
@@ -443,7 +501,13 @@ export const GetLiftSessionParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const getLiftSessionResponseEventIdMax = 2147483647;
+export const getLiftSessionResponseEventIdMultipleOf = 1;
+
+
+
 export const GetLiftSessionResponse = zod.object({
+  "eventId": zod.number().min(1).max(getLiftSessionResponseEventIdMax).multipleOf(getLiftSessionResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
   "competition": zod.boolean(),
@@ -483,6 +547,9 @@ export const UpdateLiftSessionParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const updateLiftSessionBodyEventIdMax = 2147483647;
+export const updateLiftSessionBodyEventIdMultipleOf = 1;
+
 export const updateLiftSessionBodyDurationSecondsMax = 2147483647;
 export const updateLiftSessionBodyDurationSecondsMultipleOf = 1;
 
@@ -493,6 +560,7 @@ export const updateLiftSessionBodyNameRegExp = new RegExp('\\S');
 
 
 export const UpdateLiftSessionBody = zod.object({
+  "eventId": zod.number().min(1).max(updateLiftSessionBodyEventIdMax).multipleOf(updateLiftSessionBodyEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "durationSeconds": zod.number().min(1).max(updateLiftSessionBodyDurationSecondsMax).multipleOf(updateLiftSessionBodyDurationSecondsMultipleOf).nullish(),
   "competition": zod.boolean().optional(),
   "name": zod.string().min(1).max(updateLiftSessionBodyNameMax).regex(updateLiftSessionBodyNameRegExp).nullish(),
@@ -500,7 +568,13 @@ export const UpdateLiftSessionBody = zod.object({
   "notes": zod.string().nullish()
 })
 
+export const updateLiftSessionResponseEventIdMax = 2147483647;
+export const updateLiftSessionResponseEventIdMultipleOf = 1;
+
+
+
 export const UpdateLiftSessionResponse = zod.object({
+  "eventId": zod.number().min(1).max(updateLiftSessionResponseEventIdMax).multipleOf(updateLiftSessionResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "durationSeconds": zod.number().nullable(),
   "competition": zod.boolean(),
@@ -941,6 +1015,9 @@ export const ListTrainingActivitiesQueryParams = zod.object({
   "dateTo": zod.coerce.string().optional()
 })
 
+export const listTrainingActivitiesResponseEventIdMax = 2147483647;
+export const listTrainingActivitiesResponseEventIdMultipleOf = 1;
+
 export const listTrainingActivitiesResponseResultsItemOneValueExclusiveMin = 0;
 export const listTrainingActivitiesResponseResultsItemOneValueMax = 20000;
 
@@ -961,6 +1038,7 @@ export const listTrainingActivitiesResponseStepsClimbedMultipleOf = 1;
 
 
 export const ListTrainingActivitiesResponseItem = zod.object({
+  "eventId": zod.number().min(1).max(listTrainingActivitiesResponseEventIdMax).multipleOf(listTrainingActivitiesResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "results": zod.array(zod.object({
   "event": zod.enum(['fly-10m', '10m', '20m', '30m', '40yd', '60m', '100m', '200m', '400m', '800m', '1500m', 'vertical-jump', 'approach-jump', 'broad-jump', 'long-jump', 'triple-jump', 'high-jump', 'rsi', 'peak-power']),
   "value": zod.number().gt(listTrainingActivitiesResponseResultsItemOneValueExclusiveMin).max(listTrainingActivitiesResponseResultsItemOneValueMax).describe('Seconds up to 3600, centimeters up to 2000, RSI up to 20 or whole watts up to 20000.'),
@@ -997,6 +1075,9 @@ export const ListTrainingActivitiesResponse = zod.array(ListTrainingActivitiesRe
  * Sports requires a sportType. Only Other can have a sportName. Game and competition are independent. Only StairMaster stores floorsClimbed and stepsClimbed.
  * @summary Log a timed activity
  */
+export const createTrainingActivityBodyEventIdMax = 2147483647;
+export const createTrainingActivityBodyEventIdMultipleOf = 1;
+
 export const createTrainingActivityBodyResultsItemValueExclusiveMin = 0;
 export const createTrainingActivityBodyResultsItemValueMax = 20000;
 
@@ -1030,6 +1111,7 @@ export const createTrainingActivityBodyRpeMultipleOf = 1;
 
 
 export const CreateTrainingActivityBody = zod.object({
+  "eventId": zod.number().min(1).max(createTrainingActivityBodyEventIdMax).multipleOf(createTrainingActivityBodyEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "results": zod.array(zod.object({
   "event": zod.enum(['fly-10m', '10m', '20m', '30m', '40yd', '60m', '100m', '200m', '400m', '800m', '1500m', 'vertical-jump', 'approach-jump', 'broad-jump', 'long-jump', 'triple-jump', 'high-jump', 'rsi', 'peak-power']),
   "value": zod.number().gt(createTrainingActivityBodyResultsItemValueExclusiveMin).max(createTrainingActivityBodyResultsItemValueMax).describe('Seconds up to 3600, centimeters up to 2000, RSI up to 20 or whole watts up to 20000.'),
@@ -1054,6 +1136,9 @@ export const CreateTrainingActivityBody = zod.object({
   "notes": zod.string().nullish()
 })
 
+export const createTrainingActivityResponseEventIdMax = 2147483647;
+export const createTrainingActivityResponseEventIdMultipleOf = 1;
+
 export const createTrainingActivityResponseResultsItemOneValueExclusiveMin = 0;
 export const createTrainingActivityResponseResultsItemOneValueMax = 20000;
 
@@ -1074,6 +1159,7 @@ export const createTrainingActivityResponseStepsClimbedMultipleOf = 1;
 
 
 export const CreateTrainingActivityResponse = zod.object({
+  "eventId": zod.number().min(1).max(createTrainingActivityResponseEventIdMax).multipleOf(createTrainingActivityResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "results": zod.array(zod.object({
   "event": zod.enum(['fly-10m', '10m', '20m', '30m', '40yd', '60m', '100m', '200m', '400m', '800m', '1500m', 'vertical-jump', 'approach-jump', 'broad-jump', 'long-jump', 'triple-jump', 'high-jump', 'rsi', 'peak-power']),
   "value": zod.number().gt(createTrainingActivityResponseResultsItemOneValueExclusiveMin).max(createTrainingActivityResponseResultsItemOneValueMax).describe('Seconds up to 3600, centimeters up to 2000, RSI up to 20 or whole watts up to 20000.'),
@@ -1112,6 +1198,9 @@ export const GetTrainingActivityParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const getTrainingActivityResponseEventIdMax = 2147483647;
+export const getTrainingActivityResponseEventIdMultipleOf = 1;
+
 export const getTrainingActivityResponseResultsItemOneValueExclusiveMin = 0;
 export const getTrainingActivityResponseResultsItemOneValueMax = 20000;
 
@@ -1132,6 +1221,7 @@ export const getTrainingActivityResponseStepsClimbedMultipleOf = 1;
 
 
 export const GetTrainingActivityResponse = zod.object({
+  "eventId": zod.number().min(1).max(getTrainingActivityResponseEventIdMax).multipleOf(getTrainingActivityResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "results": zod.array(zod.object({
   "event": zod.enum(['fly-10m', '10m', '20m', '30m', '40yd', '60m', '100m', '200m', '400m', '800m', '1500m', 'vertical-jump', 'approach-jump', 'broad-jump', 'long-jump', 'triple-jump', 'high-jump', 'rsi', 'peak-power']),
   "value": zod.number().gt(getTrainingActivityResponseResultsItemOneValueExclusiveMin).max(getTrainingActivityResponseResultsItemOneValueMax).describe('Seconds up to 3600, centimeters up to 2000, RSI up to 20 or whole watts up to 20000.'),
@@ -1171,6 +1261,9 @@ export const UpdateTrainingActivityParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const updateTrainingActivityBodyEventIdMax = 2147483647;
+export const updateTrainingActivityBodyEventIdMultipleOf = 1;
+
 export const updateTrainingActivityBodyResultsItemValueExclusiveMin = 0;
 export const updateTrainingActivityBodyResultsItemValueMax = 20000;
 
@@ -1204,6 +1297,7 @@ export const updateTrainingActivityBodyRpeMultipleOf = 1;
 
 
 export const UpdateTrainingActivityBody = zod.object({
+  "eventId": zod.number().min(1).max(updateTrainingActivityBodyEventIdMax).multipleOf(updateTrainingActivityBodyEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "results": zod.array(zod.object({
   "event": zod.enum(['fly-10m', '10m', '20m', '30m', '40yd', '60m', '100m', '200m', '400m', '800m', '1500m', 'vertical-jump', 'approach-jump', 'broad-jump', 'long-jump', 'triple-jump', 'high-jump', 'rsi', 'peak-power']),
   "value": zod.number().gt(updateTrainingActivityBodyResultsItemValueExclusiveMin).max(updateTrainingActivityBodyResultsItemValueMax).describe('Seconds up to 3600, centimeters up to 2000, RSI up to 20 or whole watts up to 20000.'),
@@ -1228,6 +1322,9 @@ export const UpdateTrainingActivityBody = zod.object({
   "notes": zod.string().nullish()
 })
 
+export const updateTrainingActivityResponseEventIdMax = 2147483647;
+export const updateTrainingActivityResponseEventIdMultipleOf = 1;
+
 export const updateTrainingActivityResponseResultsItemOneValueExclusiveMin = 0;
 export const updateTrainingActivityResponseResultsItemOneValueMax = 20000;
 
@@ -1248,6 +1345,7 @@ export const updateTrainingActivityResponseStepsClimbedMultipleOf = 1;
 
 
 export const UpdateTrainingActivityResponse = zod.object({
+  "eventId": zod.number().min(1).max(updateTrainingActivityResponseEventIdMax).multipleOf(updateTrainingActivityResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "results": zod.array(zod.object({
   "event": zod.enum(['fly-10m', '10m', '20m', '30m', '40yd', '60m', '100m', '200m', '400m', '800m', '1500m', 'vertical-jump', 'approach-jump', 'broad-jump', 'long-jump', 'triple-jump', 'high-jump', 'rsi', 'peak-power']),
   "value": zod.number().gt(updateTrainingActivityResponseResultsItemOneValueExclusiveMin).max(updateTrainingActivityResponseResultsItemOneValueMax).describe('Seconds up to 3600, centimeters up to 2000, RSI up to 20 or whole watts up to 20000.'),
@@ -1414,6 +1512,14 @@ export const listEventsResponseNotesMax = 2000;
 
 
 export const ListEventsResponseItem = zod.object({
+  "result": zod.union([zod.object({
+  "kind": zod.enum(['run', 'lift', 'activity']),
+  "sport": zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
+  "id": zod.number(),
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "durationSeconds": zod.number().nullable(),
+  "distanceMiles": zod.number().nullable()
+}).describe('Actual performance from the linked workout.'),zod.null()]).optional(),
   "id": zod.number(),
   "name": zod.string().min(1).max(listEventsResponseNameMax),
   "date": zod.string().describe('YYYY-MM-DD'),
@@ -1487,6 +1593,14 @@ export const createEventResponseNotesMax = 2000;
 
 
 export const CreateEventResponse = zod.object({
+  "result": zod.union([zod.object({
+  "kind": zod.enum(['run', 'lift', 'activity']),
+  "sport": zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
+  "id": zod.number(),
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "durationSeconds": zod.number().nullable(),
+  "distanceMiles": zod.number().nullable()
+}).describe('Actual performance from the linked workout.'),zod.null()]).optional(),
   "id": zod.number(),
   "name": zod.string().min(1).max(createEventResponseNameMax),
   "date": zod.string().describe('YYYY-MM-DD'),
@@ -1549,7 +1663,7 @@ export const UpdateEventBody = zod.object({
   "location": zod.string().max(updateEventBodyLocationMax).nullish(),
   "notes": zod.string().max(updateEventBodyNotesMax).nullish(),
   "planPromptHidden": zod.boolean().optional()
-}).describe('Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time.')
+}).describe('Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time and unlinks an incompatible workout.')
 
 export const updateEventResponseNameMax = 100;
 
@@ -1569,6 +1683,14 @@ export const updateEventResponseNotesMax = 2000;
 
 
 export const UpdateEventResponse = zod.object({
+  "result": zod.union([zod.object({
+  "kind": zod.enum(['run', 'lift', 'activity']),
+  "sport": zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
+  "id": zod.number(),
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "durationSeconds": zod.number().nullable(),
+  "distanceMiles": zod.number().nullable()
+}).describe('Actual performance from the linked workout.'),zod.null()]).optional(),
   "id": zod.number(),
   "name": zod.string().min(1).max(updateEventResponseNameMax),
   "date": zod.string().describe('YYYY-MM-DD'),

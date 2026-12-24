@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ActivityDetail } from './activityDetail';
+import type { EventId } from './eventId';
 import type { SportSession } from './sportSession';
 import type { SportType } from './sportType';
 import type { SwimDistanceUnit } from './swimDistanceUnit';
@@ -13,6 +14,7 @@ import type { TrackResult } from './trackResult';
 import type { TrainingActivityActivityType } from './trainingActivityActivityType';
 
 export interface TrainingActivity {
+  eventId?: EventId | null;
   /**
      * Ordered attempts for Track & Jumps. Empty for other activities.
      * @maxItems 100

@@ -86,7 +86,7 @@ export interface EventInput {
 }
 
 /**
- * Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time.
+ * Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time and unlinks an incompatible workout.
  */
 export interface EventPatch {
   /**
@@ -133,7 +133,40 @@ export interface EventPatch {
   planPromptHidden?: boolean;
 }
 
+/**
+ * Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.
+ * @minimum 1
+ * @maximum 2147483647
+ * @nullable
+ */
+export type EventId = number | null;
+
+export type EventResultKind = typeof EventResultKind[keyof typeof EventResultKind];
+
+
+export const EventResultKind = {
+  run: 'run',
+  lift: 'lift',
+  activity: 'activity',
+} as const;
+
+/**
+ * Actual performance from the linked workout.
+ */
+export interface EventResult {
+  kind: EventResultKind;
+  sport: EventSport;
+  id: number;
+  /** YYYY-MM-DD */
+  date: string;
+  /** @nullable */
+  durationSeconds: number | null;
+  /** @nullable */
+  distanceMiles: number | null;
+}
+
 export interface RaceEvent {
+  result?: EventResult | null;
   id: number;
   /**
      * @minLength 1
@@ -518,9 +551,12 @@ export interface HealthStatus {
 
 export interface ErrorResponse {
   error: string;
+  /** Reason for the failure, when available. */
+  code?: string;
 }
 
 export interface Run {
+  eventId?: EventId | null;
   /** @nullable */
   clientSessionId: string | null;
   id: number;
@@ -551,6 +587,7 @@ export interface Run {
 }
 
 export interface RunInput {
+  eventId?: EventId | null;
   /** Reuse the same UUID when retrying a workout save. */
   clientSessionId?: string;
   date: string;
@@ -601,6 +638,7 @@ export interface RunInput {
 }
 
 export interface RunUpdate {
+  eventId?: EventId | null;
   /** Revision loaded before editing. Reload on conflict. */
   updatedAt: string;
   date?: string;
@@ -763,6 +801,7 @@ export const TrainingActivityActivityType = {
 } as const;
 
 export interface TrainingActivity {
+  eventId?: EventId | null;
   /**
      * Ordered attempts for Track & Jumps. Empty for other activities.
      * @maxItems 100
@@ -836,6 +875,7 @@ export const TrainingActivityInputActivityType = {
 } as const;
 
 export interface TrainingActivityInput {
+  eventId?: EventId | null;
   /**
      * Ordered attempts for track only. Omit on edit to keep saved results. A list replaces them all.
      * @maxItems 100
@@ -922,6 +962,7 @@ export const TrainingActivityUpdateActivityType = {
 } as const;
 
 export interface TrainingActivityUpdate {
+  eventId?: EventId | null;
   /**
      * Ordered attempts for track only. Omit on edit to keep saved results. A list replaces them all.
      * @maxItems 100
@@ -1267,6 +1308,7 @@ export interface PreviousLiftExercise {
 }
 
 export interface LiftSession {
+  eventId?: EventId | null;
   /** @nullable */
   clientSessionId: string | null;
   /** @nullable */
@@ -1312,6 +1354,7 @@ export interface ExerciseDetail {
 }
 
 export interface LiftSessionDetail {
+  eventId?: EventId | null;
   /** @nullable */
   clientSessionId: string | null;
   /** @nullable */
@@ -1367,6 +1410,7 @@ export interface ExerciseInputWithSets {
 }
 
 export interface LiftSessionInput {
+  eventId?: EventId | null;
   /** Reuse the same UUID when retrying a workout save. */
   clientSessionId?: string;
   /**
@@ -1390,6 +1434,7 @@ export interface LiftSessionInput {
 }
 
 export interface LiftSessionReplacement {
+  eventId?: EventId | null;
   /** Revision loaded before editing. Reload on conflict. */
   updatedAt: string;
   /**
@@ -1413,6 +1458,7 @@ export interface LiftSessionReplacement {
 }
 
 export interface LiftSessionUpdate {
+  eventId?: EventId | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -1556,6 +1602,21 @@ export interface LiftStats {
   totalTonnage: number;
   exerciseBests: ExerciseBest[];
 }
+
+/**
+ * Invalid workout or an event that does not match this competition (event_mismatch).
+ */
+export type InvalidWorkoutResponse = ErrorResponse;
+
+/**
+ * Workout not found or selected event unavailable to this athlete (event_unavailable).
+ */
+export type MissingWorkoutOrEventResponse = ErrorResponse;
+
+/**
+ * Workout changed, is linked to another planned sport, or the event already has a result (event_taken).
+ */
+export type WorkoutConflictResponse = ErrorResponse;
 
 /**
  * Invalid weeks, allTime or local day.

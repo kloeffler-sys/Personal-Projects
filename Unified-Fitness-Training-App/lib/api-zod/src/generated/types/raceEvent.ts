@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventDistanceUnit } from './eventDistanceUnit';
+import type { EventResult } from './eventResult';
 import type { EventSport } from './eventSport';
 
 export interface RaceEvent {
+  result?: EventResult | null;
   id: number;
   /**
      * @minLength 1

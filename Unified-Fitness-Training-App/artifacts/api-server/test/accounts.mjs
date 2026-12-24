@@ -16,7 +16,7 @@ export async function testUpgrade(t, pool) {
       for (const table of parents) await db.query("ALTER TABLE " + table + " DROP COLUMN user_id");
       await db.query(`
         DROP TABLE plan_follow_templates, plan_follows, plan_invites,
-          events, goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
+          event_results, events, goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
         ALTER TABLE training_profile ADD COLUMN id integer PRIMARY KEY DEFAULT 1;
         ALTER TABLE strava_tokens ADD CONSTRAINT strava_tokens_athlete_id_unique UNIQUE(athlete_id);
         ALTER TABLE runs ADD CONSTRAINT runs_strava_id_unique UNIQUE(strava_id);
@@ -252,6 +252,22 @@ export async function testUpgrade(t, pool) {
     }
     await pool.query("DELETE FROM users WHERE id=$1", [id]);
     assert.deepEqual(await read(), []);
+  });
+
+  await t.test("0019 preserves event results on rerun and enforces one workout per event", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0019_event_results.sql", import.meta.url), "utf8");
+    const [run] = (await pool.query("SELECT * FROM runs ORDER BY id LIMIT 1")).rows;
+    const [event] = (await pool.query("INSERT INTO events(user_id, name, date) VALUES ($1, 'Test', current_date) RETURNING *", [run.user_id])).rows;
+    await pool.query(sql);
+    await assert.rejects(pool.query("INSERT INTO event_results(event_id) VALUES ($1)", [event.id]), { code: "23514" });
+    const link = () => pool.query("INSERT INTO event_results(event_id, run_id) VALUES ($1, $2)", [event.id, run.id]);
+    await link();
+    await pool.query(sql);
+    await assert.rejects(link(), { code: "23505" });
+    assert.equal((await pool.query("SELECT * FROM event_results")).rows[0].run_id, run.id);
+    await pool.query("DELETE FROM events WHERE id=$1", [event.id]);
+    assert.deepEqual((await pool.query("SELECT * FROM event_results")).rows, []);
+    assert.deepEqual((await pool.query("SELECT * FROM runs WHERE id=$1", [run.id])).rows, [run]);
   });
 }
 

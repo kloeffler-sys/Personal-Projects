@@ -7,10 +7,10 @@ import { linkAfterSave, type PlannedStart } from "@/lib/plans"
 import { randomUuid } from "@/lib/uuid"
 
 // Hook-level mutation callbacks run even if the form unmounts while saving.
-// Use a stable ID when retrying a planned entry after a lost POST response.
+// Keep the workout and its optional event link idempotent after a lost response.
 export function useLoggedWorkout(planned: PlannedStart | undefined, kind: WorkoutKind, title: string) {
   const client = useQueryClient()
-  const [clientSessionId] = useState(() => planned ? randomUuid() : undefined)
+  const [clientSessionId] = useState(randomUuid)
   const mutation = {
     onSuccess: async (saved: { id: number; date: string }) => {
       const warning = await linkAfterSave(planned, kind, saved.id)

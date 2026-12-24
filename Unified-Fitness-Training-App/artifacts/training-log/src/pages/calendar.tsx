@@ -21,6 +21,7 @@ import { calendarSessions, type TodaySession as ScheduledSession } from "@/lib/t
 import { TrackAttempts } from "@/components/track-attempts"
 import { fetchPlans, type TrainingPlan } from "@/lib/plans"
 import { type EventDraft, personalEventPlan, useEvents } from "@/lib/events"
+import { upcomingRaces } from "@/lib/upcoming-races"
 import { CalendarEventDetails, UpcomingEvents } from "@/components/calendar-events"
 import { EventDialog } from "@/components/event-dialog"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
@@ -93,6 +94,7 @@ export default function CalendarPage() {
   const { data: plans, isError: plansError, isLoading: plansLoading } = useQuery({
     queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000,
   })
+  const upcoming = useMemo(() => upcomingRaces(races.data ?? [], plans ?? [], today), [races.data, plans, today])
   const planned = useMemo(() => calendarSessions(plans ?? [], monthKey), [monthKey, plans])
 
   const { data, isLoading, isError } = useQuery({
@@ -117,7 +119,7 @@ export default function CalendarPage() {
     interactive: true,
     // Positive values sort before missing ones in FullCalendar. Keep the
     // API's start-time order when there are several events on one day.
-    extendedProps: { kind: "event", date: race.date, raceOrder: index + 1, remaining: countdown(race.date, today) },
+    extendedProps: { kind: "event", date: race.date, raceOrder: index + 1, remaining: race.result ? "Finished" : countdown(race.date, today) },
   }))
   for (const [date, day] of Object.entries(data?.days ?? {})) {
     for (const entry of [...day.runs, ...day.lifts, ...day.activities]) {
@@ -187,9 +189,11 @@ export default function CalendarPage() {
         </Button>
       </div>
 
-      {races.isError ? <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+      {races.isError && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
         Couldn’t load events. <Button className="h-11" variant="outline" onClick={() => races.refetch()}>Try again</Button>
-      </p> : races.data && <UpcomingEvents events={races.data} today={today} open={openDay} />}
+      </p>}
+      {(upcoming.length > 0 || (races.isSuccess && !plansLoading && !plansError)) &&
+        <UpcomingEvents events={upcoming} today={today} open={openDay} />}
       {draft && <EventDialog draft={draft} close={() => setDraft(null)} />}
 
       <ul aria-label="Calendar legend"
@@ -253,6 +257,7 @@ export default function CalendarPage() {
               day={selectedDay ?? emptyDay}
               planned={selectedSessions}
               events={selectedEvents}
+              allEvents={races.data ?? []}
               plan={selectedEvents.length ? personalEventPlan(plans ?? [], selectedDate) : undefined}
               ready={!loading && !isError && !plansError && !races.isError}
               openDialog={setDraft}
@@ -374,11 +379,18 @@ function timedSummary(activity: CalendarActivity) {
   return [...stairStats(activity), duration].join(" · ")
 }
 
-function DayDetailPanel({ date, today, day, planned, events, plan, ready, openDialog, onClose }: {
+function DayDetailPanel({ date, today, day, planned, events, allEvents, plan, ready, openDialog, onClose }: {
   date: string; today: string; day: CalendarDay; planned: ScheduledSession[]; events: RaceEvent[]
+  allEvents: RaceEvent[]
   plan?: TrainingPlan; ready: boolean; openDialog: (draft: EventDraft) => void; onClose: () => void
 }) {
   const d = trainingDate(date)
+  const finished = new Set(allEvents.flatMap(e => e.result ? [e.result.kind + "-" + e.result.id] : []))
+  const available = [...day.runs, ...day.lifts, ...day.activities].flatMap(workout => {
+    const kind = "type" in workout ? "run" : "activityType" in workout ? "activity" : "lift"
+    const sport = "type" in workout ? "run" : "activityType" in workout ? workout.activityType : "strength"
+    return finished.has(kind + "-" + workout.id) ? [] : [{ kind, sport, id: workout.id, title: workoutTitle(workout) }]
+  })
   const linked = sameDayResults(planned, events)
   const empty = !events.length && !planned.length && !day.runs.length && !day.lifts.length && !day.activities.length
   // Same-day linked sessions use the scheduled card instead of the activity
@@ -417,7 +429,8 @@ function DayDetailPanel({ date, today, day, planned, events, plan, ready, openDi
         </div>
 
         {events.map(event => (
-          <CalendarEventDetails key={event.id} event={event} today={today} plan={plan} edit={() => openDialog({ event })} />
+          <CalendarEventDetails key={event.id} event={event} today={today} plan={plan} planned={planned}
+            workouts={available.filter(w => !event.sport || event.sport === w.sport)} edit={() => openDialog({ event })} />
         ))}
         {empty && ready && <p className="text-sm text-muted-foreground">Nothing on this day.</p>}
         {/* Summary badges use logged activities only. */}

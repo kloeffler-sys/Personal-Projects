@@ -45,6 +45,7 @@ export const draftSchema = z.object({
   notes: z.string(), exercises: z.array(exerciseSchema),
   results: z.array(attemptSchema).default([]),
   competition: z.boolean().default(false),
+  eventId: z.number().int().positive().nullish(),
   sportType: sportTypeSchema.nullable().default(null),
   sportName: z.string().max(40).nullable().default(null),
   sportSession: z.enum(sportSessions).nullable().default(null),
@@ -153,6 +154,15 @@ export function changeWorkoutDetail(workout: Workout, activityDetail: ActivityDe
   }
 }
 
+export function isRaceWorkout(workout: Workout) {
+  return workout.sport === "run" ? workout.runType === "Race" : workout.competition
+}
+
+export function changeWorkoutRace(workout: Workout, change: Pick<Workout, "runType"> | Pick<Workout, "competition">): Workout {
+  const next = { ...workout, ...change }
+  return isRaceWorkout(next) ? next : { ...next, eventId: null }
+}
+
 export function elapsedMs(workout: Workout, now = Date.now()) {
   return workout.accumulatedMs + (workout.startedAt == null ? 0 : Math.max(0, now - workout.startedAt))
 }
@@ -239,11 +249,18 @@ export function finishIssue(w: Workout): string | null {
   return null
 }
 
+export function finishDurationSeconds(w: Workout, now = Date.now()) {
+  return Math.max(1, Math.floor(elapsedMs(w, now) / 1000))
+}
+
 export function finishPayload(w: Workout, now = Date.now()) {
   const issue = finishIssue(w)
   if (issue) throw new Error(issue)
-  const durationSeconds = Math.max(1, Math.floor(elapsedMs(w, now) / 1000))
-  const fields = { date: w.date, durationSeconds, clientSessionId: w.id, notes: w.notes.trim() || undefined }
+  const durationSeconds = finishDurationSeconds(w, now)
+  const fields = {
+    date: w.date, durationSeconds, clientSessionId: w.id, notes: w.notes.trim() || undefined,
+    ...(isRaceWorkout(w) && w.eventId != null && { eventId: w.eventId }),
+  }
   if (w.sport === "strength") {
     const exercises = w.exercises.map(ex => ({
       exerciseName: ex.name,

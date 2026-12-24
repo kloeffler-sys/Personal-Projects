@@ -8,4 +8,6 @@
 
 export interface ErrorResponse {
   error: string;
+  /** Reason for the failure, when available. */
+  code?: string;
 }

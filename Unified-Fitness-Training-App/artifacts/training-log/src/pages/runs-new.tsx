@@ -1,9 +1,11 @@
 import { localDateInput, runTypes } from "@/lib/training"
+import { useState } from "react"
 import { useLocation } from "wouter"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { useCreateRun, type Run, type RunInput } from "@workspace/api-client-react"
+import { useCreateRun, type RaceEvent, type Run, type RunInput } from "@workspace/api-client-react"
+import { RaceEventPicker, raceEventError } from "@/components/race-event-picker"
 import { useLoggedWorkout } from "@/hooks/use-logged-workout"
 import type { PlannedStart } from "@/lib/plans"
 import { plannedRunSettings } from "@/workout/model"
@@ -36,7 +38,8 @@ const formSchema = z.object({
   path: ["durationMinutes"], message: "Enter a duration of at least one second.",
 })
 
-export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; edit?: EditMode<Run, RunInput> }) {
+export default function LogRunForm({ planned, edit, race }: { planned?: PlannedStart; edit?: EditMode<Run, RunInput>; race?: RaceEvent }) {
+  const [eventId, setEventId] = useState(edit?.session.eventId ?? race?.id ?? null)
   const { clientSessionId, mutation } = useLoggedWorkout(planned, "run", "Run saved")
   const [, setLocation] = useLocation()
   const { toast } = useToast()
@@ -44,12 +47,13 @@ export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; 
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: edit ? runValues(edit.session) : {
-      date: planned?.date ?? localDateInput(),
-      distanceMiles: planned ? undefined : 0,
+    defaultValues: edit ? { ...runValues(edit.session), ...(race && { type: "Race" }) } : {
+      date: race?.date ?? planned?.date ?? localDateInput(),
+      distanceMiles: planned || race ? undefined : 0,
       durationMinutes: 0,
       durationSecondsPart: 0,
       ...plannedRunSettings(planned),
+      ...(race && { type: "Race" }),
       avgHr: "",
       maxHr: "",
       elevationGainFeet: "",
@@ -67,14 +71,14 @@ export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; 
   const pace = distance > 0 && totalSeconds > 0 ? (totalSeconds / 60) / distance : null
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    const data = runPayload(values)
+    const data = { ...runPayload(values), eventId: values.type === "Race" ? eventId : null }
     if (edit) return edit.save(data)
     createRun.mutate({ data: { ...data, clientSessionId } }, {
       onSuccess: saved => {
         setLocation(`/workout?tab=history&run=${saved.id}`, { replace: true })
       },
-      onError: () => {
-        toast({ title: "Error", description: "Failed to log run. Please try again.", variant: "destructive" })
+      onError: error => {
+        toast({ title: "Error", description: raceEventError(error) ?? "Failed to log run. Please try again.", variant: "destructive" })
       }
     })
   }
@@ -208,6 +212,11 @@ export default function LogRunForm({ planned, edit }: { planned?: PlannedStart; 
                   </div>
                 </div>
               </div>
+
+              {form.watch("type") === "Race" ? <RaceEventPicker sport="run" date={form.watch("date")}
+                eventId={eventId} originalId={edit?.session.eventId} onChange={setEventId}
+                durationSeconds={totalSeconds} distanceMiles={Number(distance)} disabled={createRun.isPending || edit?.saving} />
+                : edit?.session.eventId && <p className="text-sm text-muted-foreground">Changing the run type will unlink the race result.</p>}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 <FormField

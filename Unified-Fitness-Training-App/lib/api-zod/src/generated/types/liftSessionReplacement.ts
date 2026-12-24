@@ -5,9 +5,11 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { EventId } from './eventId';
 import type { ExerciseInputWithSets } from './exerciseInputWithSets';
 
 export interface LiftSessionReplacement {
+  eventId?: EventId | null;
   /** Revision loaded before editing. Reload on conflict. */
   updatedAt: string;
   /**

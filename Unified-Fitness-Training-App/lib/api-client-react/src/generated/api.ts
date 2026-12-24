@@ -46,6 +46,7 @@ import type {
   InvalidEventResponse,
   InvalidPerformanceResponse,
   InvalidStatsPeriodResponse,
+  InvalidWorkoutResponse,
   LiftPR,
   LiftSession,
   LiftSessionDetail,
@@ -63,6 +64,7 @@ import type {
   ListTrainingActivitiesParams,
   MissingEventResponse,
   MissingPerformanceResponse,
+  MissingWorkoutOrEventResponse,
   NotificationPreferences,
   Performance,
   PerformanceResult,
@@ -84,7 +86,8 @@ import type {
   TrainingProfileInput,
   UpdateEventParams,
   UpdateGoalParams,
-  UpdateResultParams
+  UpdateResultParams,
+  WorkoutConflictResponse
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -301,7 +304,7 @@ export const createRun = async (runInput: RunInput, options?: RequestInit): Prom
 
 
 
-export const getCreateRunMutationOptions = <TError = ErrorType<unknown>,
+export const getCreateRunMutationOptions = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRun>>, TError,{data: BodyType<RunInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createRun>>, TError,{data: BodyType<RunInput>}, TContext> => {
 
@@ -330,12 +333,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateRunMutationResult = NonNullable<Awaited<ReturnType<typeof createRun>>>
     export type CreateRunMutationBody = BodyType<RunInput>
-    export type CreateRunMutationError = ErrorType<unknown>
+    export type CreateRunMutationError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>
 
     /**
  * @summary Create a run entry
  */
-export const useCreateRun = <TError = ErrorType<unknown>,
+export const useCreateRun = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRun>>, TError,{data: BodyType<RunInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createRun>>,
@@ -450,7 +453,7 @@ export const updateRun = async (id: number,
 
 
 
-export const getUpdateRunMutationOptions = <TError = ErrorType<ErrorResponse>,
+export const getUpdateRunMutationOptions = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRun>>, TError,{id: number;data: BodyType<RunUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateRun>>, TError,{id: number;data: BodyType<RunUpdate>}, TContext> => {
 
@@ -479,12 +482,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdateRunMutationResult = NonNullable<Awaited<ReturnType<typeof updateRun>>>
     export type UpdateRunMutationBody = BodyType<RunUpdate>
-    export type UpdateRunMutationError = ErrorType<ErrorResponse>
+    export type UpdateRunMutationError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>
 
     /**
  * @summary Update a run entry
  */
-export const useUpdateRun = <TError = ErrorType<ErrorResponse>,
+export const useUpdateRun = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRun>>, TError,{id: number;data: BodyType<RunUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updateRun>>,
@@ -676,7 +679,7 @@ export const createLiftSession = async (liftSessionInput: LiftSessionInput, opti
 
 
 
-export const getCreateLiftSessionMutationOptions = <TError = ErrorType<unknown>,
+export const getCreateLiftSessionMutationOptions = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createLiftSession>>, TError,{data: BodyType<LiftSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createLiftSession>>, TError,{data: BodyType<LiftSessionInput>}, TContext> => {
 
@@ -705,12 +708,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateLiftSessionMutationResult = NonNullable<Awaited<ReturnType<typeof createLiftSession>>>
     export type CreateLiftSessionMutationBody = BodyType<LiftSessionInput>
-    export type CreateLiftSessionMutationError = ErrorType<unknown>
+    export type CreateLiftSessionMutationError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>
 
     /**
  * @summary Create a lift session
  */
-export const useCreateLiftSession = <TError = ErrorType<unknown>,
+export const useCreateLiftSession = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createLiftSession>>, TError,{data: BodyType<LiftSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createLiftSession>>,
@@ -832,7 +835,7 @@ export const replaceLiftSession = async (id: number,
 
 
 
-export const getReplaceLiftSessionMutationOptions = <TError = ErrorType<ErrorResponse>,
+export const getReplaceLiftSessionMutationOptions = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceLiftSession>>, TError,{id: number;data: BodyType<LiftSessionReplacement>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof replaceLiftSession>>, TError,{id: number;data: BodyType<LiftSessionReplacement>}, TContext> => {
 
@@ -861,12 +864,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type ReplaceLiftSessionMutationResult = NonNullable<Awaited<ReturnType<typeof replaceLiftSession>>>
     export type ReplaceLiftSessionMutationBody = BodyType<LiftSessionReplacement>
-    export type ReplaceLiftSessionMutationError = ErrorType<ErrorResponse>
+    export type ReplaceLiftSessionMutationError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>
 
     /**
  * @summary Replace a strength session and all its exercises and sets atomically
  */
-export const useReplaceLiftSession = <TError = ErrorType<ErrorResponse>,
+export const useReplaceLiftSession = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceLiftSession>>, TError,{id: number;data: BodyType<LiftSessionReplacement>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof replaceLiftSession>>,
@@ -981,7 +984,7 @@ export const updateLiftSession = async (id: number,
 
 
 
-export const getUpdateLiftSessionMutationOptions = <TError = ErrorType<ErrorResponse>,
+export const getUpdateLiftSessionMutationOptions = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLiftSession>>, TError,{id: number;data: BodyType<LiftSessionUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateLiftSession>>, TError,{id: number;data: BodyType<LiftSessionUpdate>}, TContext> => {
 
@@ -1010,12 +1013,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdateLiftSessionMutationResult = NonNullable<Awaited<ReturnType<typeof updateLiftSession>>>
     export type UpdateLiftSessionMutationBody = BodyType<LiftSessionUpdate>
-    export type UpdateLiftSessionMutationError = ErrorType<ErrorResponse>
+    export type UpdateLiftSessionMutationError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>
 
     /**
  * @summary Update a lift session
  */
-export const useUpdateLiftSession = <TError = ErrorType<ErrorResponse>,
+export const useUpdateLiftSession = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLiftSession>>, TError,{id: number;data: BodyType<LiftSessionUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updateLiftSession>>,
@@ -2250,7 +2253,7 @@ export const createTrainingActivity = async (trainingActivityInput: TrainingActi
 
 
 
-export const getCreateTrainingActivityMutationOptions = <TError = ErrorType<ErrorResponse>,
+export const getCreateTrainingActivityMutationOptions = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTrainingActivity>>, TError,{data: BodyType<TrainingActivityInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createTrainingActivity>>, TError,{data: BodyType<TrainingActivityInput>}, TContext> => {
 
@@ -2279,12 +2282,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateTrainingActivityMutationResult = NonNullable<Awaited<ReturnType<typeof createTrainingActivity>>>
     export type CreateTrainingActivityMutationBody = BodyType<TrainingActivityInput>
-    export type CreateTrainingActivityMutationError = ErrorType<ErrorResponse>
+    export type CreateTrainingActivityMutationError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>
 
     /**
  * @summary Log a timed activity
  */
-export const useCreateTrainingActivity = <TError = ErrorType<ErrorResponse>,
+export const useCreateTrainingActivity = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTrainingActivity>>, TError,{data: BodyType<TrainingActivityInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createTrainingActivity>>,
@@ -2400,7 +2403,7 @@ export const updateTrainingActivity = async (id: number,
 
 
 
-export const getUpdateTrainingActivityMutationOptions = <TError = ErrorType<ErrorResponse>,
+export const getUpdateTrainingActivityMutationOptions = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTrainingActivity>>, TError,{id: number;data: BodyType<TrainingActivityUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateTrainingActivity>>, TError,{id: number;data: BodyType<TrainingActivityUpdate>}, TContext> => {
 
@@ -2429,12 +2432,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdateTrainingActivityMutationResult = NonNullable<Awaited<ReturnType<typeof updateTrainingActivity>>>
     export type UpdateTrainingActivityMutationBody = BodyType<TrainingActivityUpdate>
-    export type UpdateTrainingActivityMutationError = ErrorType<ErrorResponse>
+    export type UpdateTrainingActivityMutationError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>
 
     /**
  * @summary Update a timed activity
  */
-export const useUpdateTrainingActivity = <TError = ErrorType<ErrorResponse>,
+export const useUpdateTrainingActivity = <TError = ErrorType<InvalidWorkoutResponse | MissingWorkoutOrEventResponse | WorkoutConflictResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTrainingActivity>>, TError,{id: number;data: BodyType<TrainingActivityUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updateTrainingActivity>>,

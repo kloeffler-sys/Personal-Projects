@@ -3,6 +3,7 @@ import { ArrowRight, CalendarPlus, ChevronRight, Flag, Moon, X } from "lucide-re
 import { Link } from "wouter"
 import type { RaceEvent } from "@workspace/api-client-react"
 import { EventGoal } from "@/components/event-goal"
+import { RaceComparison } from "@/components/race-result"
 import { categoryStyle } from "@/lib/calendar-categories"
 import { startOfPlan } from "@workspace/planning"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
@@ -59,7 +60,7 @@ export function TodayPlan({ day, events, plan, upcoming, loading, failed, retry,
           <span className="text-base font-semibold">{event.name}</span>
           {event.startTime && <time className="font-mono font-medium">{event.startTime}</time>}
         </span>
-        <EventGoal event={event} />
+        {event.result ? <RaceComparison event={event} result={event.result} /> : <EventGoal event={event} />}
       </span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </Link>)}

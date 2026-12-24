@@ -20,7 +20,7 @@ export function planOffer(events: readonly RaceEvent[], plans: TrainingPlan[], t
   const { active, upcoming } = plansByView(plans, today)
   if (active.length) return
   const earliest = addDays(today, 14)
-  return events.find(event => event.date >= earliest && !event.planPromptHidden &&
+  return events.find(event => event.date >= earliest && !event.result && !event.planPromptHidden &&
     !upcoming.some(plan => coversEvent(plan, event.date)))
 }
 

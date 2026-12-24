@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query"
-import { listPerformances } from "@workspace/api-client-react"
+import { getListEventsQueryKey, listPerformances, type RaceEvent } from "@workspace/api-client-react"
 import type { GoalMatch, Performance, TrackResult } from "@workspace/planning"
 import { Link } from "wouter"
 import { toast } from "@/hooks/use-toast"
@@ -28,12 +28,16 @@ export function checkReached(client: QueryClient, ...saved: SavedEntry[]) {
   }).catch(() => {})
 }
 
-export function confirmWorkout(client: QueryClient, entry: SavedEntry, saved: { date?: string; results?: TrackResult[] },
+export function confirmWorkout(client: QueryClient, entry: SavedEntry, saved: { date?: string; results?: TrackResult[]; eventId?: number | null },
   fallback: Confirmation) {
   const today = localDateInput()
   const results = saved.results
   if (!results?.length || (saved.date && saved.date > today)) {
-    toast(fallback)
+    const race = saved.eventId && client.getQueryData<RaceEvent[]>(getListEventsQueryKey({ today }))?.find(e => e.id === saved.eventId)
+    if (race && fallback.variant !== "notice") {
+      toast({ ...fallback, duration: 4500, description:
+        <Link className="underline" href={"/calendar?date=" + race.date}>View race result on calendar</Link> })
+    } else toast(fallback)
     checkReached(client,entry)
     return
   }

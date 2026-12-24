@@ -10,6 +10,7 @@ const kinds = ["run", "lift", "activity"] as const
 type Kind = typeof kinds[number]
 
 export interface HistoryItem {
+  eventId?: number | null
   kind: Kind
   id: number
   sport: Sport
