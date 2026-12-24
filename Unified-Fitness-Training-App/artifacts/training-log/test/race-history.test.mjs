@@ -76,3 +76,19 @@ test("editing a result returns to the same filters and ignores unrecognized URL 
   assert.equal(raceHistoryUrl(raceFilters(new URLSearchParams(url.split("?")[1]))), "/prs?tab=races&sport=swimming&year=2026")
   assert.equal(raceHistoryUrl(raceFilters(new URLSearchParams("year=24&sport=bad&next=/elsewhere"))), "/prs?tab=races")
 })
+
+test("an untimed competition keeps its result and goal without scoring the missing finish", () => {
+  const event = { ...events[1], sport: null, goalTimeSeconds: 7200 }
+  const untimed = { ...lift, durationSeconds: null }
+  const history = raceHistory(today, [event, events[0]], [run], [untimed], [])
+  const { races, timed, met } = filterRaceHistory(history, all)
+  assert.equal(timed, 1)
+  assert.equal(met, 1)
+  assert.equal(races[0].status, "0:50 under goal")
+  assert.equal(races[1].event.goalTimeSeconds, 7200)
+  assert.equal(races[1].status, "No finish time")
+  assert.equal(races[1].delta, null)
+  assert.equal(raceHistory(today, events, [], [untimed], []).races[0].status, "Written goal")
+  assert.equal(raceHistory(today, [{ ...event, goalTimeSeconds: null, goal: null }], [], [untimed], []).races[0].status, "No time goal")
+  assert.equal(raceHistory(today, [], [], [untimed], []).races[0].status, "No event linked")
+})

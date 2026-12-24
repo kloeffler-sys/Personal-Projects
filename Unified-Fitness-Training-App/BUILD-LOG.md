@@ -713,3 +713,11 @@ The activity and lift list endpoints accept an optional competition filter so th
 | --- | --- | --- |
 | 390 px | ![Race history at 390 px in dark mode](docs/screenshots/race-history/all-390-dark.png) | ![Race history at 390 px in light mode](docs/screenshots/race-history/all-390-light.png) |
 | 1360 px | ![Race history at 1360 px in dark mode](docs/screenshots/race-history/all-1360-dark.png) | ![Race history at 1360 px in light mode](docs/screenshots/race-history/all-1360-light.png) |
+
+## December 24, 2026 · Missing finish times in Race history
+
+When a linked race has a time goal but no recorded finish time, PRs now shows **No finish time** alongside the target. Track attempts or strength results remain visible, as does any written goal. The tally includes only races with both a target and a finish time.
+
+### Verification
+
+Reproduced the conflicting label with synthetic track and strength results. Checked the corrected results and goal count in Chrome and WebKit at 390 and 1360 px across both themes. The production build, 344 tests in each of America/Chicago, UTC and Pacific/Auckland, and 174 isolated PostgreSQL tests passed.
