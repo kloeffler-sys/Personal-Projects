@@ -5,6 +5,8 @@ import { Redirect, useLocation, useSearch } from "wouter"
 import { useHistoryState } from "wouter/use-browser-location"
 import { confirmEditNavigation } from "@/lib/edit-navigation"
 import { PlanBuilder } from "@/components/plan-builder"
+import { EventDialog } from "@/components/event-dialog"
+import { useEvents } from "@/lib/events"
 import { PlanSharingDialog, type SharingPanel } from "@/components/plan-sharing"
 import { canShare } from "@/lib/plan-sharing"
 import { planSlot, planStatus, startOfPlan, plannedEndOfPlan, weeksBetween } from "@workspace/planning"
@@ -40,7 +42,7 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   Activity, ArrowRight, Dumbbell, LineChart as ChartIcon, Trophy, Target,
   Plus, Pencil, Trash2, ChevronDown, ChevronUp,
-  Calendar, CalendarClock, Ellipsis, Square, Zap, Mountain, FlameKindling, BarChart2,
+  Calendar, CalendarClock, CalendarPlus, Ellipsis, Square, Zap, Mountain, FlameKindling, BarChart2,
   Brain, LockKeyhole, Share2, Users,
 } from "lucide-react"
 import { ChartCarousel } from "@/components/chart-carousel"
@@ -98,11 +100,12 @@ function PhaseRow({ phase, planId, onUpdated }: { phase: PlanPhase; planId: numb
 
 // ─── Plan card ────────────────────────────────────────────────────────────────
 
-type Panel = SharingPanel | "end" | "move" | "reopen" | "delete" | "next"
+type Panel = SharingPanel | "end" | "move" | "reopen" | "delete" | "next" | "event"
 type PlanAction = { panel: Panel; plan: TrainingPlan }
 
-function PlanCard({ plan, plans, today, edit, expanded, toggle, show }: {
+function PlanCard({ plan, plans, today, edit, expanded, toggle, show, eventDates }: {
   plan: TrainingPlan; plans: TrainingPlan[]; today: string; edit: (volume?: boolean) => void
+  eventDates?: Set<string>
   expanded: boolean; toggle: () => void; show: (panel: Panel) => void
 }) {
   const { toast } = useToast()
@@ -137,7 +140,14 @@ function PlanCard({ plan, plans, today, edit, expanded, toggle, show }: {
               {past && <Badge variant="secondary">{status === "completed" ? "Completed" : "Ended early"}</Badge>}
               {plan.templateType === "prebuilt" && <Badge variant="outline">Pre-built</Badge>}
             </div>
-            {plan.eventName && <p className="mt-0.5 text-sm font-medium">{plan.eventName}</p>}
+            {plan.eventName && <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm font-medium">
+              <span className="min-w-0">{plan.eventName}</span>
+              {!past && !plan.following && plan.targetDate && plan.targetDate > today && eventDates && !eventDates.has(plan.targetDate) &&
+                <button type="button" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-action-selected hover:underline"
+                  onClick={() => show("event")}>
+                  <CalendarPlus aria-hidden className="size-3.5" />Add to calendar
+                </button>}
+            </div>}
             <p className="mt-1.5 flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
               <Calendar aria-hidden className="size-3.5 shrink-0" />{planDates(plan)}
             </p>
@@ -298,14 +308,29 @@ function PlansTab({ today }: { today: string }) {
   const selectedId = Number(params.get("plan"))
   const step = params.get("step")
   const creating = params.get("new") === "1"
+  const eventId = creating ? Number(params.get("event")) : 0
   const historyState = useHistoryState<{ createdPlan?: number } | null>()
   const client = useQueryClient()
   const { toast } = useToast()
   const [action, setAction] = useState<PlanAction | null>(null)
   const { data: plans, isError, refetch } = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000 })
+  const events = useEvents(today)
+  // Wait once for the initial values. A failed midnight refetch must not
+  // replace an open draft with the loading or retry screen.
+  const [seededEventId, setSeededEventId] = useState(0)
+  useLayoutEffect(() => {
+    if (!eventId || events.data) setSeededEventId(eventId)
+  }, [eventId, events.data])
   const { data: prebuiltTemplates = [] } = useQuery({ queryKey: ["plansPrebuilt"], queryFn: fetchPrebuiltTemplates, staleTime: Infinity })
   const retry = <p role="alert" className="text-destructive">Couldn’t load your plans. <Button variant="outline" onClick={() => refetch()}>Try again</Button></p>
-  if (!plans) return isError ? retry : <div className="space-y-3">{[1, 2].map(i => <Skeleton key={i} className="h-40" />)}</div>
+  const loading = <div className="space-y-3">{[1, 2].map(i => <Skeleton key={i} className="h-40" />)}</div>
+  if (!plans) return isError ? retry : loading
+  if (eventId && eventId !== seededEventId && !events.data) return events.isError ? <div role="alert" className="flex flex-wrap items-center gap-2">
+    Couldn’t load your event.
+    <Button variant="outline" onClick={() => events.refetch()}>Try again</Button>
+    <Button variant="ghost" onClick={() => navigate("/progress?tab=plans&new=1", { replace: true })}>Create without an event</Button>
+  </div> : loading
+  const upcomingEvents = events.data?.filter(event => event.date >= today) ?? []
 
   const selected = plans.find(p => p.id === selectedId)
   const view = viewFromLink(params.get("view"), selected, today)
@@ -318,6 +343,7 @@ function PlansTab({ today }: { today: string }) {
   const builderKey = creating || historyState?.createdPlan === editId ? "new" : editId + "-" + step
   if (editing?.following || editing?.endedOn) return <Redirect replace to={url(planView(editing, today), editing)} />
   if (creating || editing) return <PlanBuilder key={builderKey} initialStep={step} plan={editing} plans={plans} templates={prebuiltTemplates}
+    events={upcomingEvents} initialEvent={!editing ? upcomingEvents.find(event => event.id === eventId) : undefined}
     onCreated={id => navigate("/progress?tab=plans&edit=" + id, { replace: true, state: { createdPlan: id } })}
     onClose={saved => saved ? open(saved, true) : navigate(url(view), { replace: true })} />
 
@@ -333,6 +359,7 @@ function PlansTab({ today }: { today: string }) {
     open(saved, true)
   }
   function dialog({ panel, plan }: PlanAction) {
+    if (panel === "event") return <EventDialog close={close} draft={{ name: plan.eventName ?? undefined, date: plan.targetDate ?? undefined }} />
     if (panel === "end") return <EndPlanDialog plan={plan} close={close} onEnded={() => {
       const following = upNext(views.upcoming, planSlot(plan), true)
       if (following) show("next", following)
@@ -350,8 +377,9 @@ function PlansTab({ today }: { today: string }) {
     const latest = plans?.find(p => p.id === plan.id)
     return latest ? <PlanSharingDialog plan={latest} panel={panel} close={close} /> : null
   }
+  const eventDates = events.data && new Set(upcomingEvents.map(event => event.date))
   const card = (plan: TrainingPlan) =>
-    <PlanCard key={plan.id} plan={plan} plans={plans} today={today} expanded={plan.id === selectedId}
+    <PlanCard key={plan.id} plan={plan} plans={plans} today={today} expanded={plan.id === selectedId} eventDates={eventDates}
       toggle={() => plan.id === selectedId ? navigate(url(view), { replace: true }) : open(plan)}
       edit={volume => edit(plan.id, volume)} show={panel => show(panel, plan)} />
 

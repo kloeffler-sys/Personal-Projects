@@ -3,7 +3,7 @@ import test from "node:test"
 import { activityDetails, sportTypes, timedActivityNames, workoutTypes } from "@workspace/planning"
 import {
   CATEGORIES, activityCategory, calendarActivityLabel, calendarLegend, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors,
-  sportColor, sportStyle,
+  sameDayResults, sportColor, sportStyle,
 } from "../src/lib/calendar-categories.ts"
 
 test("every run subtype shares the Run swatch except Race", () => {
@@ -77,6 +77,28 @@ test("legend includes logged and planned categories once, in workout order, and 
   assert.deepEqual(calendarLegend({}, planned).map(c => c.label), ["Lift", "Rowing", "Mobility"])
   assert.deepEqual(calendarLegend({}, [{ sport: "rowing", competition: true }]).map(c => c.key), ["competition"])
   assert.deepEqual(calendarLegend({}, []), [])
+})
+
+test("a monthly event adds one flag and does not count as a workout or hide a competition", () => {
+  const events = [{ sport: "run" }, { sport: null }]
+  assert.deepEqual(calendarLegend({}, [], events), [
+    { key: "event", label: "Event", color: categoryDetails("competition").color },
+  ])
+  const planned = [{ competition: true, sport: "run" }]
+  const days = { "2027-01-11": { runs: [{ type: "Race" }], lifts: [], activities: [] } }
+  assert.deepEqual(calendarLegend(days, planned, events).map(c => c.key), ["event", "competition"])
+  assert.deepEqual(calendarLegend(days, planned, []).map(c => c.key), ["competition"])
+})
+
+test("a linked competition on race day keeps its own result in the grid and day panel", () => {
+  const date = "2027-01-11"
+  const race = { competition: true, date, workout: { kind: "run", workoutId: 1, date } }
+  const ordinary = { date, workout: { kind: "lift", workoutId: 2, date } }
+  const differentDay = { date, workout: { kind: "activity", workoutId: 3, date: "2027-01-12" } }
+  const sessions = [race, ordinary, differentDay]
+  assert.deepEqual([...sameDayResults(sessions, [{ date }])], ["lift-2"])
+  assert.deepEqual([...sameDayResults(sessions, [{ date: "2027-01-12" }])], ["run-1", "lift-2"])
+  assert.deepEqual([...sameDayResults(sessions, [])], ["run-1", "lift-2"])
 })
 
 const categories = [...CATEGORIES, categoryDetails("unknown")]

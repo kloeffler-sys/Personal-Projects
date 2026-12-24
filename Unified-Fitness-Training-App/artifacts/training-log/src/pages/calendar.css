@@ -57,7 +57,11 @@
 
 .uft-calendar .fc-daygrid-day {
   min-height: 80px;
-  cursor: default;
+  cursor: pointer;
+}
+
+.uft-calendar .fc-daygrid-day.is-selected {
+  box-shadow: inset 0 0 0 2px hsl(var(--action-tint));
 }
 
 .uft-calendar .fc-daygrid-day:hover {

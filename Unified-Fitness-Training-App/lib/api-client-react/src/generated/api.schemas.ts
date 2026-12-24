@@ -5,6 +5,109 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+export type EventSport = typeof EventSport[keyof typeof EventSport];
+
+
+export const EventSport = {
+  strength: 'strength',
+  run: 'run',
+  track: 'track',
+  cycling: 'cycling',
+  swimming: 'swimming',
+  rowing: 'rowing',
+  skiing: 'skiing',
+  hiking: 'hiking',
+  elliptical: 'elliptical',
+  stairmaster: 'stairmaster',
+  conditioning: 'conditioning',
+  sports: 'sports',
+  mobility: 'mobility',
+  sauna: 'sauna',
+} as const;
+
+export interface EventInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  startTime?: string | null;
+  sport?: EventSport | null;
+  /**
+     * @maxLength 150
+     * @nullable
+     */
+  location?: string | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  notes?: string | null;
+}
+
+export interface EventPatch {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name?: string;
+  /** YYYY-MM-DD */
+  date?: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  startTime?: string | null;
+  sport?: EventSport | null;
+  /**
+     * @maxLength 150
+     * @nullable
+     */
+  location?: string | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  notes?: string | null;
+  planPromptHidden?: boolean;
+}
+
+export interface RaceEvent {
+  id: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  startTime: string | null;
+  sport: EventSport | null;
+  /**
+     * @maxLength 150
+     * @nullable
+     */
+  location: string | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  notes: string | null;
+  planPromptHidden: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /**
  * Whole meters or yards on a swim. Null means miles. Cleared on non-swims.
  */
@@ -1372,6 +1475,16 @@ export interface LiftStats {
 }
 
 /**
+ * Invalid event details or date
+ */
+export type InvalidEventResponse = ErrorResponse;
+
+/**
+ * Event not found
+ */
+export type MissingEventResponse = ErrorResponse;
+
+/**
  * Invalid measure, value or date
  */
 export type InvalidPerformanceResponse = ErrorResponse;
@@ -1437,6 +1550,27 @@ year?: number;
  * @maximum 12
  */
 month?: number;
+};
+
+export type ListEventsParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type CreateEventParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type UpdateEventParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
 };
 
 export type ListGoalsParams = {

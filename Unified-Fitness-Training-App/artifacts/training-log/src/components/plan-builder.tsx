@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, X } from "lucide-react"
-import { useGetTrainingProfile } from "@workspace/api-client-react"
+import { useGetTrainingProfile, type RaceEvent } from "@workspace/api-client-react"
 import {
   addDays, endOfPlan, outlineError, programmingSchema, programmingWindow, startOfPlan, validDate,
   volumeTargetsSchema, weeksBetween, workoutTemplateUnavailable, type Cadence, type PlanSession,
@@ -20,7 +20,8 @@ import { clearOccupiedRestDays } from "@/lib/plan-days"
 import { savePlan, type PrebuiltTemplate, type TrainingPlan } from "@/lib/plans"
 import { followerLabel } from "@/lib/plan-sharing"
 import { planDay } from "@/lib/plan-views"
-import { suggestedStart, startConflict } from "@/lib/plan-start"
+import { maxPlanWeeks, suggestedStart, startConflict } from "@/lib/plan-start"
+import { eventDate } from "@/lib/events"
 import { EndPlanDialog } from "@/components/plan-actions"
 import { PlanSharingDialog } from "@/components/plan-sharing"
 import { Switch } from "@/components/ui/switch"
@@ -30,6 +31,7 @@ import { randomUuid } from "@/lib/uuid"
 import { ChooseTargetSports } from "@/components/volume-fields"
 import { enteredTargets, suggestedSports, targetRows } from "@/lib/volume-draft"
 import type { Sport } from "@/workout/model"
+import { selectStyle } from "@/workout/shared"
 
 const steps = ["Goal", "Phases & volume", "Schedule"]
 const focuses = ["Endurance", "Strength", "Speed", "Power", "Hypertrophy"]
@@ -40,8 +42,9 @@ function phaseValues(phase: Phase, sports: Sport[]) {
   return { weekStart, weekEnd, phaseName, notes, volumeTargets }
 }
 
-export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreated, initialStep }: {
+export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreated, initialStep, events, initialEvent }: {
   plan?: TrainingPlan; plans: TrainingPlan[]; initialStep?: string | null; templates: PrebuiltTemplate[]; onClose: (saved?: TrainingPlan) => void
+  events: RaceEvent[]; initialEvent?: RaceEvent
   onCreated: (id: number) => void
 }) {
   const { toast } = useToast()
@@ -52,19 +55,30 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
   const [validationAttempt, setValidationAttempt] = useState(0)
   const [custom, setCustom] = useState(true)
   const [key, setKey] = useState("")
-  const [name, setName] = useState(initial?.name ?? "")
-  const [event, setEvent] = useState(initial?.eventName ?? "")
+  // Seed the first revision before the discard guard takes its snapshot.
+  // Calendar changes after this point never rewrite the athlete's draft.
+  const [name, setName] = useState(initial?.name ?? (initialEvent ? initialEvent.name + " plan" : ""))
+  const [event, setEvent] = useState(initial?.eventName ?? initialEvent?.name ?? "")
+  const [target, setTarget] = useState(initial?.targetDate ?? initialEvent?.date ?? "")
   const [forGroup, setForGroup] = useState(initial?.forGroup ?? false)
-  const [start, setStart] = useState(() => initial ? startOfPlan(initial) : suggestedStart(plans, false, today).date)
+  const [start, setStart] = useState(() => initial ? startOfPlan(initial) : suggestedStart(plans, false, today, target).date)
   const [automatic, setAutomatic] = useState(!initial)
   const [resolving, setResolving] = useState<TrainingPlan | null>(null)
-  const suggestion = automatic && !initial ? suggestedStart(plans, forGroup, today) : null
+  const suggestion = automatic && !initial ? suggestedStart(plans, forGroup, today, target) : null
+  function chooseEvent(id: number) {
+    const race = events.find(e => e.id === id)
+    if (!race) return
+    if (!name.trim()) setName(race.name + " plan")
+    setEvent(race.name)
+    setTarget(race.date)
+    if (automatic) setStart(suggestedStart(plans, forGroup, today, race.date).date)
+    setError("")
+  }
   function chooseStart(date: string) {
     setAutomatic(false)
     setStart(date)
     setError("")
   }
-  const [target, setTarget] = useState(initial?.targetDate ?? "")
   const [manualWeeks, setManualWeeks] = useState(initial?.totalWeeks ?? 12)
   const [focus, setFocus] = useState(initial?.focusAreas ?? [])
   const [notes, setNotes] = useState(initial?.notes ?? "")
@@ -82,7 +96,7 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
   const [error, setError] = useState("")
   const weeks = target ? weeksBetween(start, target) : manualWeeks
   // Keeping an older completed session can extend a detached copy past the normal limit.
-  const maxWeeks = Math.max(104, initial?.totalWeeks ?? 0)
+  const maxWeeks = Math.max(maxPlanWeeks, initial?.totalWeeks ?? 0)
   const validWeeks = Number.isInteger(weeks) && weeks >= 1 && weeks <= maxWeeks
   const end = target || (validDate(start) && validWeeks ? addDays(start, weeks * 7 - 1) : "")
   const outline = useMemo(() => alignPhases(phases, weeks), [phases, weeks])
@@ -304,6 +318,14 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
           </label>}
         {custom && scanned.length > 0 && <p role="status" className="text-sm text-muted-foreground">{scanned.length} sessions to review in Schedule. Only dates in the first programming window will be added.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
+          {!plan && events.length > 0 && <label className="min-w-0 space-y-1 text-sm sm:col-span-2">Training for an event?
+            <select className={selectStyle + " block w-full min-w-0 truncate"}
+              value={events.find(e => e.name === event && e.date === target)?.id ?? ""}
+              onChange={e => chooseEvent(Number(e.target.value))}>
+              <option value="" disabled>Choose an event</option>
+              {events.map(e => <option key={e.id} value={e.id}>{e.name} · {eventDate(e.date)}</option>)}
+            </select>
+          </label>}
           <label className="min-w-0 space-y-1 text-sm">Plan name<Input value={name} placeholder="Spring training" onChange={e => setName(e.target.value)} /></label>
           <label className="min-w-0 space-y-1 text-sm">Event or goal<Input value={event} placeholder="Optional" onChange={e => setEvent(e.target.value)} /></label>
           <label className="min-w-0 space-y-1 text-sm">Start date<Input type="date" value={start} onChange={e => chooseStart(e.target.value)} /></label>
@@ -316,7 +338,7 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
           <Switch aria-label="This plan is for a group" checked={forGroup} onCheckedChange={group => {
             setForGroup(group)
             setError("")
-            if (automatic && !plan) setStart(suggestedStart(plans, group, today).date)
+            if (automatic && !plan) setStart(suggestedStart(plans, group, today, target).date)
           }} />
         </label>
         {suggestion?.previous && suggestion.date === start &&

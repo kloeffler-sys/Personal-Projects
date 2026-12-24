@@ -592,3 +592,23 @@ Matching lines borrow neighboring targets only to calculate the curve. Hidden po
 | --- | --- | --- |
 | With targets | ![With targets in dark mode](docs/screenshots/schedule-line-end/targets-dark.png) | ![With targets in light mode](docs/screenshots/schedule-line-end/targets-light.png) |
 | Without targets | ![Without targets in dark mode](docs/screenshots/schedule-line-end/schedule-dark.png) | ![Without targets in light mode](docs/screenshots/schedule-line-end/schedule-light.png) |
+
+## December 23, 2026 · Race events, countdowns and a plan offer
+
+**Apply [0017_events.sql](lib/db/migrations/0017_events.sql) before running the new version.** The [upgrade instructions](README.md#upgrading-an-existing-log) include the command. The new table, routes and generated client store private events independently of training data.
+
+Add an event on any future date or today, see it on Calendar and count down on the dashboard. Goals use the same whole weeks from 14 days out. [planOffer](artifacts/training-log/src/lib/event-plan.ts) picks the first eligible race with no active plan, no upcoming coverage and no dismissal. **Not now** persists across devices and moving the event resets that choice. Plan and race dates remain independent.
+
+### Verification
+
+- On synthetic accounts in Chrome and WebKit, checked the dashboard, both themes at 390 and 1360 px, adding a marathon 20 weeks away, creating a plan, deleting it, dismissing the offer, refreshing and rescheduling. Checked same-day event, race session and logged result, empty days, month navigation, Add to calendar, plan defaults, group and template choices, retry, double submits and failed dismissal.
+- Applied the migration twice on existing test data and checked account isolation, deletion, validation, follower privacy and unchanged totals and workouts.
+- Regenerated the API client and validators. Frozen install and production build passed. All 298 tests passed in each of America/Chicago, UTC and Pacific/Auckland, plus all 150 isolated PostgreSQL tests.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Plan offer | ![Plan offer in dark mode](docs/screenshots/events/offer-dark.png) | ![Plan offer in light mode](docs/screenshots/events/offer-light.png) |
+| Countdown only | ![Countdown only in dark mode](docs/screenshots/events/countdown-dark.png) | ![Countdown only in light mode](docs/screenshots/events/countdown-light.png) |
+| Month | ![Month in dark mode](docs/screenshots/events/month-dark.png) | ![Month in light mode](docs/screenshots/events/month-light.png) |
+| Day panel | ![Day panel in dark mode](docs/screenshots/events/day-dark.png) | ![Day panel in light mode](docs/screenshots/events/day-light.png) |
+| Event dialog | ![Event dialog in dark mode](docs/screenshots/events/dialog-dark.png) | ![Event dialog in light mode](docs/screenshots/events/dialog-light.png) |

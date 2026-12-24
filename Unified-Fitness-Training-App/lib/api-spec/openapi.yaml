@@ -22,6 +22,8 @@ tags:
     description: Dashboard and stats
   - name: calendar
     description: Monthly training log
+  - name: events
+    description: Private races and competitions
   - name: goals
     description: Goals and personal records
   - name: export
@@ -864,6 +866,73 @@ paths:
               schema:
                 type: string
 
+  /events:
+    get:
+      operationId: listEvents
+      tags: [events]
+      summary: All my events by date, start time (untimed last) and ID
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      responses:
+        "200":
+          description: Past, current and future events
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/RaceEvent" } }
+        "400": { $ref: "#/components/responses/InvalidEvent" }
+    post:
+      operationId: createEvent
+      tags: [events]
+      summary: Add an event for today or later
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventInput" }
+      responses:
+        "201":
+          description: Created event
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RaceEvent" }
+        "400": { $ref: "#/components/responses/InvalidEvent" }
+
+  /events/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1, maximum: 2147483647 }
+    patch:
+      operationId: updateEvent
+      tags: [events]
+      summary: Edit event details or dismiss the plan offer
+      description: Moving the event requires a new date of today or later and resets planPromptHidden to false.
+      parameters:
+        - $ref: "#/components/parameters/Today"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventPatch" }
+      responses:
+        "200":
+          description: Updated event
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RaceEvent" }
+        "400": { $ref: "#/components/responses/InvalidEvent" }
+        "404": { $ref: "#/components/responses/MissingEvent" }
+    delete:
+      operationId: deleteEvent
+      tags: [events]
+      summary: Delete an event without changing plans or workouts
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/MissingEvent" }
+
   /goals:
     get:
       operationId: listGoals
@@ -1048,6 +1117,16 @@ components:
       required: true
       schema: { type: integer, minimum: 1, maximum: 2147483647 }
   responses:
+    InvalidEvent:
+      description: Invalid event details or date
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    MissingEvent:
+      description: Event not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
     InvalidPerformance:
       description: Invalid measure, value or date
       content:
@@ -1059,6 +1138,53 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
+    EventSport:
+      type: string
+      enum: [strength, run, track, cycling, swimming, rowing, skiing, hiking, elliptical, stairmaster, conditioning, sports, mobility, sauna]
+
+    EventInput:
+      type: object
+      required: [name, date]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        date: { type: string, description: "YYYY-MM-DD" }
+        startTime: { type: ["string", "null"], pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        sport:
+          anyOf: [{ $ref: "#/components/schemas/EventSport" }, { type: "null" }]
+        location: { type: ["string", "null"], maxLength: 150 }
+        notes: { type: ["string", "null"], maxLength: 2000 }
+
+    EventPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        date: { type: string, description: "YYYY-MM-DD" }
+        startTime: { type: ["string", "null"], pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        sport:
+          anyOf: [{ $ref: "#/components/schemas/EventSport" }, { type: "null" }]
+        location: { type: ["string", "null"], maxLength: 150 }
+        notes: { type: ["string", "null"], maxLength: 2000 }
+        planPromptHidden: { type: boolean }
+
+    RaceEvent:
+      type: object
+      required: [id, name, date, startTime, sport, location, notes, planPromptHidden, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        date: { type: string, description: "YYYY-MM-DD" }
+        startTime: { type: ["string", "null"], pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        sport:
+          anyOf: [{ $ref: "#/components/schemas/EventSport" }, { type: "null" }]
+        location: { type: ["string", "null"], maxLength: 150 }
+        notes: { type: ["string", "null"], maxLength: 2000 }
+        planPromptHidden: { type: boolean }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
     SwimDistanceUnit:
       type: string
       enum: [m, yd]

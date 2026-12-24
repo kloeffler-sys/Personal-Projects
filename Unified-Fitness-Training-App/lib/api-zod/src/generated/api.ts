@@ -1378,6 +1378,157 @@ export const ExportLiftsResponse = zod.unknown()
 
 
 /**
+ * @summary All my events by date, start time (untimed last) and ID
+ */
+export const ListEventsQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const listEventsResponseNameMax = 100;
+
+export const listEventsResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listEventsResponseLocationMax = 150;
+
+export const listEventsResponseNotesMax = 2000;
+
+
+
+export const ListEventsResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string().min(1).max(listEventsResponseNameMax),
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "startTime": zod.string().regex(listEventsResponseStartTimeRegExp).nullable(),
+  "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]),
+  "location": zod.string().max(listEventsResponseLocationMax).nullable(),
+  "notes": zod.string().max(listEventsResponseNotesMax).nullable(),
+  "planPromptHidden": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+export const ListEventsResponse = zod.array(ListEventsResponseItem)
+
+
+/**
+ * @summary Add an event for today or later
+ */
+export const CreateEventQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const createEventBodyNameMax = 100;
+
+export const createEventBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createEventBodyLocationMax = 150;
+
+export const createEventBodyNotesMax = 2000;
+
+
+
+export const CreateEventBody = zod.object({
+  "name": zod.string().min(1).max(createEventBodyNameMax),
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "startTime": zod.string().regex(createEventBodyStartTimeRegExp).nullish(),
+  "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]).optional(),
+  "location": zod.string().max(createEventBodyLocationMax).nullish(),
+  "notes": zod.string().max(createEventBodyNotesMax).nullish()
+})
+
+export const createEventResponseNameMax = 100;
+
+export const createEventResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createEventResponseLocationMax = 150;
+
+export const createEventResponseNotesMax = 2000;
+
+
+
+export const CreateEventResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string().min(1).max(createEventResponseNameMax),
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "startTime": zod.string().regex(createEventResponseStartTimeRegExp).nullable(),
+  "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]),
+  "location": zod.string().max(createEventResponseLocationMax).nullable(),
+  "notes": zod.string().max(createEventResponseNotesMax).nullable(),
+  "planPromptHidden": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * Moving the event requires a new date of today or later and resets planPromptHidden to false.
+ * @summary Edit event details or dismiss the plan offer
+ */
+export const updateEventPathIdMax = 2147483647;
+
+
+
+export const UpdateEventParams = zod.object({
+  "id": zod.coerce.number().min(1).max(updateEventPathIdMax)
+})
+
+export const UpdateEventQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const updateEventBodyNameMax = 100;
+
+export const updateEventBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateEventBodyLocationMax = 150;
+
+export const updateEventBodyNotesMax = 2000;
+
+
+
+export const UpdateEventBody = zod.object({
+  "name": zod.string().min(1).max(updateEventBodyNameMax).optional(),
+  "date": zod.string().optional().describe('YYYY-MM-DD'),
+  "startTime": zod.string().regex(updateEventBodyStartTimeRegExp).nullish(),
+  "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]).optional(),
+  "location": zod.string().max(updateEventBodyLocationMax).nullish(),
+  "notes": zod.string().max(updateEventBodyNotesMax).nullish(),
+  "planPromptHidden": zod.boolean().optional()
+})
+
+export const updateEventResponseNameMax = 100;
+
+export const updateEventResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateEventResponseLocationMax = 150;
+
+export const updateEventResponseNotesMax = 2000;
+
+
+
+export const UpdateEventResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string().min(1).max(updateEventResponseNameMax),
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "startTime": zod.string().regex(updateEventResponseStartTimeRegExp).nullable(),
+  "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]),
+  "location": zod.string().max(updateEventResponseLocationMax).nullable(),
+  "notes": zod.string().max(updateEventResponseNotesMax).nullable(),
+  "planPromptHidden": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Delete an event without changing plans or workouts
+ */
+export const deleteEventPathIdMax = 2147483647;
+
+
+
+export const DeleteEventParams = zod.object({
+  "id": zod.coerce.number().min(1).max(deleteEventPathIdMax)
+})
+
+export const DeleteEventResponse = zod.void()
+
+
+/**
  * @summary Goals with current best and earliest qualifying performances
  */
 export const ListGoalsQueryParams = zod.object({

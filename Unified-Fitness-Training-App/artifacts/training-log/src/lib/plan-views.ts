@@ -1,5 +1,5 @@
 import {
-  addDays, endOfPlan, planConflict, planSessionCounts, planSlot, planStatus,
+  addDays, dayDifference, endOfPlan, planConflict, planSessionCounts, planSlot, planStatus,
   startOfPlan, weeksBetween, type PlanSlot,
 } from "@workspace/planning"
 import type { TrainingPlan } from "./plans.ts"
@@ -59,12 +59,6 @@ export function endedWeek(plan: TrainingPlan) {
   if (!plan.endedOn || endOfPlan(plan) < startOfPlan(plan)) return
   const week = Math.min(plan.totalWeeks, weeksBetween(startOfPlan(plan), plan.endedOn))
   return "Ended in week " + week + " of " + plan.totalWeeks
-}
-
-// Input strings are calendar days. Their UTC timestamps stay 24 hours
-// apart through daylight saving changes.
-function dayDifference(from: string, to: string) {
-  return (Date.parse(to) - Date.parse(from)) / 86_400_000
 }
 
 export function shiftedEnd(plan: TrainingPlan, start: string) {

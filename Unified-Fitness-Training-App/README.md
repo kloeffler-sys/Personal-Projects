@@ -22,6 +22,7 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Cross-training | Choose a type such as Indoor row, Ruck, SkiErg, Hyrox or Yoga. Log time, effort and notes, plus distance and carried weight where applicable. | Enter Rowing and SkiErg distances in meters. All other distances use miles. |
 | Review | **Dashboard → At a glance** shows seven days of totals and swipeable charts. Tap a stat to change the bars. Recent activity lists five workouts. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
 | Calendar and competitions | The legend shows only activities in the visible month. Regular runs share a teal swatch. A red trophy identifies a race or competition in any sport. Choose **Race** as the logged run type or check **Race / competition** on a lift, timed activity or planned session. | A planned competition has a dashed red border until you complete or skip it. Run types remain visible in event titles and day details. |
+| Race events | **Calendar → Add event** puts a private flag on any date from today onward. The dashboard counts down to the next event. | Events stay separate from workouts, records, charts and shared plans. A race day can show the event, a planned competition and the actual result together. |
 | Appearance | Choose graphite dark mode, light mode or your system setting. IBM Plex Sans and tabular Plex Mono come with the app. Blue marks actions, green marks completed work and gold or silver marks achievements. | Theme choice is local to the browser. Installed production builds cache the fonts for offline use. |
 | Plans | Choose sports, estimate weekly volume by phase and schedule individual days. Scan a plan or use a preset. | Schedule up to a month ahead. Set rough targets for the full plan. |
 | This week | See draft miles, minutes or sessions alongside each sport’s target. Select a missing distance or duration to open its day. Each calendar row shows the primary sport’s total. | Counts planned and completed sessions at planned values across the whole Monday–Sunday week, including read-only days. Skipped sessions are excluded. |
@@ -102,6 +103,14 @@ In Dashboard settings, **Reset to defaults** selects running and lifting. **Disc
 Choose from 14 activities. Each [At a glance](#at-a-glance) chart offers the stats for that activity. Charts cover today and the six previous local dates. Swipe, use the arrows or select a dot to change charts. The summary uses the same seven dates. The workout count and recent activity include every sport. **Progress → Trends** offers four weeks, twelve weeks, six months and one year.
 
 Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorites and adjust your training goals. The dashboard greets you by first name and the profile button shows your initials. Choose **Use profile favorites** in Settings to copy your favorites into the dashboard. You can change either list independently afterward. Profile settings are private to your account. Theme choice stays with the browser.
+
+### Count down to a race
+
+Choose **Add event** in [Calendar](http://127.0.0.1:5173/calendar) or open a day to use that date. An event can be months away. Enter a name and date, choose an activity or leave **Multi-sport or other** selected, and use **More details** for start time, location or notes. Open the event to edit or delete it. Past events stay on the calendar.
+
+The dashboard shows the next event. Events and goals count down in whole weeks from 14 days out, then in days. The dashboard offers **Create a plan** for the first eligible race at least 14 days away when you have no active personal or shared plan. An upcoming plan in either category covers a race if it starts by race day and ends no more than seven days before the race or any time after. Covered races get no prompt. **Not now** dismisses just that event across devices, until its date changes.
+
+You can still start a plan on the event’s calendar day panel when no personal plan covers it, or choose **Training for an event?** in a new plan. **Add to calendar** on a plan with a named future target lets you confirm the event first. The dates are independent. Moving one leaves the other in place. Events are private, but a name you copy into a plan is visible to anyone you share that plan with.
 
 ### Active, Upcoming and Past plans
 
@@ -291,6 +300,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0015_track_results.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0016_plan_lifecycle.sql
 ```
 
+- At 0016, **apply [0017_events.sql](lib/db/migrations/0017_events.sql) before running this version**. It adds the private events table and an index by athlete. It is safe to run twice.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0017_events.sql
+```
+
 For older logs, follow the account upgrade below.
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
@@ -319,6 +334,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0014_plan_sharing.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0015_track_results.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0016_plan_lifecycle.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0017_events.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

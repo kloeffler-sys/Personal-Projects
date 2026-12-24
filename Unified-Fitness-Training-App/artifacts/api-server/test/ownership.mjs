@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { testSwimUnits } from "./swim-units.mjs";
 import { testPlanSync } from "./plan-sync.mjs";
 import { testPlanLifecycle } from "./plan-lifecycle.mjs";
+import { testEvents } from "./events.mjs";
 import { testTrackResults } from "./track-results.mjs";
 import { activityDetails, addDays, metersToMiles, milesToMeters } from "../../../lib/planning/src/index.ts";
 
@@ -868,6 +869,8 @@ export async function testOwnership(t, { a, b, c, pool, server, api }) {
       await expired(two.token);
       for (const p of [plan, noStart, ended]) await del(a, share(p));
     });
+
+    await testEvents(t, { a, b, date, request, post, invite, preview, join, del, month, addresses });
 
     await t.test("only the consenting follower's session statuses cross accounts and hiding takes effect immediately", async t => {
       const privateStrings = /@example\.test|creator only|friend only|47\.891|83\.752|958\.5/;
