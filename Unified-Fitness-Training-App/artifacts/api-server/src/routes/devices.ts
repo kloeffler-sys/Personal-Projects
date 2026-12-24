@@ -4,7 +4,7 @@ import { Router, type ErrorRequestHandler } from "express";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, deviceActivitiesTable as receipts, deviceConnectionsTable as connections } from "@workspace/db";
-import { deviceSessionSchema, reviewActionSchema } from "@workspace/devices";
+import { detectionSchema, deviceSessionSchema, reviewActionSchema } from "@workspace/devices";
 import { localDevelopment, loopbackOrigin, trustedOrigin } from "../lib/origin";
 import { connectGarmin, GarminError } from "../lib/garmin";
 import { finishConnection, revokeCoros, startConnection, type CorosPending } from "../lib/coros";
@@ -57,8 +57,9 @@ router.post(recordingPath + "/load", async (req, res) => {
 
 router.post(recordingPath + "/file", async (req, res) => {
   const workout = target.parse(req.params);
-  const data = recordingSchema.parse(req.body);
-  const result = await db.transaction(tx => saveRecording(tx, req.userId, workout, "file", data));
+  const { detection, ...payload } = z.object({ detection: detectionSchema.optional() }).passthrough().parse(req.body);
+  const data = recordingSchema.parse(payload);
+  const result = await db.transaction(tx => saveRecording(tx, req.userId, workout, "file", data, detection));
   if (!result) return void res.status(404).json(missingWorkout);
   res.json(result);
 });

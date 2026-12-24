@@ -1,7 +1,9 @@
-import { useState } from "react"
-import { Link } from "wouter"
+import { useEffect, useRef, useState } from "react"
+import { Link, useSearch } from "wouter"
 import { Activity, ArrowLeft, Check, Compass, Dumbbell, Heart, LoaderCircle, Save } from "lucide-react"
-import { useGetTrainingProfile, useUpdateTrainingProfile, getGetTrainingProfileQueryKey } from "@workspace/api-client-react"
+import { trainingDate } from "@/lib/training"
+import { invalidateTraining } from "@/lib/invalidate-training"
+import { useGetHighestHeartRate, useGetTrainingProfile, useUpdateTrainingProfile, getGetTrainingProfileQueryKey } from "@workspace/api-client-react"
 import type { TrainingProfile, TrainingProfileInput } from "@workspace/api-client-react"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
@@ -29,7 +31,8 @@ export default function Profile() {
 
 function ProfileForm({ profile }: { profile: TrainingProfile }) {
   const update = useUpdateTrainingProfile()
-  const [tips, setTips] = useTipPreferences(profile.id, useToday())
+  const today = useToday()
+  const [tips, setTips] = useTipPreferences(profile.id, today)
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const [displayName, setDisplayName] = useState(profile.displayName ?? "")
@@ -39,14 +42,30 @@ function ProfileForm({ profile }: { profile: TrainingProfile }) {
   const [days, setDays] = useState(String(profile.trainingDaysPerWeek))
   const [goal, setGoal] = useState(profile.goalDescription ?? "")
 
+  const [maximum, setMaximum] = useState(String(profile.maxHeartRate ?? ""))
+  const invalid = !!maximum && (!/^\d+$/.test(maximum) || Number(maximum) < 120 || Number(maximum) > 230)
+  const { data: highest } = useGetHighestHeartRate({ today })
+  const field = useRef<HTMLInputElement>(null)
+  const search = useSearch()
+  useEffect(() => {
+    if (new URLSearchParams(search).get("focus") === "heart-rate") {
+      field.current?.focus()
+      field.current?.scrollIntoView({ block: "center" })
+    }
+  }, [search])
+
   function toggle<T extends string>(items: T[], value: T, setter: (next: T[]) => void) {
     setter(items.includes(value) ? items.filter((item) => item !== value) : [...items, value])
   }
 
   function save() {
-    update.mutate({ data: { displayName: displayName.trim() || null, primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek: Number(days), goalDescription: goal || null } }, {
+    update.mutate({ data: { maxHeartRate: maximum ? Number(maximum) : null, displayName: displayName.trim() || null, primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek: Number(days), goalDescription: goal || null } }, {
       onSuccess: updated => {
         queryClient.setQueryData(getGetTrainingProfileQueryKey(), updated)
+        if (updated.maxHeartRate !== profile.maxHeartRate) {
+          invalidateTraining(queryClient)
+          void queryClient.invalidateQueries({ queryKey: ["recording"] })
+        }
         setDisplayName(updated.displayName ?? "")
         toast({ duration: 2500, title: "Training profile saved.", description: tips.enabled ? "Your training tips will use these preferences." : undefined })
       },
@@ -97,7 +116,23 @@ function ProfileForm({ profile }: { profile: TrainingProfile }) {
       <CardContent className="space-y-5">
         <label className="block space-y-2 text-sm font-medium">Training days per week <span className="text-muted-foreground">(1–7)</span><Input data-testid="input-training-days" type="number" min="1" max="7" value={days} onChange={(e) => setDays(e.target.value)} className="max-w-32 font-mono tabular-nums" /></label>
         <label className="block space-y-2 text-sm font-medium">What are you working toward?<Textarea data-testid="input-goal-description" value={goal} onChange={(e) => setGoal(e.target.value)} rows={4} maxLength={500} placeholder="A first half marathon, stronger lifts, feeling good year-round…" className="resize-none" /></label>
-        <div className="flex justify-end border-t border-border/50 pt-4"><Button data-testid="button-save-profile" onClick={save} disabled={update.isPending || !Number.isInteger(Number(days)) || Number(days) < 1 || Number(days) > 7} className="gap-2 font-bold">{update.isPending ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}Save preferences</Button></div>
+        <div className="space-y-2">
+          <label htmlFor="max-heart-rate" className="text-sm font-medium">Max heart rate <span className="text-muted-foreground">(optional)</span></label>
+          <div className="flex items-center gap-2 text-sm">
+            <Input id="max-heart-rate" ref={field} type="number" inputMode="numeric" className="h-11 max-w-32 font-mono text-base"
+              min={120} max={230} step={1} value={maximum} placeholder="120–230" onChange={e => setMaximum(e.target.value)}
+              aria-invalid={invalid} aria-describedby="max-help" />
+            bpm
+          </div>
+          <p className="text-sm text-muted-foreground" id="max-help">Used to tell easy runs from tempo runs.</p>
+          {invalid && <p role="alert" className="text-sm">Enter a whole number from 120 to 230.</p>}
+          {highest?.bpm && highest.date && <p className="flex flex-wrap items-center gap-x-2 text-sm">
+            Highest in your recordings: {highest.bpm}, on {trainingDate(highest.date).toLocaleDateString("en-US",{month:"short",day:"numeric"})}.
+            {highest.bpm >= 120 && highest.bpm <= 230 && <button type="button" className="min-h-11 font-semibold text-action-selected hover:underline"
+              onClick={() => setMaximum(String(highest.bpm))}>Use {highest.bpm}</button>}
+          </p>}
+        </div>
+        <div className="flex justify-end border-t border-border/50 pt-4"><Button data-testid="button-save-profile" onClick={save} disabled={invalid || update.isPending || !Number.isInteger(Number(days)) || Number(days) < 1 || Number(days) > 7} className="gap-2 font-bold">{update.isPending ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}Save preferences</Button></div>
       </CardContent>
     </Card>
     <Card className="border-border/70">

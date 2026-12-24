@@ -12,6 +12,12 @@ import type { TrainingProfileInputPrimarySport } from './trainingProfileInputPri
 
 export interface TrainingProfileInput {
   /**
+     * @minimum 120
+     * @maximum 230
+     * @nullable
+     */
+  maxHeartRate?: number | null;
+  /**
      * Trimmed on save. A blank or null name clears the display name.
      * @maxLength 60
      * @nullable

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, integer, jsonb, pgTable, serial, text } from "drizzle-orm/pg-core";
+import { boolean, check, integer, jsonb, pgTable, serial, text } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 import { runsTable } from "./runs";
 import { liftSessionsTable } from "./lift-sessions";
@@ -15,6 +15,10 @@ export const workoutRecordingsTable = pgTable("workout_recordings", {
   source: text("source", { enum: ["garmin", "coros", "file"] }).notNull(),
   state: text("state", { enum: ["ready", "none"] }).notNull(),
   version: integer("version").notNull(),
+  detection: jsonb("detection"),
+  detectionVersion: integer("detection_version"),
+  highestHeld: integer("highest_held"),
+  heartRateChecked: boolean("heart_rate_checked").notNull().default(false),
   stats: jsonb("stats"),
   laps: jsonb("laps"),
   readings: jsonb("readings"),

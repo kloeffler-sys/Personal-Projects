@@ -32,6 +32,8 @@ export const listRunsResponseEventIdMultipleOf = 1;
 
 
 export const ListRunsResponseItem = zod.object({
+  "typeSource": zod.union([zod.enum(['athlete', 'plan', 'import', 'detected']),zod.null()]).optional(),
+  "typeConfirmed": zod.boolean().optional().describe('The athlete has confirmed their choice for this run.'),
   "eventId": zod.number().min(1).max(listRunsResponseEventIdMax).multipleOf(listRunsResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "id": zod.number(),
@@ -87,6 +89,7 @@ export const createRunBodyRpeMultipleOf = 1;
 
 
 export const CreateRunBody = zod.object({
+  "typeSource": zod.enum(['athlete', 'plan', 'import']).optional().describe('Defaults to athlete. Import requires a watch marker.'),
   "eventId": zod.number().min(1).max(createRunBodyEventIdMax).multipleOf(createRunBodyEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().optional().describe('Reuse the same UUID when retrying a workout save.'),
   "date": zod.string(),
@@ -108,6 +111,8 @@ export const createRunResponseEventIdMultipleOf = 1;
 
 
 export const CreateRunResponse = zod.object({
+  "typeSource": zod.union([zod.enum(['athlete', 'plan', 'import', 'detected']),zod.null()]).optional(),
+  "typeConfirmed": zod.boolean().optional().describe('The athlete has confirmed their choice for this run.'),
   "eventId": zod.number().min(1).max(createRunResponseEventIdMax).multipleOf(createRunResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "id": zod.number(),
@@ -142,6 +147,8 @@ export const getRunResponseEventIdMultipleOf = 1;
 
 
 export const GetRunResponse = zod.object({
+  "typeSource": zod.union([zod.enum(['athlete', 'plan', 'import', 'detected']),zod.null()]).optional(),
+  "typeConfirmed": zod.boolean().optional().describe('The athlete has confirmed their choice for this run.'),
   "eventId": zod.number().min(1).max(getRunResponseEventIdMax).multipleOf(getRunResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "id": zod.number(),
@@ -200,6 +207,7 @@ export const updateRunBodyRpeMultipleOf = 1;
 
 
 export const UpdateRunBody = zod.object({
+  "typePicked": zod.boolean().optional().describe('The athlete deliberately chose this type, even if the value stayed the same.'),
   "eventId": zod.number().min(1).max(updateRunBodyEventIdMax).multipleOf(updateRunBodyEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "updatedAt": zod.string().describe('Revision loaded before editing. Reload on conflict.'),
   "date": zod.string().optional(),
@@ -221,6 +229,8 @@ export const updateRunResponseEventIdMultipleOf = 1;
 
 
 export const UpdateRunResponse = zod.object({
+  "typeSource": zod.union([zod.enum(['athlete', 'plan', 'import', 'detected']),zod.null()]).optional(),
+  "typeConfirmed": zod.boolean().optional().describe('The athlete has confirmed their choice for this run.'),
   "eventId": zod.number().min(1).max(updateRunResponseEventIdMax).multipleOf(updateRunResponseEventIdMultipleOf).nullish().describe('Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.'),
   "clientSessionId": zod.string().uuid().nullable(),
   "id": zod.number(),
@@ -863,6 +873,10 @@ export const GetExerciseNamesResponse = zod.array(GetExerciseNamesResponseItem)
 /**
  * @summary Get training preferences
  */
+export const getTrainingProfileResponseMaxHeartRateMin = 120;
+export const getTrainingProfileResponseMaxHeartRateMax = 230;
+export const getTrainingProfileResponseMaxHeartRateMultipleOf = 1;
+
 export const getTrainingProfileResponseDisplayNameMax = 60;
 
 export const getTrainingProfileResponseDashboardModalitiesMax = 14;
@@ -872,6 +886,7 @@ export const getTrainingProfileResponseTrainingDaysPerWeekMax = 7;
 
 
 export const GetTrainingProfileResponse = zod.object({
+  "maxHeartRate": zod.number().min(getTrainingProfileResponseMaxHeartRateMin).max(getTrainingProfileResponseMaxHeartRateMax).multipleOf(getTrainingProfileResponseMaxHeartRateMultipleOf).nullish(),
   "id": zod.number(),
   "displayName": zod.string().max(getTrainingProfileResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(getTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
@@ -892,6 +907,10 @@ export const GetTrainingProfileResponse = zod.object({
 /**
  * @summary Save training preferences
  */
+export const updateTrainingProfileBodyMaxHeartRateMin = 120;
+export const updateTrainingProfileBodyMaxHeartRateMax = 230;
+export const updateTrainingProfileBodyMaxHeartRateMultipleOf = 1;
+
 export const updateTrainingProfileBodyDisplayNameMax = 60;
 
 export const updateTrainingProfileBodyDashboardModalitiesMax = 14;
@@ -901,6 +920,7 @@ export const updateTrainingProfileBodyTrainingDaysPerWeekMax = 7;
 
 
 export const UpdateTrainingProfileBody = zod.object({
+  "maxHeartRate": zod.number().min(updateTrainingProfileBodyMaxHeartRateMin).max(updateTrainingProfileBodyMaxHeartRateMax).multipleOf(updateTrainingProfileBodyMaxHeartRateMultipleOf).nullish(),
   "displayName": zod.string().max(updateTrainingProfileBodyDisplayNameMax).nullish().describe('Trimmed on save. A blank or null name clears the display name.'),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateTrainingProfileBodyDashboardModalitiesMax).optional().describe('Ordered dashboard selection. New profiles start with running and strength.'),
   "primarySport": zod.enum(['running', 'strength', 'hybrid', 'general']),
@@ -909,6 +929,10 @@ export const UpdateTrainingProfileBody = zod.object({
   "trainingDaysPerWeek": zod.number().min(1).max(updateTrainingProfileBodyTrainingDaysPerWeekMax),
   "goalDescription": zod.string().nullish()
 })
+
+export const updateTrainingProfileResponseMaxHeartRateMin = 120;
+export const updateTrainingProfileResponseMaxHeartRateMax = 230;
+export const updateTrainingProfileResponseMaxHeartRateMultipleOf = 1;
 
 export const updateTrainingProfileResponseDisplayNameMax = 60;
 
@@ -919,6 +943,7 @@ export const updateTrainingProfileResponseTrainingDaysPerWeekMax = 7;
 
 
 export const UpdateTrainingProfileResponse = zod.object({
+  "maxHeartRate": zod.number().min(updateTrainingProfileResponseMaxHeartRateMin).max(updateTrainingProfileResponseMaxHeartRateMax).multipleOf(updateTrainingProfileResponseMaxHeartRateMultipleOf).nullish(),
   "id": zod.number(),
   "displayName": zod.string().max(updateTrainingProfileResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
@@ -947,6 +972,10 @@ export const UpdateDashboardSettingsBody = zod.object({
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateDashboardSettingsBodyDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.')
 })
 
+export const updateDashboardSettingsResponseMaxHeartRateMin = 120;
+export const updateDashboardSettingsResponseMaxHeartRateMax = 230;
+export const updateDashboardSettingsResponseMaxHeartRateMultipleOf = 1;
+
 export const updateDashboardSettingsResponseDisplayNameMax = 60;
 
 export const updateDashboardSettingsResponseDashboardModalitiesMax = 14;
@@ -956,6 +985,7 @@ export const updateDashboardSettingsResponseTrainingDaysPerWeekMax = 7;
 
 
 export const UpdateDashboardSettingsResponse = zod.object({
+  "maxHeartRate": zod.number().min(updateDashboardSettingsResponseMaxHeartRateMin).max(updateDashboardSettingsResponseMaxHeartRateMax).multipleOf(updateDashboardSettingsResponseMaxHeartRateMultipleOf).nullish(),
   "id": zod.number(),
   "displayName": zod.string().max(updateDashboardSettingsResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateDashboardSettingsResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
@@ -974,6 +1004,19 @@ export const UpdateDashboardSettingsResponse = zod.object({
 
 
 /**
+ * @summary Highest reliable heart rate sustained for ten seconds in the last twelve months
+ */
+export const GetHighestHeartRateQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const GetHighestHeartRateResponse = zod.object({
+  "bpm": zod.number().nullable(),
+  "date": zod.string().nullable()
+})
+
+
+/**
  * @summary Save preferences for future mobile notifications
  */
 export const UpdateNotificationPreferencesBody = zod.object({
@@ -981,6 +1024,10 @@ export const UpdateNotificationPreferencesBody = zod.object({
   "activityImports": zod.boolean(),
   "weeklySummary": zod.boolean()
 }).describe('All three preferences start off. Saving preferences does not send notifications.')
+
+export const updateNotificationPreferencesResponseMaxHeartRateMin = 120;
+export const updateNotificationPreferencesResponseMaxHeartRateMax = 230;
+export const updateNotificationPreferencesResponseMaxHeartRateMultipleOf = 1;
 
 export const updateNotificationPreferencesResponseDisplayNameMax = 60;
 
@@ -991,6 +1038,7 @@ export const updateNotificationPreferencesResponseTrainingDaysPerWeekMax = 7;
 
 
 export const UpdateNotificationPreferencesResponse = zod.object({
+  "maxHeartRate": zod.number().min(updateNotificationPreferencesResponseMaxHeartRateMin).max(updateNotificationPreferencesResponseMaxHeartRateMax).multipleOf(updateNotificationPreferencesResponseMaxHeartRateMultipleOf).nullish(),
   "id": zod.number(),
   "displayName": zod.string().max(updateNotificationPreferencesResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateNotificationPreferencesResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),

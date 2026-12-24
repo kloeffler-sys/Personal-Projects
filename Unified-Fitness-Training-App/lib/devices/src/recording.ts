@@ -1,3 +1,4 @@
+import { prepareDetection, withAnalysis } from "./detection.ts"
 import { metersPerMile, type DeviceSport } from "./sessions.ts"
 
 // Metric units throughout. Times are seconds, distances and elevations meters,
@@ -17,7 +18,9 @@ export type RecordingStats = {
   distanceMeters?: number
 }
 
+export const lapIntensities = ['active','interval','rest','recovery','warmup','cooldown','other'] as const
 export type RecordingLap = {
+  intensity?: typeof lapIntensities[number]
   start: number
   duration: number
   distance?: number
@@ -53,7 +56,7 @@ export type Sample = {
 }
 export type Pause = { start: number; end: number }
 type Input = {
-  sport: DeviceSport | null; samples: Sample[]; pauses?: Pause[]
+  sport: DeviceSport | null; treadmill?: boolean; samples: Sample[]; pauses?: Pause[]
   stats: RecordingStats; laps: RecordingLap[]
 }
 
@@ -192,7 +195,7 @@ function addLapStats(rows: RecordingLap[], points: Sample[]): RecordingLap[] {
     const hr = measurements(samples, "heartRate")
     const distance = within(row.distance, maxDistance)
     laps.push({
-      start, duration, distance,
+      start, duration, distance, ...(row.intensity && { intensity: row.intensity }),
       averagePace: within(row.averagePace, maxSeconds) ?? (distance ? within(duration * 1000 / distance, maxSeconds) : undefined),
       averageHeartRate: bpm(row.averageHeartRate) ?? hr.avg, maxHeartRate: bpm(row.maxHeartRate) ?? hr.max,
       averageCadence: within(row.averageCadence, 600) ?? measurements(samples, "cadence").avg,
@@ -262,15 +265,20 @@ function compact(points: Sample[]): RecordingReadings {
   return readings
 }
 
-export function normalizeRecording({ sport, samples, pauses = [], stats: raw, laps }: Input): WorkoutRecording | null {
+export function normalizeRecording({ sport, treadmill = false, samples, pauses = [], stats: raw, laps }: Input): WorkoutRecording | null {
   const points = clean(samples, pauses)
   if (!points.length && !laps.length) return null
   const stats = summarize(raw, points, pauses)
   const step = sport === "rowing" ? 500 : sport === "cycling" ? 5 * metersPerMile :
     sport === "run" || sport === "hiking" ? metersPerMile : 0
   const generated = laps.length <= 1 && step ? splits(points, stats, step) : []
-  return {
+  let analyze
+  if (sport === "run" || sport === "rowing" || sport === "cycling") {
+    try { analyze = prepareDetection(points, laps, sport, treadmill, stats.durationSeconds, stats.distanceMeters) }
+    catch { /* Optional analysis must never prevent saving an activity. */ }
+  }
+  return withAnalysis({
     version: 1, stats, splitType: generated.length ? "splits" : "laps",
     laps: addLapStats(generated.length ? generated : laps, points), readings: compact(points),
-  }
+  }, analyze)
 }

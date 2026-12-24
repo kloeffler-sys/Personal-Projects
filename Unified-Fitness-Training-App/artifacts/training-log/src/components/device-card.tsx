@@ -122,7 +122,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
           else skipped.add(row)
         } else {
           const entry = logEntry(provider, row)
-          const workout = entry.kind === "run" ? await createRun(entry.body)
+          const workout = entry.kind === "run" ? await createRun({ ...entry.body, typeSource: "import" })
             : entry.kind === "strength" ? await createLiftSession(entry.body)
             : await createTrainingActivity(entry.body)
           const kind = entry.kind === "strength" ? "lift" : entry.kind

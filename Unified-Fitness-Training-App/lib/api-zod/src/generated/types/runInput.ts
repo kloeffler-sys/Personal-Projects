@@ -6,8 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventId } from './eventId';
+import type { RunInputTypeSource } from './runInputTypeSource';
 
 export interface RunInput {
+  /** Defaults to athlete. Import requires a watch marker. */
+  typeSource?: RunInputTypeSource;
   eventId?: EventId | null;
   /** Reuse the same UUID when retrying a workout save. */
   clientSessionId?: string;

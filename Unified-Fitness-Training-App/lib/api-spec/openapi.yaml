@@ -633,6 +633,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /profile/heart-rate:
+    get:
+      operationId: getHighestHeartRate
+      tags: [profile]
+      summary: Highest reliable heart rate sustained for ten seconds in the last twelve months
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
+      responses:
+        "200":
+          description: Highest sustained reading and local workout date, or null fields if none qualifies.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HighestHeartRate" }
+        "400":
+          description: Invalid local day
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
   /profile/notifications:
     patch:
       operationId: updateNotificationPreferences
@@ -1451,10 +1470,17 @@ components:
 
     # ─── RUN SCHEMAS ─────────────────────────────────────────────────────────
 
+    RunTypeSource:
+      type: string
+      enum: [athlete, plan, import, detected]
+
     Run:
       type: object
       required: [id, date, clientSessionId, distanceMiles, durationSeconds, type, treadmill, inclinePercent, createdAt, updatedAt]
       properties:
+        typeSource:
+          anyOf: [{ $ref: "#/components/schemas/RunTypeSource" }, { type: "null" }]
+        typeConfirmed: { type: boolean, description: "The athlete has confirmed their choice for this run." }
         eventId: { $ref: "#/components/schemas/EventId" }
         clientSessionId: { type: ["string", "null"], format: uuid }
         id: { type: integer }
@@ -1478,6 +1504,7 @@ components:
       type: object
       required: [date, distanceMiles, durationSeconds, type]
       properties:
+        typeSource: { type: string, enum: [athlete, plan, import], description: "Defaults to athlete. Import requires a watch marker." }
         eventId: { $ref: "#/components/schemas/EventId" }
         clientSessionId: { type: string, format: uuid, description: "Reuse the same UUID when retrying a workout save." }
         date: { type: string }
@@ -1496,6 +1523,7 @@ components:
       type: object
       required: [updatedAt]
       properties:
+        typePicked: { type: boolean, description: "The athlete deliberately chose this type, even if the value stayed the same." }
         eventId: { $ref: "#/components/schemas/EventId" }
         updatedAt: { type: string, description: "Revision loaded before editing. Reload on conflict." }
         date: { type: string }
@@ -1759,10 +1787,18 @@ components:
         activityImports: { type: boolean }
         weeklySummary: { type: boolean }
 
+    HighestHeartRate:
+      type: object
+      required: [bpm, date]
+      properties:
+        bpm: { type: ["integer", "null"] }
+        date: { type: ["string", "null"] }
+
     TrainingProfile:
       type: object
       required: [id, displayName, dashboardModalities, notificationPreferences, primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek, updatedAt]
       properties:
+        maxHeartRate: { type: ["integer", "null"], minimum: 120, maximum: 230, multipleOf: 1 }
         id: { type: integer }
         displayName: { type: ["string", "null"], maxLength: 60 }
         dashboardModalities:
@@ -1780,6 +1816,7 @@ components:
       type: object
       required: [primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek]
       properties:
+        maxHeartRate: { type: ["integer", "null"], minimum: 120, maximum: 230, multipleOf: 1 }
         displayName: { type: ["string", "null"], maxLength: 60, description: "Trimmed on save. A blank or null name clears the display name." }
         dashboardModalities:
           $ref: "#/components/schemas/DashboardModalities"

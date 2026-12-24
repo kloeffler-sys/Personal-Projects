@@ -67,12 +67,12 @@ async function readLog(tx: Tx, userId: number, filter: {
 async function writeWorkout(tx: Tx, userId: number, entry: ImportEntry) {
   if (entry.kind === "run") {
     const { distanceMiles, ...body } = entry.body;
-    const [run] = await tx.insert(runs).values({ ...body, userId, distanceMiles: String(distanceMiles) })
+    const [run] = await tx.insert(runs).values({ ...body, userId, typeSource: "import", distanceMiles: String(distanceMiles) })
       .onConflictDoNothing({ target: [runs.userId, runs.clientSessionId] }).returning();
     if (!run) return;
     const session = await autoLinkWorkout(tx, userId, "run", run.id, run.date, "run");
     if (session && run.type === "Other") {
-      const [updated] = await tx.update(runs).set({ type: plannedRunType(session) })
+      const [updated] = await tx.update(runs).set({ type: plannedRunType(session), typeSource: "plan" })
         .where(and(eq(runs.userId, userId), eq(runs.id, run.id))).returning();
       return updated;
     }

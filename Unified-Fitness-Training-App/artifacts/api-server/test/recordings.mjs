@@ -12,6 +12,11 @@ const data = {
     cadence: [160, 165, 170], elevation: [10, 11, 12], power: [null, null, null], breaks: [2] },
 };
 
+function tinyDetection(sport) {
+  return { detection: { version: 1, sport, maxHeartRate: null, reliable: true, pattern: "Not clear",
+    suggestedType: null, repeats: [], blocks: [], reasons: ["noMax"] } };
+}
+
 const date = "2026-12-04";
 const start = date + "T11:00:00Z";
 const run = { date, type: "Easy", distanceMiles: 3, durationSeconds: 1600 };
@@ -77,14 +82,15 @@ export async function testRecordings(parent, { pool, api, a, b, outfile }) {
         await request(a, url + "/file", "POST", data, 404);
         await request(a, url + "/load", "POST", {}, 404);
         const before = await get(route + "/" + id);
-        const ready = { status: "ready", recording: data, provider: "file" };
+        const ready = { status: "ready", recording: data, provider: "file",
+          ...kind === "lift" ? {} : tinyDetection(kind === "run" ? "run" : "cycling") };
         assert.deepEqual(await post(url + "/file", data), ready);
         assert.deepEqual(await get(url), ready);
         assert.deepEqual(await post(url + "/load"), ready);
         await request(a, url, "GET", undefined, 404);
         assert.deepEqual(await get(route + "/" + id), before);
         for (const summary of [route, "calendar?year=2026&month=12", "dashboard", "stats/runs", "stats/lifts", "plans"]) {
-          assert.doesNotMatch(JSON.stringify(await get(summary)), /"readings"|"recording"|"breaks"/);
+          assert.doesNotMatch(JSON.stringify(await get(summary)), /"readings"|"recording"|"breaks"|"detection"/);
         }
         await request(b, route + "/" + id, "DELETE", undefined, 204);
         await request(b, url, "GET", undefined, 404);
@@ -250,9 +256,10 @@ export async function testRecordings(parent, { pool, api, a, b, outfile }) {
       assert.equal(result.failed, false);
       assert.equal(result.added.length, 1);
       assert.equal((await rows()).length, 2);
-      for (const { id } of await get("training-activities")) {
+      for (const { id, activityType } of await get("training-activities")) {
         const url = path("activity", id);
-        assert.deepEqual(await get(url), { status: "ready", provider: "coros", recording: data });
+        assert.deepEqual(await get(url), { status: "ready", provider: "coros", recording: data,
+          ...activityType === "cycling" ? tinyDetection("cycling") : {} });
         assert.equal((await post(url + "/load")).status, "ready");
       }
       assert.equal(calls.length, initial);

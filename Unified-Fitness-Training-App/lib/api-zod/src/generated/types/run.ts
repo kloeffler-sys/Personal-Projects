@@ -6,8 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventId } from './eventId';
+import type { RunTypeSource } from './runTypeSource';
 
 export interface Run {
+  typeSource?: RunTypeSource | null;
+  /** The athlete has confirmed their choice for this run. */
+  typeConfirmed?: boolean;
   eventId?: EventId | null;
   /** @nullable */
   clientSessionId: string | null;

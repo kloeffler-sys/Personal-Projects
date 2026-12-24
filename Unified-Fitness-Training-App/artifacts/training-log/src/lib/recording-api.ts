@@ -1,16 +1,24 @@
-import type { DeviceProvider, WorkoutRecording } from "@workspace/devices"
-import { sessionFetch } from "@workspace/api-client-react"
+import { detectionSchema, transientDetection, type DeviceProvider, type WorkoutDetection, type WorkoutRecording } from "@workspace/devices"
+import { getTrainingProfile, sessionFetch } from "@workspace/api-client-react"
 import type { EditKind } from "./edit-session"
 
 export type RecordingResponse =
-  | { status: "ready"; recording: WorkoutRecording; provider?: DeviceProvider | "file" }
+  | { status: "ready"; recording: WorkoutRecording; provider?: DeviceProvider | "file"; detection?: WorkoutDetection | null; runType?: string; runUpdatedAt?: string }
   | { status: "none" | "can_load" | "not_connected" | "needs_reconnect" | "not_from_watch" | "busy" | "limit" | "error"; provider?: DeviceProvider; retryAfter?: number }
 
 export const recordingKey = (kind: EditKind, id: number) => ["recording", kind, id]
 const path = (kind: EditKind, id: number) => "/api/devices/recordings/" + kind + "/" + id
 export async function saveRecording(kind: EditKind, id: number, recording: WorkoutRecording) {
+  // The original sensor stream stays on the device. If the profile is
+  // unavailable, the API can still analyze the reduced recording later.
+  const compute = transientDetection(recording)
+  let detection: WorkoutDetection | undefined
+  if (compute) {
+    try { detection = detectionSchema.parse(compute((await getTrainingProfile()).maxHeartRate ?? null)) }
+    catch { /* Saving a recording is independent of detecting a workout. */ }
+  }
   const res = await sessionFetch(path(kind, id) + "/file", {
-    method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify(recording),
+    method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ ...recording, detection }),
   })
   if (!res.ok) throw new Error("Couldn’t save the recording. Try again.")
   const saved: RecordingResponse = await res.json()
