@@ -1,4 +1,5 @@
 import { EditSessionLink } from "@/components/edit-session-link"
+import { LinkedRace } from "@/components/race-result"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation } from "wouter"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -109,6 +110,7 @@ export function HistoryList({ params, canRepeat }: { params: URLSearchParams; ca
               </Button>}
             </div>
             {open && <div className="space-y-2 px-4 pb-3 text-sm sm:pl-[4.5rem]">
+              {item.eventId && <LinkedRace eventId={item.eventId} />}
               {item.sport === "track" && <TrackAttempts results={item.results} />}
               {item.details && <p className={cn("break-words", item.kind === "run" && "font-mono tabular-nums")}>{item.details}</p>}
               {item.notes && <p className="whitespace-pre-wrap break-words text-muted-foreground">{item.notes}</p>}

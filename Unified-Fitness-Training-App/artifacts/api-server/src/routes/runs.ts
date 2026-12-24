@@ -1,7 +1,8 @@
 import { Router, type IRouter } from "express";
 import { nextRevision, preserveImport, revision, staleEdit } from "../lib/session-edit";
+import { eventIdFor, syncEventResult } from "../lib/event-results";
 import { workoutDate } from "../lib/workout-date";
-import { eq, and, gte, lte, desc } from "drizzle-orm";
+import { eq, and, gte, lte, desc, getTableColumns } from "drizzle-orm";
 import { db, runsTable } from "@workspace/db";
 import {
   ListRunsQueryParams,
@@ -13,6 +14,7 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const workoutFields = { ...getTableColumns(runsTable), eventId: eventIdFor("runId") };
 const createBody = CreateRunBody.extend({ date: workoutDate });
 const editBody = UpdateRunBody.extend({ updatedAt: revision, date: workoutDate.optional() });
 
@@ -22,9 +24,10 @@ function computePace(distanceMiles: string | number, durationSeconds: number): n
   return durationSeconds / 60 / d;
 }
 
-function serializeRun(run: typeof runsTable.$inferSelect) {
+function serializeRun(run: typeof runsTable.$inferSelect & { eventId: number | null }) {
   return {
     id: run.id,
+    eventId: run.eventId,
     clientSessionId: run.clientSessionId,
     date: run.date,
     distanceMiles: parseFloat(run.distanceMiles as string),
@@ -58,7 +61,7 @@ router.get("/runs", async (req, res): Promise<void> => {
   if (type) conditions.push(eq(runsTable.type, type));
 
   const query = db
-    .select()
+    .select(workoutFields)
     .from(runsTable)
     .where(and(...conditions))
     .orderBy(desc(runsTable.date), desc(runsTable.id));
@@ -76,31 +79,30 @@ router.post("/runs", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const { distanceMiles, durationSeconds, inclinePercent, ...rest } = parsed.data;
-  const [run] = await db
-    .insert(runsTable)
-    .values({
+  const { eventId, distanceMiles, durationSeconds, inclinePercent, ...rest } = parsed.data;
+  const result = await db.transaction(async tx => {
+    const [run] = await tx.insert(runsTable).values({
       ...rest,
       userId: req.userId,
       distanceMiles: String(distanceMiles),
       durationSeconds,
       inclinePercent: inclinePercent != null ? String(inclinePercent) : null,
-    })
-    .onConflictDoNothing({ target: [runsTable.userId, runsTable.clientSessionId] })
-    .returning();
-  if (run) {
-    res.status(201).json(serializeRun(run));
-    return;
-  }
+    }).onConflictDoNothing({ target: [runsTable.userId, runsTable.clientSessionId] }).returning();
+    if (run) {
+      const linked = eventId == null ? null : await syncEventResult(tx, run, eventId);
+      return { status: 201, data: serializeRun({ ...run, eventId: linked }) };
+    }
 
-  // The first POST may have committed even if the client lost the response.
-  const [existing] = await db.select().from(runsTable)
-    .where(and(eq(runsTable.userId, req.userId), eq(runsTable.clientSessionId, rest.clientSessionId!)));
-  if (!existing) {
+    // A retry reads the committed workout, including its current event.
+    const [existing] = await tx.select(workoutFields).from(runsTable)
+      .where(and(eq(runsTable.userId, req.userId), eq(runsTable.clientSessionId, rest.clientSessionId!)));
+    return existing ? { status: 200, data: serializeRun(existing) } : null;
+  });
+  if (!result) {
     res.status(409).json({ error: "Run removed during retry" });
     return;
   }
-  res.json(serializeRun(existing));
+  res.status(result.status).json(result.data);
 });
 
 router.get("/runs/:id", async (req, res): Promise<void> => {
@@ -109,7 +111,7 @@ router.get("/runs/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [run] = await db.select().from(runsTable).where(and(eq(runsTable.userId, req.userId), eq(runsTable.id, params.data.id)));
+  const [run] = await db.select(workoutFields).from(runsTable).where(and(eq(runsTable.userId, req.userId), eq(runsTable.id, params.data.id)));
   if (!run) {
     res.status(404).json({ error: "Run not found" });
     return;
@@ -128,7 +130,7 @@ router.patch("/runs/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: body.error.message });
     return;
   }
-  const { updatedAt, distanceMiles, inclinePercent, notes, ...rest } = body.data;
+  const { eventId, updatedAt, distanceMiles, inclinePercent, notes, ...rest } = body.data;
   const run = await db.transaction(async tx => {
     const where = and(eq(runsTable.userId, req.userId), eq(runsTable.id, params.data.id));
     const [current] = await tx.select().from(runsTable).where(where).for("update");
@@ -141,7 +143,7 @@ router.patch("/runs/:id", async (req, res): Promise<void> => {
       inclinePercent: rest.treadmill === false ? null : inclinePercent == null ? inclinePercent : String(inclinePercent),
       notes: preserveImport(current.notes, notes),
     }).where(where).returning();
-    return saved;
+    return { ...saved, eventId: await syncEventResult(tx, saved, eventId) };
   });
   if (run === "stale") { res.status(409).json(staleEdit); return; }
   if (!run) { res.status(404).json({ error: "Run not found" }); return; }

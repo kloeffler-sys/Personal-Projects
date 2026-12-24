@@ -10,6 +10,7 @@ import { AlertTriangle, Check, Pause, Play, Trash2 } from "lucide-react"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { CarriedWeight } from "@/components/carried-weight"
 import { CompetitionField } from "@/components/competition-field"
+import { RaceEventPicker, raceEventError } from "@/components/race-event-picker"
 import { SportsFields } from "@/components/sports-fields"
 import { StairFields } from "@/components/stair-fields"
 import { TrackResults } from "@/components/track-results"
@@ -20,11 +21,14 @@ import { Textarea } from "@/components/ui/textarea"
 import { runTypes } from "@/lib/training"
 import { linkAfterSave } from "@/lib/plans"
 import { sportColor } from "@/lib/calendar-categories"
-import { hasActivityDistance, swimUnit } from "@/lib/edit-session"
+import { activityMeasurements, hasActivityDistance, swimUnit } from "@/lib/edit-session"
 import { confirmWorkout } from "@/lib/goal-notice"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { cn, formatTonnage } from "@/lib/utils"
-import { changeWorkoutDetail, changeWorkoutSportDetails, finishIssue, finishPayload, toggleTimer, totals, type Workout } from "./model"
+import {
+  changeWorkoutDetail, changeWorkoutRace, changeWorkoutSportDetails, finishDurationSeconds, finishIssue,
+  finishPayload, isRaceWorkout, toggleTimer, totals, type Workout,
+} from "./model"
 import { caption, dialogStyle, panel, selectStyle, SportIcon } from "./shared"
 import { Stopwatch, useElapsed } from "./store"
 import { useWorkout } from "./context"
@@ -79,7 +83,7 @@ function Endurance({ workout, update }: Props) {
     </div>}
     <div className="grid gap-4 sm:grid-cols-2">
       {run && <label className="grid gap-2 text-sm font-medium">Run type
-        <select className={selectStyle} value={workout.runType} onChange={e => update({ ...workout, runType: e.target.value })}>
+        <select className={selectStyle} value={workout.runType} onChange={e => update(changeWorkoutRace(workout, { runType: e.target.value }))}>
           {[...new Set([...runTypes, workout.runType])].map(type => <option key={type}>{type}</option>)}
         </select>
       </label>}
@@ -157,8 +161,8 @@ export function ActiveSession({ workout }: { workout: Workout }) {
       confirmWorkout(client, { source: payload.kind === "strength" ? "lift" : payload.kind, sourceId: saved.id }, saved, {
         variant: linkWarning ? "notice" : "default", duration: linkWarning ? 9000 : 2500, title: "Workout saved",
         description: linkWarning ?? `${workout.name.trim() || label} added to your training history.` })
-    } catch {
-      setError("Couldn’t confirm the save. Your session is still here. Check your connection and try again.")
+    } catch (err) {
+      setError(raceEventError(err) ?? "Couldn’t confirm the save. Your session is still here. Check your connection and try again.")
       setSaving(false)
     }
   }
@@ -237,7 +241,17 @@ export function ActiveSession({ workout }: { workout: Workout }) {
             {hasActivityDistance(workout.sport) && <Distance workout={workout} update={update} />}
           </fieldset>}
           {workout.sport !== "run" && <CompetitionField checked={workout.competition} disabled={saving}
-            onChange={event => update({ ...workout, competition: event.target.checked })} />}
+            onChange={event => {
+              setError("")
+              update(changeWorkoutRace(workout, { competition: event.target.checked }))
+            }} />}
+          {isRaceWorkout(workout) && <RaceEventPicker sport={workout.sport} date={workout.date}
+            eventId={workout.eventId ?? null} disabled={saving} durationSeconds={finishDurationSeconds(workout)}
+            distanceMiles={activityMeasurements(workout.sport, workout).distanceMiles || undefined}
+            onChange={eventId => {
+              setError("")
+              update({ ...workout, eventId })
+            }} />}
           {issue ? <p role="alert" className="rounded-lg border p-3 text-sm text-foreground"><AlertTriangle aria-hidden className="mr-2 inline size-4 align-text-bottom" />{issue}</p>
             : error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/15 p-3 text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap justify-end gap-2">

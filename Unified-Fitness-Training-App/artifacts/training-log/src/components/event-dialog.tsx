@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useToday } from "@/hooks/use-today"
 import { categoryStyle } from "@/lib/calendar-categories"
+import { invalidateTraining } from "@/lib/invalidate-training"
 import { distanceDraft, eventDistances, eventGoal, eventGoalValues, type DistanceDraft } from "@/lib/event-goal"
 import { clockInputs } from "@/lib/goal-format"
 import type { EventDraft } from "@/lib/events"
@@ -63,6 +64,7 @@ export function EventDialog({ draft, close }: { draft: EventDraft; close: () => 
       return event ? updateEvent(event.id, input.data, { today }) : createEvent(input.data, { today })
     },
     onSuccess: async saved => {
+      if (event?.result && !saved?.result) invalidateTraining(client)
       await client.invalidateQueries({ queryKey: getListEventsQueryKey() })
       close()
       if (saved) navigate("/calendar?date=" + saved.date)
@@ -111,6 +113,8 @@ export function EventDialog({ draft, close }: { draft: EventDraft; close: () => 
               {workoutTypes.map(s => <option key={s} value={s}>{sportNames[s]}</option>)}
             </select>
           </label>
+          {event?.result && sport && event.result.sport !== sport &&
+            <p className="text-xs text-muted-foreground">Changing this activity will unlink the race result. Your workout will stay in history.</p>}
           {fields.distance && <>
             {choices.length > 0 && <label className={label}>Distance
               <select className={selectStyle + " w-full min-w-0 text-base font-normal"} value={distance.choice}

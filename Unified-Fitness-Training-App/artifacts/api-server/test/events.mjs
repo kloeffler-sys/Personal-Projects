@@ -11,7 +11,7 @@ export async function testEvents(t, { a, b, date, request, post, invite, preview
   await t.test("private events sort by date, timed starts then id, with no user or client-selected owner", async () => {
     const late = await create({ date: day(140), name: "  City Triathlon  " });
     assert.deepEqual(late, {
-      id: late.id, name: "City Triathlon", date: day(140), sport: null, startTime: null, location: null,
+      id: late.id, result: null, name: "City Triathlon", date: day(140), sport: null, startTime: null, location: null,
       distanceMeters: null, distanceUnit: null, goalTimeSeconds: null, goal: null,
       notes: null, planPromptHidden: false, createdAt: late.createdAt, updatedAt: late.updatedAt,
     });

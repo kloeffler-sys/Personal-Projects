@@ -4,6 +4,7 @@ import { testSwimUnits } from "./swim-units.mjs";
 import { testPlanSync } from "./plan-sync.mjs";
 import { testPlanLifecycle } from "./plan-lifecycle.mjs";
 import { testPlanRepeat } from "./plan-repeat.mjs";
+import { testEventResults } from "./event-results.mjs";
 import { testEvents } from "./events.mjs";
 import { testStatsPeriods } from "./stats-periods.mjs";
 import { testTrackResults } from "./track-results.mjs";
@@ -94,6 +95,7 @@ export async function testOwnership(t, { a, b, c, pool, server, api }) {
   });
 
   await testStatsPeriods(t, { b, first, request, post, date });
+  await testEventResults(t, { a, b, date, request, post });
 
   await t.test("run stats and dashboard weight pace by miles for the signed-in athlete and their reporting period", async () => {
     // A already has a run today. Neither report for B should include it.

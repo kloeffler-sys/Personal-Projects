@@ -22,7 +22,7 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Cross-training | Choose a type such as Indoor row, Ruck, SkiErg, Hyrox or Yoga. Log time, effort and notes, plus distance and carried weight where applicable. | Enter Rowing and SkiErg distances in meters. All other distances use miles. |
 | Review | **Dashboard → At a glance** shows seven days of totals and swipeable charts. Tap a stat to change the bars. Recent activity lists five workouts. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
 | Calendar and competitions | The legend shows only activities in the visible month. Regular runs share a teal swatch. A red trophy identifies a race or competition in any sport. Choose **Race** as the logged run type or check **Race / competition** on a lift, timed activity or planned session. | A planned competition has a dashed red border until you complete or skip it. Run types remain visible in event titles and day details. |
-| Race events | **Calendar → Add event** puts a private flag on any date from today onward. The dashboard counts down to the next event. | Events stay separate from workouts, records, charts and shared plans. A race day can show the event, a planned competition and the actual result together. |
+| Race events | **Calendar → Add event** puts a private flag on any date from today onward. Calendar and Dashboard count down to the nearest event or scheduled competition. | Link a race workout to compare your finish time with your goal. Only the workout counts toward training totals. |
 | Appearance | Choose graphite dark mode, light mode or your system setting. IBM Plex Sans and tabular Plex Mono come with the app. Blue marks actions, green marks completed work and gold or silver marks achievements. | Theme choice is local to the browser. Installed production builds cache the fonts for offline use. |
 | Plans | Choose sports, estimate weekly volume by phase and schedule individual days. Scan a plan or use a preset. | Schedule up to a month ahead. Set rough targets for the full plan. |
 | This week | See draft miles, minutes or sessions alongside each sport’s target. Select a missing distance or duration to open its day. Each calendar row shows the primary sport’s total. | Counts planned and completed sessions at planned values across the whole Monday–Sunday week, including read-only days. Skipped sessions are excluded. |
@@ -113,13 +113,25 @@ Choose **Add event** in [Calendar](http://127.0.0.1:5173/calendar) or open a day
 
 Add a distance, goal time or short written goal where the activity supports it. Use a preset or enter a custom distance in miles, kilometers, meters or yards. The dialog and day panel show the pace or speed needed for a timed distance. Event goals stay private and separate from PRs. Use **Add a goal** on an upcoming event's day panel to fill in a goal later.
 
-The month grid counts down under each upcoming race. Expand the closest event to see the rest. On race day, **Today** shows the event above scheduled workouts. The card below **At a glance** counts down to the next future event.
+The month grid counts down under each upcoming race. **Upcoming events** on Calendar and **Next event** below **At a glance** combine private events with planned competitions from personal and shared plans. The earliest date and start time appear first. Expand the list to see more or open a race to jump to its day. The dashboard keeps today's races in **Today** and looks ahead to tomorrow and beyond for **Next event**.
+
+Scheduled races show the plan name. A calendar event with the same date, name and compatible sport takes precedence over its scheduled copy. A linked result removes both from the upcoming list. Ordinary training, completed or skipped sessions and ended plans stay out of the list.
 
 In **Schedule**, a red flag appears automatically when an event enters the editing window. Moving or deleting the event updates the flag. **Add to plan** creates a separate race session in your draft and adds it to the week's planned totals. Press **Save day** to keep it. Later event changes leave that session alone. The session includes the name, activity, start time and supported distance. Only personal plans without followers get the goal time as rounded-up minutes. Written goals, event locations and event notes stay private. Sharing a plan shares the sessions you add.
 
 The dashboard shows the next event. Events and goals count down in whole weeks from 14 days out, then in days. The dashboard offers **Create a plan** for the first eligible race at least 14 days away when you have no active personal or shared plan. An upcoming plan in either category covers a race if it starts by race day and ends no more than seven days before the race or any time after. Covered races get no prompt. **Not now** dismisses just that event across devices, until its date changes.
 
 You can still start a plan on the event’s calendar day panel when no personal plan covers it, or choose **Training for an event?** in a new plan. **Add to calendar** on a plan with a named future target lets you confirm the event first. The dates are independent. Moving one leaves the other in place. Events are private, but a name you copy into a plan is visible to anyone you share that plan with.
+
+### Compare a finish with your goal
+
+- In **Log Activity** or the timed workout's **Finish** screen, select **Race** for runs or check **Race / competition** for another activity. Use **Link calendar event** to choose the race. Compatible events closest to the workout date appear first. You can choose a different day.
+- On the calendar, open today's event or a past event and select **Log race**. **Log planned race** also opens a matching scheduled competition so the same workout can complete the plan session. Enter your actual time and distance.
+- Already recorded it on your watch? Use **Link existing workout** on the event to review a same-day workout and save it as a race. For other dates, edit the workout in **History** and choose the event there.
+
+The calendar, workout history and race-day dashboard show the saved result. The difference compares elapsed time with your current goal time. Pace or speed uses the distance you logged. A written goal remains visible for your own assessment. Linking a workout keeps event details private and adds no extra miles, minutes or PR goals.
+
+Each event takes one workout. **Edit result** lets you correct the workout, change the event, or select **No event linked** and save. Unlinking preserves both entries. Deleting one keeps the other. Turning off race status or switching to an incompatible activity removes the link.
 
 ### Active, Upcoming and Past plans
 
@@ -333,6 +345,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0017_events.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0018_event_goals.sql
 ```
 
+- At 0018, **apply [0019_event_results.sql](lib/db/migrations/0019_event_results.sql) before starting the new version**. It adds a table linking events to logged results. It is safe to run twice and leaves existing workouts and events unlinked.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0019_event_results.sql
+```
+
 For older logs, follow the account upgrade below.
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
@@ -363,6 +381,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0016_plan_lifecycle.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0017_events.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0018_event_goals.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0019_event_results.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

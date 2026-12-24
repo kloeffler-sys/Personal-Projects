@@ -5,8 +5,10 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { EventId } from './eventId';
 
 export interface LiftSession {
+  eventId?: EventId | null;
   /** @nullable */
   clientSessionId: string | null;
   /** @nullable */

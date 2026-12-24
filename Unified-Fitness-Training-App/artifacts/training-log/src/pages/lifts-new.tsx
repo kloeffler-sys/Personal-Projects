@@ -6,7 +6,8 @@ import { useForm, useFieldArray, type UseFormReturn } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useCreateLiftSession, useGetExerciseNames, type LiftSessionDetail } from "@workspace/api-client-react"
+import { useCreateLiftSession, useGetExerciseNames, type LiftSessionDetail, type RaceEvent } from "@workspace/api-client-react"
+import { RaceEventPicker, raceEventError } from "@/components/race-event-picker"
 import { CompetitionField } from "@/components/competition-field"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -57,7 +58,8 @@ type FormValues = z.infer<typeof formSchema>
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart; edit?: EditMode<LiftSessionDetail, LiftPayload> }) {
+export default function LogLiftForm({ planned, edit, race }: { planned?: PlannedStart; edit?: EditMode<LiftSessionDetail, LiftPayload>; race?: RaceEvent }) {
+  const [eventId, setEventId] = useState(edit?.session.eventId ?? race?.id ?? null)
   const { clientSessionId, mutation } = useLoggedWorkout(planned, "lift", "Strength workout saved")
   const [, setLocation] = useLocation()
   const { toast } = useToast()
@@ -81,10 +83,10 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
 
   const form = useForm<FormValues>({
     resolver: zodResolver(edit ? formSchema : newWorkoutSchema),
-    defaultValues: edit ? liftValues(edit.session) : {
-      date: planned?.date ?? localDateInput(),
-      name: planned?.title.slice(0, 120) ?? "",
-      competition: planned?.competition ?? false,
+    defaultValues: edit ? { ...liftValues(edit.session), ...(race && { competition: true }) } : {
+      date: race?.date ?? planned?.date ?? localDateInput(),
+      name: race?.name ?? planned?.title.slice(0, 120) ?? "",
+      competition: !!race || !!planned?.competition,
       minutes: "",
       seconds: "",
       notes: "",
@@ -139,7 +141,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
   // ─── Submit ────────────────────────────────────────────────────────────────
 
   function onSubmit(values: FormValues) {
-    const data = liftPayload(values)
+    const data = { ...liftPayload(values), eventId: values.competition ? eventId : null }
     if (edit) return edit.save(data)
     submittedValuesRef.current = values
     createLiftSession.mutate(
@@ -153,8 +155,8 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
             setLocation(`/lifts/${data.id}`)
           }
         },
-        onError: () => {
-          toast({ title: "Error", description: "Failed to log session. Please try again.", variant: "destructive" })
+        onError: error => {
+          toast({ title: "Error", description: raceEventError(error) ?? "Failed to log session. Please try again.", variant: "destructive" })
         },
       },
     )
@@ -296,6 +298,11 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
                 </div>
 
                 <CompetitionField {...form.register("competition")} />
+                {form.watch("competition") ? <RaceEventPicker sport="strength" date={form.watch("date")}
+                  eventId={eventId} originalId={edit?.session.eventId} onChange={setEventId}
+                  durationSeconds={Number(form.watch("minutes")) * 60 + Number(form.watch("seconds"))}
+                  disabled={createLiftSession.isPending || edit?.saving} />
+                  : edit?.session.eventId && <p className="text-sm text-muted-foreground">Saving will unlink the race result.</p>}
                 <FormField
                   control={form.control}
                   name="notes"

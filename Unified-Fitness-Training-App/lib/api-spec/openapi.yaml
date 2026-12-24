@@ -95,6 +95,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Run"
+        "400": { $ref: "#/components/responses/InvalidWorkout" }
+        "404": { $ref: "#/components/responses/MissingWorkoutOrEvent" }
+        "409": { $ref: "#/components/responses/WorkoutConflict" }
 
   /runs/{id}:
     get:
@@ -141,24 +144,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Run"
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: Invalid edit
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: This session has changed since it was loaded
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+        "400": { $ref: "#/components/responses/InvalidWorkout" }
+        "404": { $ref: "#/components/responses/MissingWorkoutOrEvent" }
+        "409": { $ref: "#/components/responses/WorkoutConflict" }
     delete:
       operationId: deleteRun
       tags: [runs]
@@ -230,6 +218,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LiftSessionDetail"
+        "400": { $ref: "#/components/responses/InvalidWorkout" }
+        "404": { $ref: "#/components/responses/MissingWorkoutOrEvent" }
+        "409": { $ref: "#/components/responses/WorkoutConflict" }
 
   /lift-sessions/previous:
     get:
@@ -280,24 +271,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LiftSessionDetail"
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: Invalid edit
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: This session has changed since it was loaded
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+        "400": { $ref: "#/components/responses/InvalidWorkout" }
+        "404": { $ref: "#/components/responses/MissingWorkoutOrEvent" }
+        "409": { $ref: "#/components/responses/WorkoutConflict" }
 
   /lift-sessions/{id}:
     get:
@@ -344,12 +320,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LiftSession"
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+        "400": { $ref: "#/components/responses/InvalidWorkout" }
+        "404": { $ref: "#/components/responses/MissingWorkoutOrEvent" }
+        "409": { $ref: "#/components/responses/WorkoutConflict" }
     delete:
       operationId: deleteLiftSession
       tags: [lifts]
@@ -728,12 +701,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TrainingActivity"
-        "400":
-          description: Invalid activity or missing sport for a Sports entry
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+        "400": { $ref: "#/components/responses/InvalidWorkout" }
+        "404": { $ref: "#/components/responses/MissingWorkoutOrEvent" }
+        "409": { $ref: "#/components/responses/WorkoutConflict" }
 
   /training-activities/{id}:
     get:
@@ -781,24 +751,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TrainingActivity"
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: Invalid edit
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: This session has changed since it was loaded
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+        "400": { $ref: "#/components/responses/InvalidWorkout" }
+        "404": { $ref: "#/components/responses/MissingWorkoutOrEvent" }
+        "409": { $ref: "#/components/responses/WorkoutConflict" }
     delete:
       operationId: deleteTrainingActivity
       tags: [activities]
@@ -1128,6 +1083,21 @@ components:
       required: true
       schema: { type: integer, minimum: 1, maximum: 2147483647 }
   responses:
+    InvalidWorkout:
+      description: Invalid workout or an event that does not match this competition (event_mismatch).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    MissingWorkoutOrEvent:
+      description: Workout not found or selected event unavailable to this athlete (event_unavailable).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    WorkoutConflict:
+      description: Workout changed, is linked to another planned sport, or the event already has a result (event_taken).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
     InvalidStatsPeriod:
       description: Invalid weeks, allTime or local day.
       content:
@@ -1184,7 +1154,7 @@ components:
 
     EventPatch:
       type: object
-      description: Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time.
+      description: Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time and unlinks an incompatible workout.
       minProperties: 1
       additionalProperties: false
       properties:
@@ -1202,10 +1172,31 @@ components:
         notes: { type: ["string", "null"], maxLength: 2000 }
         planPromptHidden: { type: boolean }
 
+    EventId:
+      type: ["integer", "null"]
+      minimum: 1
+      maximum: 2147483647
+      multipleOf: 1
+      description: Private event linked to a race or competition. Null removes the link. Omit on edit to keep a compatible link.
+
+    EventResult:
+      type: object
+      description: Actual performance from the linked workout.
+      required: [kind, sport, id, date, durationSeconds, distanceMiles]
+      properties:
+        kind: { type: string, enum: [run, lift, activity] }
+        sport: { $ref: "#/components/schemas/EventSport" }
+        id: { type: integer }
+        date: { type: string, description: "YYYY-MM-DD" }
+        durationSeconds: { type: ["integer", "null"] }
+        distanceMiles: { type: ["number", "null"] }
+
     RaceEvent:
       type: object
       required: [id, name, date, startTime, sport, distanceMeters, distanceUnit, goalTimeSeconds, goal, location, notes, planPromptHidden, createdAt, updatedAt]
       properties:
+        result:
+          anyOf: [{ $ref: "#/components/schemas/EventResult" }, { type: "null" }]
         id: { type: integer }
         name: { type: string, minLength: 1, maxLength: 100 }
         date: { type: string, description: "YYYY-MM-DD" }
@@ -1442,6 +1433,7 @@ components:
       required: [error]
       properties:
         error: { type: string }
+        code: { type: string, description: "Reason for the failure, when available." }
 
     # ─── RUN SCHEMAS ─────────────────────────────────────────────────────────
 
@@ -1449,6 +1441,7 @@ components:
       type: object
       required: [id, date, clientSessionId, distanceMiles, durationSeconds, type, treadmill, inclinePercent, createdAt, updatedAt]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         clientSessionId: { type: ["string", "null"], format: uuid }
         id: { type: integer }
         date: { type: string, description: "YYYY-MM-DD" }
@@ -1471,6 +1464,7 @@ components:
       type: object
       required: [date, distanceMiles, durationSeconds, type]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         clientSessionId: { type: string, format: uuid, description: "Reuse the same UUID when retrying a workout save." }
         date: { type: string }
         distanceMiles: { type: number, minimum: 0.001, maximum: 99999.999 }
@@ -1488,6 +1482,7 @@ components:
       type: object
       required: [updatedAt]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         updatedAt: { type: string, description: "Revision loaded before editing. Reload on conflict." }
         date: { type: string }
         distanceMiles: { type: number, minimum: 0.001, maximum: 99999.999 }
@@ -1545,6 +1540,7 @@ components:
       type: object
       required: [id, results, date, clientSessionId, durationSeconds, competition, activityType, durationMinutes, createdAt, updatedAt]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         results:
           type: array
           maxItems: 100
@@ -1579,6 +1575,7 @@ components:
       type: object
       required: [date, activityType]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         results:
           type: array
           maxItems: 100
@@ -1610,6 +1607,7 @@ components:
       type: object
       required: [updatedAt]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         results:
           type: array
           maxItems: 100
@@ -1803,6 +1801,7 @@ components:
       type: object
       required: [id, date, clientSessionId, durationSeconds, competition, name, exerciseNames, totalTonnage, exerciseCount, setCount, createdAt, updatedAt]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         clientSessionId: { type: ["string", "null"], format: uuid }
         durationSeconds: { type: ["integer", "null"] }
         competition: { type: boolean }
@@ -1821,6 +1820,7 @@ components:
       type: object
       required: [id, date, clientSessionId, durationSeconds, competition, name, exercises, totalTonnage, createdAt, updatedAt]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         clientSessionId: { type: ["string", "null"], format: uuid }
         durationSeconds: { type: ["integer", "null"] }
         competition: { type: boolean }
@@ -1840,6 +1840,7 @@ components:
       type: object
       required: [date]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         clientSessionId: { type: string, format: uuid, description: "Reuse the same UUID when retrying a workout save." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
         competition: { type: boolean }
@@ -1855,6 +1856,7 @@ components:
       type: object
       required: [updatedAt, date, exercises]
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         updatedAt: { type: string, description: "Revision loaded before editing. Reload on conflict." }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
         competition: { type: boolean }
@@ -1869,6 +1871,7 @@ components:
     LiftSessionUpdate:
       type: object
       properties:
+        eventId: { $ref: "#/components/schemas/EventId" }
         durationSeconds: { type: ["integer", "null"], minimum: 1, maximum: 2147483647, multipleOf: 1 }
         competition: { type: boolean }
         name: { type: ["string", "null"], minLength: 1, maxLength: 120, pattern: '\S' }

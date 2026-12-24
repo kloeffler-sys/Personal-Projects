@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
 import { nextRevision, preserveImport, revision, staleEdit } from "../lib/session-edit";
+import { eventIdFor, syncEventResult } from "../lib/event-results";
 import { workoutDate } from "../lib/workout-date";
 import { loadTrackResults, writeTrackResults, type SavedAttempt } from "../lib/track-results";
-import { and, desc, eq, gte, lte } from "drizzle-orm";
+import { and, desc, eq, gte, lte, getTableColumns } from "drizzle-orm";
 import { db, trainingActivitiesTable, planSessionLinksTable, performanceResultsTable as results } from "@workspace/db";
 import { detailOptions, trackResultSchema } from "@workspace/planning";
 import {
@@ -17,6 +18,7 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const workoutFields = { ...getTableColumns(trainingActivitiesTable), eventId: eventIdFor("trainingActivityId") };
 function ownedActivity(userId: number, id: number) {
   return and(eq(trainingActivitiesTable.userId, userId), eq(trainingActivitiesTable.id, id));
 }
@@ -74,9 +76,10 @@ function activityDetails(activityType: string, input: Record<string, unknown>, s
   return result.success ? { data: result.data } : { error: result.error.message };
 }
 
-function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect, results: SavedAttempt[] = []) {
+function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect & { eventId: number | null }, results: SavedAttempt[] = []) {
   return {
     id: activity.id,
+    eventId: activity.eventId,
     results,
     clientSessionId: activity.clientSessionId,
     durationSeconds: activity.durationSeconds,
@@ -111,7 +114,7 @@ router.get("/training-activities", async (req, res): Promise<void> => {
   if (parsed.data.dateTo) conditions.push(lte(trainingActivitiesTable.date, parsed.data.dateTo));
 
   const activities = await db
-    .select()
+    .select(workoutFields)
     .from(trainingActivitiesTable)
     .where(and(...conditions))
     .orderBy(desc(trainingActivitiesTable.date), desc(trainingActivitiesTable.createdAt));
@@ -127,7 +130,7 @@ router.post("/training-activities", async (req, res): Promise<void> => {
     return;
   }
 
-  const { results: attempts = [], durationMinutes, durationSeconds, distanceMiles, ...fields } = parsed.data;
+  const { eventId, results: attempts = [], durationMinutes, durationSeconds, distanceMiles, ...fields } = parsed.data;
   const minutes = durationSeconds == null ? durationMinutes ?? 0 : roundedMinutes(durationSeconds);
   const invalid = invalidSession(fields.activityType, minutes, attempts.length);
   if (invalid) { res.status(400).json(invalid); return; }
@@ -144,10 +147,11 @@ router.post("/training-activities", async (req, res): Promise<void> => {
     }).onConflictDoNothing({ target: [trainingActivitiesTable.userId, trainingActivitiesTable.clientSessionId] }).returning();
     if (activity) {
       const rows = await writeTrackResults(tx, activity, attempts);
-      return { status: 201, data: serializeActivity(activity, rows) };
+      const linked = eventId == null ? null : await syncEventResult(tx, activity, eventId);
+      return { status: 201, data: serializeActivity({ ...activity, eventId: linked }, rows) };
     }
     // A retry returns the committed activity, never the retried attempt list.
-    const [existing] = await tx.select().from(trainingActivitiesTable)
+    const [existing] = await tx.select(workoutFields).from(trainingActivitiesTable)
       .where(and(eq(trainingActivitiesTable.userId, req.userId), eq(trainingActivitiesTable.clientSessionId, fields.clientSessionId!)))
       .for("share");
     if (!existing) return;
@@ -164,7 +168,7 @@ router.post("/training-activities", async (req, res): Promise<void> => {
 router.get("/training-activities/:id", async (req, res): Promise<void> => {
   const params = GetTrainingActivityParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: "Invalid activity ID" }); return; }
-  const [activity] = await db.select().from(trainingActivitiesTable).where(ownedActivity(req.userId, params.data.id));
+  const [activity] = await db.select(workoutFields).from(trainingActivitiesTable).where(ownedActivity(req.userId, params.data.id));
   if (!activity) { res.status(404).json({ error: "Training activity not found" }); return; }
   const grouped = await loadTrackResults(req.userId, [activity]);
   res.json(serializeActivity(activity, grouped.get(activity.id)));
@@ -177,7 +181,7 @@ router.patch("/training-activities/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: body.error?.message ?? "Invalid activity ID" });
     return;
   }
-  const { updatedAt, durationSeconds, durationMinutes, distanceMiles, notes, results: attempts, ...rest } = body.data;
+  const { eventId, updatedAt, durationSeconds, durationMinutes, distanceMiles, notes, results: attempts, ...rest } = body.data;
   const activity = await db.transaction(async tx => {
     const where = ownedActivity(req.userId, params.data.id);
     const [current] = await tx.select().from(trainingActivitiesTable).where(where).for("update");
@@ -218,7 +222,7 @@ router.patch("/training-activities/:id", async (req, res): Promise<void> => {
       ));
     }
     const rows = keep ? prior : await writeTrackResults(tx, saved, attempts ?? [], current.activityType === "track");
-    return serializeActivity(saved, rows);
+    return serializeActivity({ ...saved, eventId: await syncEventResult(tx, saved, eventId) }, rows);
   });
   if (activity === "linked") {
     res.status(409).json({ code: "linked_sport", error: "Unlink this workout from its planned session before changing the sport." });

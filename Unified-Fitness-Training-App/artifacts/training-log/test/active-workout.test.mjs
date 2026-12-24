@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  changeWorkoutSportDetails, clock, draftSchema, elapsedMs, finishIssue, finishPayload, keyFor, newExercise,
-  newSet, previousRows, setIssue, startWorkout, toggleTimer, totals,
+  changeWorkoutRace, changeWorkoutSportDetails, clock, draftSchema, elapsedMs, finishDurationSeconds,
+  finishIssue, finishPayload, isRaceWorkout, keyFor, newExercise, newSet, previousRows, setIssue,
+  startWorkout, toggleTimer, totals,
 } from "../src/workout/model.ts"
 
 const start = new Date(2026, 11, 15, 23, 59, 45).getTime()
@@ -166,6 +167,66 @@ test("a planned race uses the editable run type and never posts a second flag", 
   assert.equal(body.type, "Race")
   assert.ok(!("competition" in body))
   assert.equal(finishPayload({ ...workout, runType: "Easy" }, start).body.type, "Easy")
+})
+
+test("a timed race keeps the optional event, planned session and retry ID across midnight and reload", () => {
+  const plan = { planId: 3, sessionId: crypto.randomUUID(), title: "5K", competition: true }
+  const original = { ...startWorkout({ sport: "run", plan }, start), distance: "3.107" }
+  assert.equal(isRaceWorkout(original), true)
+  assert.ok(!("eventId" in finishPayload(restore(original), start).body), "draft without an event")
+  const paused = toggleTimer({ ...original, eventId: 47 }, start + 1_300_999)
+  const first = finishPayload(paused)
+  const retry = restore(paused)
+  assert.deepEqual(finishPayload(retry), first)
+  assert.equal(retry.planId, plan.planId)
+  assert.equal(retry.sessionId, plan.sessionId)
+  assert.equal(first.body.date, "2026-12-15")
+  assert.equal(first.body.durationSeconds, 1300)
+  assert.equal(finishDurationSeconds(retry), first.body.durationSeconds)
+  assert.equal(first.body.eventId, 47)
+  assert.equal(first.body.clientSessionId, original.id)
+  const edited = finishPayload({ ...retry, eventId: 48 })
+  assert.equal(edited.body.eventId, 48)
+  assert.equal(edited.body.clientSessionId, original.id)
+  assert.ok(!("eventId" in finishPayload(restore({ ...retry, eventId: null })).body))
+  const easy = changeWorkoutRace(retry, { runType: "Easy" })
+  assert.equal(easy.eventId, null)
+  assert.equal(isRaceWorkout(easy), false)
+  assert.ok(!("eventId" in finishPayload({ ...easy, competition: true, eventId: 47 }).body))
+  assert.ok(!("eventId" in finishPayload(changeWorkoutRace(easy, { runType: "Race" })).body))
+})
+
+test("competition events follow the active flag for both strength and timed activities", () => {
+  for (const sport of ["strength", "swimming"]) {
+    const workout = startWorkout({ sport }, start)
+    if (sport === "strength") workout.exercises = [newExercise("Squat", [checked(200, 1)])]
+    else workout.distance = "1500"
+    assert.equal(isRaceWorkout(workout), false)
+    const linked = restore({ ...changeWorkoutRace(workout, { competition: true }), eventId: 62 })
+    assert.equal(isRaceWorkout(linked), true)
+    const saved = finishPayload(linked, start + 1_200_000)
+    assert.equal(saved.body.eventId, 62)
+    assert.equal(saved.body.competition, true)
+    assert.equal(saved.body.clientSessionId, workout.id)
+    if (sport === "swimming") assert.equal(saved.body.distanceMiles, 0.93206)
+    const ordinary = changeWorkoutRace(linked, { competition: false })
+    assert.equal(ordinary.eventId, null)
+    assert.ok(!("eventId" in finishPayload({ ...ordinary, eventId: 62, runType: "Race" }).body))
+    assert.ok(!("eventId" in finishPayload(changeWorkoutRace(restore(ordinary), { competition: true })).body))
+  }
+})
+
+test("repeating a logged race never claims its event or reuses its retry ID", () => {
+  const race = { eventId: 44, clientSessionId: crypto.randomUUID(), durationSeconds: 600 }
+  for (const source of [
+    { run: { ...race, type: "Race", distanceMiles: 1 } },
+    { lift: { ...race, competition: true, exercises: [] } },
+    { activity: { ...race, competition: true, activityType: "cycling" } },
+  ]) {
+    const fresh = restore(startWorkout(source, start))
+    assert.equal(fresh.eventId ?? null, null)
+    assert.notEqual(fresh.id, race.clientSessionId)
+  }
 })
 
 test("a phone on HTTP can create valid, distinct workout and row IDs without crypto.randomUUID", t => {

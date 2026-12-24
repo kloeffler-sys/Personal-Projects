@@ -1,3 +1,4 @@
+import { eventLinkErrors } from "../lib/event-results";
 import authRouter from "./auth";
 import { callbackSession, checkOrigin, requireUser } from "../middlewares/require-user";
 import { Router, type IRouter } from "express";
@@ -44,5 +45,6 @@ router.use(planLinksRouter);
 router.use(planSharingRouter);
 router.use(profileRouter);
 router.use(trainingActivitiesRouter);
+router.use(eventLinkErrors);
 
 export default router;

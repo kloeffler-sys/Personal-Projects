@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronRight, History, Timer } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 import {
   getListTrainingActivitiesQueryKey, useCreateTrainingActivity, useListTrainingActivities,
-  type TrainingActivity, type TrainingActivityInput,
+  type RaceEvent, type TrainingActivity, type TrainingActivityInput,
 } from "@workspace/api-client-react"
 import { activityDistanceUnit, activityLabel, detailOptions, type ActivityDetail, type SportsDetails, type SwimUnit } from "@workspace/planning"
 import { ActivityDistance } from "@/components/activity-distance"
@@ -12,6 +12,8 @@ import { ActivitySelect } from "@/components/activity-select"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { CarriedWeight } from "@/components/carried-weight"
 import { CompetitionField } from "@/components/competition-field"
+import { RaceEventPicker, raceEventError } from "@/components/race-event-picker"
+import { useRaceStart } from "@/lib/events"
 import { SportsFields } from "@/components/sports-fields"
 import { StairFields } from "@/components/stair-fields"
 import { TrackResults } from "@/components/track-results"
@@ -26,7 +28,7 @@ import { plannedTargets } from "@/lib/plan-links"
 import { fetchPlannedStart, type PlannedStart } from "@/lib/plans"
 import { shortDate } from "@/workout/history"
 import {
-  activityPayload, activityValues, carriedWeightIssue, convertDistance, hasActivityDistance, stairIssue, stairValues, swimUnit, type EditMode,
+  activityMeasurements, activityPayload, activityValues, carriedWeightIssue, convertDistance, hasActivityDistance, stairIssue, stairValues, swimUnit, type EditMode,
 } from "@/lib/edit-session"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -74,6 +76,9 @@ export default function NewActivity() {
   const params = new URLSearchParams(query)
   const type = params.get("type")
   const sport = types.find(value => value === type)
+  const eventId = Number(params.get("eventId"))
+  const events = useRaceStart(eventId)
+  const race = events.data && (!events.data.sport || events.data.sport === sport) ? events.data : undefined
   const fromPlan = !!sport && (params.has("planId") || params.has("sessionId"))
   const plan = useQuery({
     queryKey: ["planned-start", query], queryFn: () => fetchPlannedStart(params, sport!),
@@ -96,7 +101,8 @@ export default function NewActivity() {
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3">
         {sport && <Button asChild variant="outline" size="icon" className="size-11 rounded-xl">
-          <Link href={fromPlan ? "/progress?tab=plans" : "/activities/new"} aria-label={fromPlan ? "Back to plans" : "Back to activity choices"}
+          <Link href={race ? "/calendar?date=" + race.date : fromPlan ? "/progress?tab=plans" : "/activities/new"}
+            aria-label={race ? "Back to calendar" : fromPlan ? "Back to plans" : "Back to activity choices"}
             onClick={event => { if (!canChangeActivity()) event.preventDefault() }}><ArrowLeft className="size-5" /></Link>
         </Button>}
         <div>
@@ -107,7 +113,9 @@ export default function NewActivity() {
       {sport && !fromPlan && <ActivitySelect value={sport} className="w-full sm:w-48"
         onValueChange={value => { if (canChangeActivity()) navigate(`/activities/new?type=${value}`, { replace: true }) }} />}
     </header>
-    {!sport ? <ActivityPicker /> : fromPlan && !planned
+    {!sport ? <ActivityPicker /> : eventId && !race
+      ? events.isPending ? <p role="status">Loading event…</p> : <p role="alert">This event is unavailable or already has a result. <Link href="/calendar" className="underline">Back to calendar</Link></p>
+      : fromPlan && !planned
       ? plan.isError ? <p role="alert" className="text-destructive">{plan.error.message} <Button variant="outline" onClick={() => plan.refetch()}>Retry</Button></p>
         : <p role="status">Loading planned session…</p>
       : <div key={query} className="space-y-4" onChangeCapture={() => { edited.current = true }}>
@@ -120,23 +128,30 @@ export default function NewActivity() {
             {targets && <p className="text-sm text-muted-foreground">Planned <span className="font-mono tabular-nums">{targets}</span></p>}
           </div>
         </div>}
-        {sport === "strength" ? <LogLiftForm planned={planned} /> : sport === "run" ? <LogRunForm planned={planned} /> :
-          <ActivityForm activityType={sport} planned={planned} onEdit={() => { edited.current = true }} />}
+        {sport === "strength" ? <LogLiftForm planned={planned} race={race} /> : sport === "run" ? <LogRunForm planned={planned} race={race} /> :
+          <ActivityForm activityType={sport} planned={planned} race={race} onEdit={() => { edited.current = true }} />}
       </div>}
   </div>
 }
 
-export function ActivityForm({ activityType: initialType, planned, edit, onEdit }: {
+export function ActivityForm({ activityType: initialType, planned, edit, onEdit, race }: {
   activityType: TrainingActivityInput["activityType"]
+  race?: RaceEvent
   planned?: PlannedStart
   edit?: EditMode<TrainingActivity, TrainingActivityInput>
   onEdit?: () => void
 }) {
   const [activityType, setActivityType] = useState(initialType)
   const [initial] = useState(() => edit ? activityValues(edit.session) : undefined)
+  const [eventId, setEventId] = useState(edit?.session.eventId ?? race?.id ?? null)
+  const [competition, setCompetition] = useState(!!race || !!initial?.competition || !!planned?.competition)
+  const [date, setDate] = useState(initial?.date ?? race?.date ?? planned?.date ?? localDateInput())
+  const [minutes, setMinutes] = useState(String(initial?.minutes ?? ""))
+  const [seconds, setSeconds] = useState(String(initial?.seconds ?? ""))
   const [results, setResults] = useState(initial?.results ?? [])
   const [stairs, setStairs] = useState(() => stairValues(edit?.session))
-  const [choice, setChoice] = useState<(SportsDetails & { activityDetail?: ActivityDetail | null }) | undefined>(initial ?? planned)
+  const [choice, setChoice] = useState<(SportsDetails & { activityDetail?: ActivityDetail | null }) | undefined>(initial ?? planned ??
+    (race && !race.sport && initialType === "sports" ? { sportType: "other", sportName: "Multi-sport" } : undefined))
   const [distance, setDistance] = useState(String(initial?.distance ?? ""))
   const [chosenUnit, setChosenUnit] = useState<SwimUnit | undefined>(
     edit?.session.activityType === "swimming" ? swimUnit(edit.session) : undefined)
@@ -175,12 +190,13 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
       ...details,
       ...stairs,
       results,
-      date: String(fields.get("date")), minutes: Number(fields.get("minutes")), seconds: Number(fields.get("seconds")),
+      date, minutes: Number(minutes), seconds: Number(seconds),
       distance: showDistance ? distance : "", distanceUnit, carriedWeightLbs: weight,
       rpe: fields.get("rpe") ? Number(fields.get("rpe")) : "",
-      competition: fields.has("competition"),
+      competition,
       notes: String(fields.get("notes")),
     })
+    data.eventId = competition ? eventId : null
     if (!data.durationSeconds && !data.results?.length) {
       setError(activityType === "track" ? "Add a result or a duration." : "Enter a duration of at least one second.")
       return
@@ -191,7 +207,7 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
       onSuccess: saved => {
         navigate(`/workout?tab=history&activity=${saved.id}`, { replace: true })
       },
-      onError: () => setError("Your session could not be saved. Check your connection and try again."),
+      onError: error => setError(raceEventError(error) ?? "Your session could not be saved. Check your connection and try again."),
     })
   }
 
@@ -208,6 +224,7 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
                   setResults([])
                 }
                 if (value !== "stairmaster") setStairs(stairValues())
+                if (value !== activityType) setEventId(null)
                 setChoice({})
                 setWeight("")
                 if (value === "swimming" && distance) setChosenUnit(distanceUnit)
@@ -231,7 +248,7 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
         }} />
         <div className="grid gap-5 sm:grid-cols-2">
           <label className={cn("block min-w-0 space-y-2 text-sm font-medium", activityType === "track" && "sm:col-span-2")}>Date
-            <Input data-testid="input-activity-date" name="date" type="date" required defaultValue={initial?.date ?? planned?.date ?? localDateInput()} />
+            <Input data-testid="input-activity-date" name="date" type="date" required value={date} onChange={e => setDate(e.target.value)} />
           </label>
           {activityType === "track" && <div className="min-w-0 sm:col-span-2">
             <TrackResults value={results} onChange={next => {
@@ -243,11 +260,11 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
           </div>}
           <div className="grid grid-cols-2 gap-3">
             <label className="min-w-0 space-y-2 text-sm font-medium">Duration (min)
-              <Input data-testid="input-activity-duration" name="minutes" defaultValue={initial?.minutes} type="number" min="0"
+              <Input data-testid="input-activity-duration" name="minutes" value={minutes} onChange={e => setMinutes(e.target.value)} type="number" min="0"
                 placeholder={activityType === "track" ? "Optional" : "0"} />
             </label>
             <label className="min-w-0 space-y-2 text-sm font-medium">Seconds
-              <Input name="seconds" defaultValue={initial?.seconds} type="number" min="0" max="59" placeholder="0" />
+              <Input name="seconds" value={seconds} onChange={e => setSeconds(e.target.value)} type="number" min="0" max="59" placeholder="0" />
             </label>
           </div>
           {activityType === "stairmaster" && <div className="sm:col-span-2">
@@ -265,7 +282,11 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
             <Input data-testid="input-activity-rpe" name="rpe" defaultValue={initial?.rpe} type="number" min="1" max="10" placeholder="Optional" />
           </label>
         </div>
-        <CompetitionField name="competition" defaultChecked={initial?.competition ?? planned?.competition ?? false} />
+        <CompetitionField name="competition" checked={competition} onChange={e => setCompetition(e.target.checked)} />
+        {competition ? <RaceEventPicker sport={activityType} date={date} eventId={eventId} originalId={edit?.session.eventId}
+          onChange={setEventId} disabled={create.isPending || edit?.saving} durationSeconds={Number(minutes) * 60 + Number(seconds)}
+          distanceMiles={activityMeasurements(activityType, { ...details, distance, distanceUnit }).distanceMiles} />
+          : edit?.session.eventId && <p className="text-sm text-muted-foreground">Saving will unlink the race result.</p>}
         <label className="block space-y-2 text-sm font-medium">Notes
           <Textarea data-testid="input-activity-notes" name="notes" defaultValue={initial?.notes} rows={3} placeholder="How did it feel?" className="resize-none" />
         </label>

@@ -1,7 +1,8 @@
 import { Router, type IRouter } from "express";
 import { nextRevision, preserveImport, revision, staleEdit } from "../lib/session-edit";
+import { eventIdFor, syncEventResult } from "../lib/event-results";
 import { workoutDate } from "../lib/workout-date";
-import { eq, and, gte, lte, desc, sql, inArray } from "drizzle-orm";
+import { eq, and, gte, lte, desc, sql, inArray, getTableColumns } from "drizzle-orm";
 import { db, liftSessionsTable, exercisesTable, liftSetsTable } from "@workspace/db";
 import {
   ListLiftSessionsQueryParams,
@@ -27,6 +28,7 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const workoutFields = { ...getTableColumns(liftSessionsTable), eventId: eventIdFor("liftSessionId") };
 const createBody = CreateLiftSessionBody.extend({ date: workoutDate });
 const replaceBody = ReplaceLiftSessionBody.extend({ updatedAt: revision, date: workoutDate });
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -67,7 +69,7 @@ function ownedSet(userId: number, setId: number) {
 }
 
 async function getSessionDetail(userId: number, sessionId: number, reader: Pick<typeof db, "select"> = db) {
-  const [session] = await reader.select().from(liftSessionsTable).where(ownedSession(userId, sessionId));
+  const [session] = await reader.select(workoutFields).from(liftSessionsTable).where(ownedSession(userId, sessionId));
   if (!session) return null;
 
   const exercises = await reader
@@ -109,6 +111,7 @@ async function getSessionDetail(userId: number, sessionId: number, reader: Pick<
 
   return {
     id: session.id,
+    eventId: session.eventId,
     name: session.name,
     competition: session.competition,
     durationSeconds: session.durationSeconds,
@@ -122,7 +125,7 @@ async function getSessionDetail(userId: number, sessionId: number, reader: Pick<
   };
 }
 
-async function getSessionSummaries(sessions: (typeof liftSessionsTable.$inferSelect)[]) {
+async function getSessionSummaries(sessions: (typeof liftSessionsTable.$inferSelect & { eventId: number | null })[]) {
   if (!sessions.length) return [];
   // Aggregate once for the whole page, including exercises that have no sets yet.
   const exercises = await db.select({
@@ -147,6 +150,7 @@ async function getSessionSummaries(sessions: (typeof liftSessionsTable.$inferSel
     const rows = bySession.get(session.id) ?? [];
     return {
       id: session.id,
+      eventId: session.eventId,
       date: session.date,
       name: session.name,
       competition: session.competition,
@@ -231,7 +235,7 @@ router.get("/lift-sessions", async (req, res): Promise<void> => {
     conditions.push(inArray(liftSessionsTable.id, matchingIds));
   }
 
-  const query = db.select().from(liftSessionsTable)
+  const query = db.select(workoutFields).from(liftSessionsTable)
     .where(and(...conditions))
     .orderBy(desc(liftSessionsTable.date), desc(liftSessionsTable.id));
   const sessions = limit ? await query.limit(limit) : await query;
@@ -244,7 +248,7 @@ router.post("/lift-sessions", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const { exercises: exercisesInput, ...sessionData } = parsed.data;
+  const { eventId, exercises: exercisesInput, ...sessionData } = parsed.data;
 
   const result = await db.transaction(async (tx) => {
     const [session] = await tx.insert(liftSessionsTable)
@@ -260,6 +264,7 @@ router.post("/lift-sessions", async (req, res): Promise<void> => {
       return { created: false, detail: saved ? await getSessionDetail(req.userId, saved.id, tx) : null };
     }
 
+    if (eventId != null) await syncEventResult(tx, session, eventId);
     await insertEntries(tx, session.id, exercisesInput ?? []);
     return { created: true, detail: await getSessionDetail(req.userId, session.id, tx) };
   });
@@ -340,10 +345,11 @@ router.put("/lift-sessions/:id/full", async (req, res): Promise<void> => {
     const [current] = await tx.select().from(liftSessionsTable).where(where).for("update");
     if (!current) return null;
     if (updatedAt !== current.updatedAt.toISOString()) return "stale";
-    await tx.update(liftSessionsTable).set({
+    const [updated] = await tx.update(liftSessionsTable).set({
       date, competition, name: name?.trim() ?? null, durationSeconds: durationSeconds ?? null,
       notes: preserveImport(current.notes, notes ?? null), updatedAt: nextRevision(current.updatedAt),
-    }).where(where);
+    }).where(where).returning();
+    await syncEventResult(tx, updated, body.data.eventId);
     // Deleting exercises cascades to the old sets. No partial tree is visible.
     await tx.delete(exercisesTable).where(eq(exercisesTable.sessionId, current.id));
     await insertEntries(tx, current.id, exercises);
@@ -369,13 +375,14 @@ router.patch("/lift-sessions/:id", async (req, res): Promise<void> => {
     const where = ownedSession(req.userId, params.data.id);
     const [current] = await tx.select().from(liftSessionsTable).where(where).for("update");
     if (!current) return null;
+    const { eventId, ...changes } = body.data;
     const [updated] = await tx.update(liftSessionsTable).set({
-      ...body.data,
+      ...changes,
       name: body.data.name?.trim() ?? body.data.name,
       notes: preserveImport(current.notes, body.data.notes),
       updatedAt: nextRevision(current.updatedAt),
     }).where(where).returning();
-    return updated;
+    return { ...updated, eventId: await syncEventResult(tx, updated, eventId) };
   });
   if (!session) {
     res.status(404).json({ error: "Lift session not found" });

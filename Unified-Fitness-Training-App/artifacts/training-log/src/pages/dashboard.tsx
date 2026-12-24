@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query"
 import { TodayPlan } from "@/components/today-plan"
 import { TodayCompleted } from "@/components/today-completed"
 import { NextEvent } from "@/components/next-event"
+import { addDays } from "@workspace/planning"
+import { upcomingRaces } from "@/lib/upcoming-races"
 import { dashboardEvents, planOffer, useEvents } from "@/lib/events"
 import { WatchNotice } from "@/components/device-sync-provider"
 import { fetchPlans } from "@/lib/plans"
@@ -35,6 +37,7 @@ export default function Dashboard() {
   const { active, upcoming } = plansByView(plans.data ?? [], progress.today)
   const events = useEvents(progress.today)
   const races = dashboardEvents(events.data ?? [], progress.today)
+  const nextRaces = upcomingRaces(races.future, plans.data ?? [], addDays(progress.today, 1))
   const offer = plans.isSuccess && events.isSuccess && !events.isPlaceholderData
     ? planOffer(events.data, plans.data, progress.today) : undefined
   const nextPlan = !active.length ? upNext(upcoming, "personal") : undefined
@@ -129,7 +132,7 @@ export default function Dashboard() {
       </section>
 
       <DashboardProgress modalities={modalities} settings={<DashboardSettings />} progress={progress} />
-      <NextEvent events={races.future} today={progress.today} offer={offer} />
+      <NextEvent events={nextRaces} today={progress.today} offer={offer} />
 
       <div className="grid grid-cols-1 items-start gap-3">
         <Card className="min-w-0 border-border/70">

@@ -1,7 +1,10 @@
 import { Router, type IRouter } from "express";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, eventsTable as events } from "@workspace/db";
+import {
+  db, eventsTable as events, eventResultsTable as links, runsTable as runs,
+  liftSessionsTable as lifts, trainingActivitiesTable as activities,
+} from "@workspace/db";
 import { eventFields, eventInputSchema, eventPatchSchema, validEventGoal } from "@workspace/planning";
 import { performanceDay } from "../lib/performances";
 import { nextRevision } from "../lib/session-edit";
@@ -21,12 +24,40 @@ function eventDetails({ userId, ...event }: typeof events.$inferSelect) {
   return event;
 }
 
+// Project just the result fields. Check the athlete on both sides of every
+// link and load all actuals in the same snapshot as the event goals.
+async function readEvents(reader: Pick<typeof db, "select">, userId: number, id?: number) {
+  const rows = await reader.select({
+    event: events,
+    run: { id: runs.id, date: runs.date, durationSeconds: runs.durationSeconds, distanceMiles: runs.distanceMiles },
+    lift: { id: lifts.id, date: lifts.date, durationSeconds: lifts.durationSeconds },
+    activity: {
+      id: activities.id, sport: activities.activityType, date: activities.date,
+      durationSeconds: activities.durationSeconds, durationMinutes: activities.durationMinutes,
+      distanceMiles: activities.distanceMiles,
+    },
+  }).from(events)
+    .leftJoin(links, eq(links.eventId, events.id))
+    .leftJoin(runs, and(eq(links.runId, runs.id), eq(runs.userId, events.userId)))
+    .leftJoin(lifts, and(eq(links.liftSessionId, lifts.id), eq(lifts.userId, events.userId)))
+    .leftJoin(activities, and(eq(links.trainingActivityId, activities.id), eq(activities.userId, events.userId)))
+    .where(id == null ? eq(events.userId, userId) : ownedEvent(userId, id))
+    .orderBy(events.date, events.startTime, events.id);
+  return rows.map(({ event, run, lift, activity }) => {
+    const result = run ? { ...run, kind: "run", sport: "run", distanceMiles: Number(run.distanceMiles) }
+      : lift ? { ...lift, kind: "lift", sport: "strength", distanceMiles: null }
+      : activity ? {
+          kind: "activity", id: activity.id, sport: activity.sport, date: activity.date,
+          durationSeconds: activity.durationSeconds ?? (activity.durationMinutes ? activity.durationMinutes * 60 : null),
+          distanceMiles: activity.distanceMiles == null ? null : Number(activity.distanceMiles),
+        } : null;
+    return { ...eventDetails(event), result };
+  });
+}
+
 router.get("/events", async (req, res) => {
   if (!performanceDay(req.query.today)) return res.status(400).json(invalidToday);
-  // PostgreSQL sorts null times last in ascending order.
-  const rows = await db.select().from(events).where(eq(events.userId, req.userId))
-    .orderBy(events.date, events.startTime, events.id);
-  return res.json(rows.map(eventDetails));
+  return res.json(await readEvents(db, req.userId));
 });
 
 router.post("/events", async (req, res) => {
@@ -36,7 +67,7 @@ router.post("/events", async (req, res) => {
   if (!input.success) return res.status(400).json(invalidEvent);
   if (input.data.date < today) return res.status(400).json(pastDate);
   const [created] = await db.insert(events).values({ ...input.data, userId: req.userId }).returning();
-  return res.status(201).json(eventDetails(created!));
+  return res.status(201).json({ ...eventDetails(created!), result: null });
 });
 
 router.patch("/events/:id", async (req, res) => {
@@ -66,9 +97,13 @@ router.patch("/events/:id", async (req, res) => {
       if (date < today) return { status: 400, body: pastDate };
       patch.data.planPromptHidden = false;
     }
-    const [updated] = await tx.update(events).set({ ...patch.data, updatedAt: nextRevision(current.updatedAt) })
-      .where(where).returning();
-    return { status: 200, body: eventDetails(updated!) };
+    await tx.update(events).set({ ...patch.data, updatedAt: nextRevision(current.updatedAt) }).where(where);
+    const [updated] = await readEvents(tx, req.userId, current.id);
+    if (updated.sport && updated.result && updated.sport !== updated.result.sport) {
+      await tx.delete(links).where(eq(links.eventId, current.id));
+      updated.result = null;
+    }
+    return { status: 200, body: updated };
   });
   return res.status(result.status).json(result.body);
 });

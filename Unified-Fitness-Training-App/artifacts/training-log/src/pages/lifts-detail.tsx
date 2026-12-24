@@ -1,4 +1,5 @@
 import { EditSessionLink } from "@/components/edit-session-link"
+import { LinkedRace } from "@/components/race-result"
 import { useQueryClient } from "@tanstack/react-query"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { useWorkout } from "@/workout/context"
@@ -116,6 +117,7 @@ export default function LiftDetail() {
         </div>
       </div>
 
+      {session.eventId && <LinkedRace eventId={session.eventId} />}
       <Card className="bg-card border-border shadow-sm">
         <CardContent className="p-4 sm:p-6">
           <div className={`grid gap-5 sm:grid-cols-2 ${session.durationSeconds != null ? "xl:grid-cols-3" : ""}`}>
