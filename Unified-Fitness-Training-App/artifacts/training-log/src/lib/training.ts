@@ -10,6 +10,8 @@ export function trainingDate(day: string): Date {
   return new Date(`${day}T12:00:00`)
 }
 
+export const runTypes = ["Easy", "Tempo", "Interval", "Long Run", "Race", "Trail", "Other"]
+
 type SetInput = { weightLbs: number | string; reps: number | string }
 
 export function liftingVolume(exercises: { sets: SetInput[] }[]): number {

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { runTypes } from "@/lib/training"
 import { linkAfterSave } from "@/lib/plans"
 import { sportColor } from "@/lib/calendar-categories"
 import { hasActivityDistance, swimUnit } from "@/lib/edit-session"
@@ -59,7 +60,6 @@ function Endurance({ workout, update }: Props) {
     : Math.round(seconds * (meters ? 500 : 1) / distance) : 0
   const run = workout.sport === "run"
   const paceUnit = swim ? (meters ? "/100 m" : "/100 yd") : meters ? "/500 m" : run ? "/mi" : null
-  const runTypes = ["Easy", "Tempo", "Interval", "Long Run", "Race", "Trail", "Other"]
   return <section className={cn(panel, "space-y-5 p-5 sm:p-6")}>
     <div className="flex items-center gap-3">
       <SportIcon sport={workout.sport} />

@@ -34,6 +34,8 @@ import {
   Calendar, Clock, Zap, Mountain, FlameKindling, BarChart2,
   Brain, LockKeyhole, Share2, Users,
 } from "lucide-react"
+import { ChartCarousel } from "@/components/chart-carousel"
+import { PaceSlide, type PaceFilters } from "@/components/pace-trend"
 import { WeeklyTonnage, WeeklyVolume } from "@/components/weekly-volume"
 import { useToast } from "@/hooks/use-toast"
 
@@ -359,12 +361,17 @@ export default function Progress() {
   const showingPlans = new URLSearchParams(useSearch()).get("tab") === "plans"
   const [sport, setSport] = useState<Sport>("run")
   const [weeks, setWeeks] = useState("12")
+  const [paceFilters, setPaceFilters] = useState<PaceFilters>({ includeTreadmill: true })
   const [liftExerciseFilter, setLiftExerciseFilter] = useState("all")
 
   const weekParams = { weeks: Number(weeks) }
   const liftParams = liftExerciseFilter === "all" ? weekParams : { ...weekParams, exerciseName: liftExerciseFilter }
   const runs = useGetRunStats(weekParams, {
-    query: { queryKey: getGetRunStatsQueryKey(weekParams), enabled: !showingPlans && sport === "run" },
+    query: {
+      queryKey: getGetRunStatsQueryKey(weekParams), enabled: !showingPlans && sport === "run",
+      // Keep the all-time cards in place while the weekly range changes.
+      placeholderData: previous => previous,
+    },
   })
   const lifts = useGetLiftStats(weekParams, {
     query: { queryKey: getGetLiftStatsQueryKey(weekParams), enabled: !showingPlans && sport === "strength" },
@@ -431,8 +438,8 @@ export default function Progress() {
             </Select>
           </div>
 
-          {sport === "run" && (runs.isError ? <StatsError retry={() => runs.refetch()} /> : !runStats ? (
-            <Skeleton className="h-[400px] w-full" />
+          {sport === "run" && !runs.isError && (!runStats ? (
+            <Skeleton className="h-64 w-full" />
           ) : (
             <>
               <p className="text-xs text-muted-foreground">Totals are all-time. The timeframe applies to weekly training.</p>
@@ -465,10 +472,21 @@ export default function Progress() {
                   </CardContent>
                 </Card>
               </div>
-
-              <WeeklyVolume sport="run" actuals={runStats.weeklyMileage.map(w => ({ week: w.week, miles: w.mileage }))} />
             </>
           ))}
+
+          {sport === "run" && <ChartCarousel label="Running charts" testId="run-chart-carousel" showLabels slides={[
+            {
+              label: "Weekly volume",
+              content: runs.isError ? <StatsError retry={() => runs.refetch()} /> :
+                !runStats || runs.isPlaceholderData ? <Skeleton className="h-80 w-full" /> :
+                <WeeklyVolume embedded sport="run" actuals={runStats.weeklyMileage.map(w => ({ week: w.week, miles: w.mileage }))} />,
+            },
+            {
+              label: "Pace",
+              content: <PaceSlide weeks={Number(weeks)} filters={paceFilters} onChange={setPaceFilters} />,
+            },
+          ]} />}
 
           {sport === "strength" && (lifts.isError ? <StatsError retry={() => lifts.refetch()} /> : !liftStats ? (
             <Skeleton className="h-[400px] w-full" />
