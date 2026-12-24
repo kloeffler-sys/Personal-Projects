@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Redirect, useLocation, useSearch } from "wouter"
 import { useHistoryState } from "wouter/use-browser-location"
 import { confirmEditNavigation } from "@/lib/edit-navigation"
+import { builderTemplate } from "@/lib/plan-recommendations"
 import { PlanBuilder } from "@/components/plan-builder"
 import { EventDialog } from "@/components/event-dialog"
 import { useEvents } from "@/lib/events"
@@ -325,7 +326,7 @@ function PlansTab({ today }: { today: string }) {
   useLayoutEffect(() => {
     if (!eventId || events.data) setSeededEventId(eventId)
   }, [eventId, events.data])
-  const { data: prebuiltTemplates = [] } = useQuery({ queryKey: ["plansPrebuilt"], queryFn: fetchPrebuiltTemplates, staleTime: Infinity })
+  const { data: prebuiltTemplates = [], isPending: templatesPending } = useQuery({ queryKey: ["plansPrebuilt"], queryFn: fetchPrebuiltTemplates, staleTime: Infinity })
   const retry = <p role="alert" className="text-destructive">Couldn’t load your plans. <Button variant="outline" onClick={() => refetch()}>Try again</Button></p>
   const loading = <div className="space-y-3">{[1, 2].map(i => <Skeleton key={i} className="h-40" />)}</div>
   if (!plans) return isError ? retry : loading
@@ -334,6 +335,8 @@ function PlansTab({ today }: { today: string }) {
     <Button variant="outline" onClick={() => events.refetch()}>Try again</Button>
     <Button variant="ghost" onClick={() => navigate("/progress?tab=plans&new=1", { replace: true })}>Create without an event</Button>
   </div> : loading
+  if (creating && params.has("template") && templatesPending) return loading
+  const initialTemplate = builderTemplate(prebuiltTemplates, params)
   const upcomingEvents = events.data?.filter(event => event.date >= today) ?? []
 
   const selected = plans.find(p => p.id === selectedId)
@@ -345,10 +348,10 @@ function PlansTab({ today }: { today: string }) {
   // URL replacement can render before the observer has seen the plan saved by Save day.
   const editing = plans.find(p => p.id === editId) ?? client.getQueryData<TrainingPlan[]>(["plans"])?.find(p => p.id === editId)
   const source = plans.find(p => !p.following && p.id === fromId)
-  const builderKey = creating ? "new-" + eventId + "-" + fromId
+  const builderKey = creating ? "new-" + eventId + "-" + fromId + "-" + (initialTemplate?.key ?? "")
     : historyState?.createdPlan === editId ? historyState.builderKey : editId + "-" + step
   if (editing?.following || editing?.endedOn) return <Redirect replace to={url(planView(editing, today), editing)} />
-  if (creating || editing) return <PlanBuilder key={builderKey} fromId={fromId} initialStep={step} plan={editing} plans={plans} templates={prebuiltTemplates}
+  if (creating || editing) return <PlanBuilder key={builderKey} initialTemplate={initialTemplate} fromId={fromId} initialStep={step} plan={editing} plans={plans} templates={prebuiltTemplates}
     events={upcomingEvents} eventsError={events.isError} initialEvent={!editing ? upcomingEvents.find(event => event.id === eventId) : undefined}
     onCreated={id => navigate("/progress?tab=plans&edit=" + id, { replace: true, state: { createdPlan: id, builderKey } })}
     onClose={saved => saved ? open(saved, true) : source ? open(source, true) : navigate(url(view), { replace: true })} />
