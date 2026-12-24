@@ -43,6 +43,7 @@ export const draftSchema = z.object({
   planId: z.number().int().positive().optional(), sessionId: z.string().uuid().optional(),
   startedAt: z.number().nullable(), accumulatedMs: z.number().nonnegative(),
   notes: z.string(), exercises: z.array(exerciseSchema),
+  usedSayASet: z.literal(true).optional(),
   results: z.array(attemptSchema).default([]),
   competition: z.boolean().default(false),
   eventId: z.number().int().positive().nullish(),

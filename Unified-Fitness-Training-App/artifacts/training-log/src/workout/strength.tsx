@@ -150,7 +150,7 @@ function ExerciseCard({ exercise, last, offset, index, change, remove, loading }
               onClick={() => row.done ? setPending(row.id) : removeRow(row.id)}
               className="grid h-11 place-items-center text-muted-foreground hover:text-destructive"><X className="size-4" /></button>}
           </div>
-          {problem === row.id && <p role="alert" className="mt-2 rounded-lg border p-3 text-sm text-foreground"><AlertTriangle aria-hidden className="mr-2 inline size-4 align-text-bottom" />{setIssue(row)}</p>}
+          {problem === row.id && !row.done && <p role="alert" className="mt-2 rounded-lg border p-3 text-sm text-foreground"><AlertTriangle aria-hidden className="mr-2 inline size-4 align-text-bottom" />{setIssue(row)}</p>}
         </div>
       })}
     </div>

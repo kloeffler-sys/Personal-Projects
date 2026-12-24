@@ -741,3 +741,19 @@ Recent Garmin syncs start up to five downloads in the background. Older Garmin w
 | Bike ride | ![Bike ride in dark mode](docs/screenshots/workout-graphs/ride-390-dark.png) | ![Bike ride in light mode](docs/screenshots/workout-graphs/ride-390-light.png) |
 | Watch strength session | ![Watch strength session in dark mode](docs/screenshots/workout-graphs/lift-390-dark.png) | ![Watch strength session in light mode](docs/screenshots/workout-graphs/lift-390-light.png) |
 | Run logged by hand | ![Run logged by hand in dark mode](docs/screenshots/workout-graphs/manual-390-dark.png) | ![Run logged by hand in light mode](docs/screenshots/workout-graphs/manual-390-light.png) |
+
+## December 24, 2026 · Say a set
+
+The sticky header in a strength workout now accepts typed or keyboard-dictated sets. A preview shows the exercise and target rows before confirmation. Unclear numbers stay in the field for correction. Undo restores all rows affected by the last entry. The app parses text locally and saves the same checked sets as manual entry.
+
+### Verification
+
+- The frozen install and production build passed. All 369 tests passed in each of America/Chicago, UTC and Pacific/Auckland. The 12 new tests cover number words from zero to 999, matching, row selection, Undo and equivalence with manual entry.
+- Checked a synthetic template in Chrome and WebKit at 390 and 1360 px, dark and light. Verified a single entry on double Return, three checked sets after reload, selection among similar names, previous rows, offline use, rejected input, Undo and the saved lift.
+- Keyboard navigation and focus passed. Guidepup’s virtual screen reader announced the preview once, then the logged entry and Undo confirmation. Axe found no violations in the open form. A physical iPhone and native VoiceOver were unavailable.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Preview | ![Preview in dark mode](docs/screenshots/say-a-set/preview-dark.png) | ![Preview in light mode](docs/screenshots/say-a-set/preview-light.png) |
+| Ambiguous numbers | ![Ambiguous numbers in dark mode](docs/screenshots/say-a-set/unsure-dark.png) | ![Ambiguous numbers in light mode](docs/screenshots/say-a-set/unsure-light.png) |
+| Logged set and Undo | ![Logged set and Undo in dark mode](docs/screenshots/say-a-set/undo-dark.png) | ![Logged set and Undo in light mode](docs/screenshots/say-a-set/undo-light.png) |
