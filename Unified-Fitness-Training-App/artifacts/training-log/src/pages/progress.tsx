@@ -28,11 +28,11 @@ import {
 import { ActivitySelect } from "@/components/activity-select"
 import { ActivityTrends, StatsError } from "@/components/activity-stats"
 import { sportNames, type Sport } from "@/workout/model"
-import { formatDistance, formatPace, formatTonnage } from "@/lib/utils"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { graphWeeks, timeframe, timeframes, type Timeframe } from "@/lib/timeframe"
+import { LiftBests, ProgressSummary } from "@/components/progress-summary"
+import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -40,7 +40,7 @@ import { PhaseEditor } from "@/components/phase-editor"
 import { targetSummary } from "@/lib/volume-draft"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  Activity, ArrowRight, Dumbbell, LineChart as ChartIcon, Trophy, Target,
+  Activity, ArrowRight, Dumbbell, LineChart as ChartIcon, Target,
   Plus, Pencil, Trash2, ChevronDown, ChevronUp,
   Calendar, CalendarClock, CalendarPlus, Ellipsis, Square, Zap, Mountain, FlameKindling, BarChart2,
   Brain, LockKeyhole, Repeat2, Share2, Users,
@@ -431,30 +431,29 @@ export default function Progress() {
   const [, navigate] = useLocation()
   const showingPlans = new URLSearchParams(useSearch()).get("tab") === "plans"
   const [sport, setSport] = useState<Sport>("run")
-  const [weeks, setWeeks] = useState("12")
+  const [period, setPeriod] = useState<Timeframe>("12")
   const [paceFilters, setPaceFilters] = useState<PaceFilters>({ includeTreadmill: true })
   const [liftExerciseFilter, setLiftExerciseFilter] = useState("all")
 
-  const weekParams = { weeks: Number(weeks) }
+  const weekParams = period === "all" ? { today, allTime: true } : { today, weeks: Number(period) }
   const liftParams = liftExerciseFilter === "all" ? weekParams : { ...weekParams, exerciseName: liftExerciseFilter }
   const runs = useGetRunStats(weekParams, {
-    query: {
-      queryKey: [...getGetRunStatsQueryKey(weekParams), today], enabled: !showingPlans && sport === "run",
-      // Keep the all-time cards in place while the weekly range changes.
-      placeholderData: previous => previous,
-    },
+    query: { queryKey: getGetRunStatsQueryKey(weekParams), enabled: !showingPlans && sport === "run" },
   })
   const lifts = useGetLiftStats(weekParams, {
-    query: { queryKey: [...getGetLiftStatsQueryKey(weekParams), today], enabled: !showingPlans && sport === "strength" },
+    query: { queryKey: getGetLiftStatsQueryKey(weekParams), enabled: !showingPlans && sport === "strength" },
   })
   // Exercise selection narrows tonnage only. Plan volume includes every workout.
   const filtered = useGetLiftStats(liftParams, {
-    query: { queryKey: [...getGetLiftStatsQueryKey(liftParams), today], enabled: !showingPlans && sport === "strength" && liftExerciseFilter !== "all" },
+    query: { queryKey: getGetLiftStatsQueryKey(liftParams), enabled: !showingPlans && sport === "strength" && liftExerciseFilter !== "all" },
   })
   const tonnage = liftExerciseFilter === "all" ? lifts : filtered
   const runStats = runs.data
-  const mostFrequent = [...(runStats?.typeBreakdown ?? [])].sort((a, b) => b.count - a.count)[0]
   const liftStats = lifts.data
+  const span = sport === "run"
+    ? timeframe(period, today, runStats?.firstWorkoutDate, runStats?.weeklyMileage.length)
+    : timeframe(period, today, liftStats?.firstWorkoutDate, liftStats?.weeklyTonnage.length)
+  const showAll = () => setPeriod("all")
   const { data: exerciseNames } = useGetExerciseNames({
     query: { queryKey: getGetExerciseNamesQueryKey(), enabled: !showingPlans && sport === "strength" },
   })
@@ -498,141 +497,45 @@ export default function Progress() {
                 </SelectContent>
               </Select>
             )}
-            <Select value={weeks} onValueChange={setWeeks}>
+            <Select value={period} onValueChange={value => setPeriod(value as Timeframe)}>
               <SelectTrigger aria-label="Timeframe" className="h-11 w-full sm:w-[180px]"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="4">Last 4 Weeks</SelectItem>
-                <SelectItem value="12">Last 12 Weeks</SelectItem>
-                <SelectItem value="26">Last 6 Months</SelectItem>
-                <SelectItem value="52">Last Year</SelectItem>
+                {Object.entries(timeframes).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
 
-          {sport === "run" && !runs.isError && (!runStats ? (
-            <Skeleton className="h-64 w-full" />
-          ) : (
-            <>
-              <p className="text-xs text-muted-foreground">Totals are all-time. The timeframe applies to weekly training.</p>
-              <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-                <Card className="min-w-0"><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Miles</CardTitle></CardHeader>
-                  <CardContent className="p-4 pt-0">
-                    <div className="break-words font-mono tabular-nums text-xl font-bold sm:text-2xl text-foreground">{formatDistance(runStats.totalMiles)}</div>
-                    <p className="text-xs text-muted-foreground mt-1">across <span className="font-mono tabular-nums">{runStats.totalRuns}</span> {runStats.totalRuns === 1 ? "run" : "runs"}</p>
-                  </CardContent>
-                </Card>
-                <Card className="min-w-0"><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Longest Run</CardTitle></CardHeader>
-                  <CardContent className="p-4 pt-0">
-                    <div className="break-words font-mono tabular-nums text-xl font-bold sm:text-2xl">{formatDistance(runStats.longestRun)} <span className="text-sm font-sans font-normal text-muted-foreground">mi</span></div>
-                    <p className="text-xs text-muted-foreground mt-1">max distance</p>
-                  </CardContent>
-                </Card>
-                <Card className="min-w-0"><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Avg Pace</CardTitle></CardHeader>
-                  <CardContent className="p-4 pt-0">
-                    <div className="break-words font-mono tabular-nums text-xl font-bold sm:text-2xl">{formatPace(runStats.avgPace)}</div>
-                    <p className="text-xs text-muted-foreground mt-1">across all runs</p>
-                  </CardContent>
-                </Card>
-                <Card className="min-w-0"><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Most Frequent</CardTitle></CardHeader>
-                  <CardContent className="p-4 pt-0 flex flex-col justify-center">
-                    {mostFrequent ? (
-                      <Badge variant="outline" className="w-fit max-w-full whitespace-normal break-words uppercase font-bold text-sm">
-                        {mostFrequent.type}
-                      </Badge>
-                    ) : <span className="text-muted-foreground">--</span>}
-                  </CardContent>
-                </Card>
-              </div>
-            </>
-          ))}
+          {sport === "run" && <>
+            {!runs.isError && <ProgressSummary stats={runStats} span={span} onAll={showAll} />}
+            <ChartCarousel label="Running charts" testId="run-chart-carousel" showLabels slides={[
+              {
+                label: "Weekly volume",
+                content: runs.isError ? <StatsError retry={() => runs.refetch()} /> : !runStats ? <Skeleton className="h-80" /> :
+                  <WeeklyVolume embedded sport="run"
+                    actuals={graphWeeks(runStats.weeklyMileage, span.weeks, today, { mileage: 0, runCount: 0 })
+                      .map(w => ({ week: w.week, miles: w.mileage }))} />,
+              },
+              {
+                label: "Pace",
+                content: span.allTime && runs.isError ? <StatsError retry={() => runs.refetch()} /> :
+                  span.allTime && runs.isPending ? <Skeleton className="h-80" /> :
+                  <PaceSlide period={period} weeks={span.weeks} filters={paceFilters} onChange={setPaceFilters} />,
+              },
+            ]} />
+          </>}
 
-          {sport === "run" && <ChartCarousel label="Running charts" testId="run-chart-carousel" showLabels slides={[
-            {
-              label: "Weekly volume",
-              content: runs.isError ? <StatsError retry={() => runs.refetch()} /> :
-                !runStats || runs.isPlaceholderData ? <Skeleton className="h-80 w-full" /> :
-                <WeeklyVolume embedded sport="run" actuals={runStats.weeklyMileage.map(w => ({ week: w.week, miles: w.mileage }))} />,
-            },
-            {
-              label: "Pace",
-              content: <PaceSlide weeks={Number(weeks)} filters={paceFilters} onChange={setPaceFilters} />,
-            },
-          ]} />}
+          {sport === "strength" && (lifts.isError ? <StatsError retry={() => lifts.refetch()} /> : <>
+            <ProgressSummary stats={liftStats} strength span={span} onAll={showAll} />
+            {liftStats ? <WeeklyVolume sport="strength"
+              actuals={graphWeeks(liftStats.weeklyTonnage, span.weeks, today, { tonnage: 0, sessionCount: 0 })
+                .map(w => ({ week: w.week, sessions: w.sessionCount }))} /> : <Skeleton className="h-80" />}
+            {tonnage.isError ? <StatsError retry={() => tonnage.refetch()} /> : tonnage.data && liftStats
+              ? <WeeklyTonnage weeks={graphWeeks(tonnage.data.weeklyTonnage, span.weeks, today, { tonnage: 0, sessionCount: 0 })} />
+              : <Skeleton className="h-80" />}
+            {liftStats && <LiftBests rows={liftStats.exerciseBests} allTime={span.allTime} />}
+          </>)}
 
-          {sport === "strength" && (lifts.isError ? <StatsError retry={() => lifts.refetch()} /> : !liftStats ? (
-            <Skeleton className="h-[400px] w-full" />
-          ) : (
-            <>
-              <p className="text-xs text-muted-foreground">Totals and records are all-time. The exercise filter applies only to weekly tonnage.</p>
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-                <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Volume</CardTitle></CardHeader>
-                  <CardContent className="p-4 pt-0">
-                    <div className="text-3xl font-bold font-mono tabular-nums text-foreground">{formatTonnage(liftStats.totalTonnage)}</div>
-                    <p className="text-xs text-muted-foreground mt-1">pounds moved</p>
-                  </CardContent>
-                </Card>
-                <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Sessions</CardTitle></CardHeader>
-                  <CardContent className="p-4 pt-0">
-                    <div className="text-3xl font-bold font-mono tabular-nums">{liftStats.totalSessions}</div>
-                    <p className="text-xs text-muted-foreground mt-1">workouts logged</p>
-                  </CardContent>
-                </Card>
-                <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Exercises Tracked</CardTitle></CardHeader>
-                  <CardContent className="p-4 pt-0">
-                    <div className="text-3xl font-bold font-mono tabular-nums">{liftStats.exerciseBests.length}</div>
-                    <p className="text-xs text-muted-foreground mt-1">unique movements</p>
-                  </CardContent>
-                </Card>
-              </div>
-
-              <WeeklyVolume sport="strength" actuals={liftStats.weeklyTonnage.map(w => ({ week: w.week, sessions: w.sessionCount }))} />
-              {tonnage.isError ? <StatsError retry={() => tonnage.refetch()} /> : tonnage.data
-                ? <WeeklyTonnage weeks={tonnage.data.weeklyTonnage} />
-                : <Skeleton className="h-80 w-full" />}
-
-              {liftStats.exerciseBests.length > 0 && (
-                <Card className="bg-card border-border">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Trophy className="size-5 text-earned-gold" /> Personal Records (e1RM)
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-0">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="border-border/50">
-                          <TableHead>Exercise</TableHead>
-                          <TableHead className="text-right">Best Set</TableHead>
-                          <TableHead className="text-right">Est. 1RM</TableHead>
-                          <TableHead className="text-right hidden sm:table-cell">Total Vol</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {[...liftStats.exerciseBests]
-                          .sort((a, b) => b.estimatedOneRepMax - a.estimatedOneRepMax)
-                          .map((best) => (
-                            <TableRow key={best.exerciseName} className="border-border/50">
-                              <TableCell className="font-bold">{best.exerciseName}</TableCell>
-                              <TableCell className="text-right font-mono tabular-nums text-earned-silver">
-                                {best.bestWeightLbs} lbs × {best.bestReps}
-                              </TableCell>
-                              <TableCell className="text-right font-mono tabular-nums font-bold text-earned-gold">
-                                {Math.round(best.estimatedOneRepMax)} lbs
-                              </TableCell>
-                              <TableCell className="text-right font-mono tabular-nums text-muted-foreground hidden sm:table-cell">
-                                {formatTonnage(best.totalVolume)}
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                      </TableBody>
-                    </Table>
-                  </CardContent>
-                </Card>
-              )}
-            </>
-          ))}
-
-          {sport !== "run" && sport !== "strength" && <ActivityTrends key={sport} sport={sport} weeks={Number(weeks)} />}
+          {sport !== "run" && sport !== "strength" && <ActivityTrends key={sport} sport={sport} period={period} />}
         </TabsContent>
 
         {/* ── PLANS TAB ───────────────────────────────────────────────────── */}

@@ -3,6 +3,7 @@ import { formatActivityDistance } from "@workspace/planning"
 import { EditSessionLink } from "@/components/edit-session-link"
 import { RatePlot, RateRow, RateTrend, shortDate } from "@/components/weekly-rate"
 import { enduranceAxis, enduranceTrend, sessionRate } from "@/lib/endurance-trend"
+import type { timeframe } from "@/lib/timeframe"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import { activityHref } from "@/workout/history"
 import { SportIcon } from "@/workout/shared"
@@ -11,10 +12,11 @@ import { cn } from "@/lib/utils"
 type PoolUnit = "yd" | "m"
 const clock = (seconds: number) => formatWorkoutDuration(Math.round(seconds))
 
-export function EnduranceSlide({ sessions, sport, weeks, today, preferredUnit, onUnit }: {
-  sessions: TrainingActivity[]; sport: "cycling" | "swimming"; weeks: number; today: string
+export function EnduranceSlide({ sessions, sport, frame, preferredUnit, onUnit }: {
+  sessions: TrainingActivity[]; sport: "cycling" | "swimming"; frame: ReturnType<typeof timeframe>
   preferredUnit?: PoolUnit; onUnit: (unit: PoolUnit) => void
 }) {
+  const { weeks, range: { dateTo: today } } = frame
   const bike = sport === "cycling"
   const noun = bike ? "ride" : "swim"
   const { weeks: points, unit, trend, omitted } = enduranceTrend(sessions, sport, weeks, today, preferredUnit)
@@ -47,19 +49,19 @@ export function EnduranceSlide({ sessions, sport, weeks, today, preferredUnit, o
         }))}>
         {index => points[index].sessions.map(s => {
           const original = s.distanceUnit ?? "yd"
-          return <RateRow key={s.id} href={activityHref("activity", s.id)} date={s.date}
+          return <RateRow long={weeks > 52} key={s.id} href={activityHref("activity", s.id)} date={s.date}
             distance={formatActivityDistance(s.distanceMiles!, sport, null, undefined, s.distanceUnit)}
             rate={rate(sessionRate(s, original)!, original)} />
         })}
       </RatePlot>
       {mixed && <p className="text-sm text-muted-foreground">The graph converts all swims to {unit === "m" ? "meters" : "yards"}. Each swim below the graph keeps its logged unit.</p>}
     </> : <p role="status" className="py-12 text-center text-sm text-muted-foreground">
-      No {noun}s with distance and time in the last {weeks} weeks.
+      No {noun}s with distance and time {frame.truncated ? "in the last 5 years" : frame.emptySuffix}.
     </p>}
     {!!omitted.length && <div className="border-t pt-3 text-sm text-muted-foreground">
       <p>{omitted.length} {noun}{omitted.length === 1 ? "" : "s"} left out. Add distance and time to include {omitted.length === 1 ? "it" : "them"}.</p>
       <ul>{omitted.map(s => <li key={s.id} className="flex items-center justify-between">
-        {shortDate(s.date)}<EditSessionLink kind="activity" id={s.id} />
+        {shortDate(s.date, weeks > 52)}<EditSessionLink kind="activity" id={s.id} />
       </li>)}</ul>
     </div>}
   </section>

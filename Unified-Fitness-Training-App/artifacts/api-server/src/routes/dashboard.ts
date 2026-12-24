@@ -1,8 +1,10 @@
-import { Router, type IRouter } from "express";
-import { desc, eq, gte, lte, and } from "drizzle-orm";
+import { Router, type IRouter, type Request } from "express";
+import { desc, eq, gte, lte, and, min } from "drizzle-orm";
 import { db, runsTable, liftSessionsTable, exercisesTable, liftSetsTable, trainingActivitiesTable } from "@workspace/db";
 import { GetRunStatsQueryParams, GetLiftStatsQueryParams } from "@workspace/api-zod";
-import { activityLabel, formatActivityDistance, stairStats, trackSummary, type TrackResult } from "@workspace/planning";
+import { z } from "zod";
+import { athleteDay, serverDay } from "../lib/plan-lifecycle";
+import { addDays, weeksBetween, activityLabel, formatActivityDistance, stairStats, trackSummary, type TrackResult } from "@workspace/planning";
 import { loadTrackResults } from "../lib/track-results";
 
 const router: IRouter = Router();
@@ -52,12 +54,6 @@ function toDateStr(d: Date): string {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
-function addDays(d: Date, n: number): Date {
-  const shifted = new Date(d);
-  shifted.setDate(d.getDate() + n);
-  return shifted;
-}
-
 const COMMON_EXERCISES = [
   "Squat", "Deadlift", "Bench Press", "Pull-Up", "Power Clean",
   "Overhead Press", "Romanian Deadlift", "Barbell Row", "Dip",
@@ -68,8 +64,12 @@ const COMMON_EXERCISES = [
 
 // Both the overview and lifting reports need the same history. Restrict
 // children through lift_sessions before any data reaches the aggregations.
-async function liftHistory(userId: number) {
-  const owner = eq(liftSessionsTable.userId, userId);
+async function liftHistory(userId: number, range?: { start: string; today: string }) {
+  const owner = and(
+    eq(liftSessionsTable.userId, userId),
+    range && gte(liftSessionsTable.date, range.start),
+    range && lte(liftSessionsTable.date, range.today),
+  );
   const [allSessions, allExercises, allSets] = await Promise.all([
     db.select().from(liftSessionsTable).where(owner)
       .orderBy(desc(liftSessionsTable.date), desc(liftSessionsTable.id)),
@@ -194,63 +194,85 @@ router.get("/dashboard", async (req, res): Promise<void> => {
   });
 });
 
-// ─── Run Stats ────────────────────────────────────────────────────────────────
+// ─── Progress stats ─────────────────────────────────────────────────────────
+
+// Query values arrive as strings. Zod's boolean coercion treats "false" as true.
+const periodFields = { allTime: z.enum(["true", "false"]).optional(), today: z.string().optional() };
+const runQuery = GetRunStatsQueryParams.extend(periodFields);
+const liftQuery = GetLiftStatsQueryParams.extend(periodFields);
+const invalidPeriod = { error: "Check the number of weeks, allTime and today's date." };
+
+function periodQuery(query: Request["query"]) {
+  return query.allTime === "true" ? { ...query, weeks: undefined } : query;
+}
+
+// Keep the precision of the stored measurements. Rounding individual weeks
+// to whole pounds or hundredths of a mile can distort the overall sum.
+const mileage = (value: number) => Number(value.toFixed(3));
+const tonnage = (value: number) => Number(value.toFixed(2));
+
+function monday(date: string) {
+  return addDays(date, -((new Date(date).getUTCDay() + 6) % 7));
+}
+
+async function statsPeriod(table: typeof runsTable | typeof liftSessionsTable, userId: number,
+  { today: localDay, weeks = 12, allTime }: z.infer<typeof runQuery>) {
+  const today = localDay === undefined ? serverDay() : athleteDay(localDay);
+  if (!today || (allTime !== "true" && (!Number.isInteger(weeks) || weeks > weeksBetween("0001-01-01", today)))) return;
+
+  // The first actual workout distinguishes an empty timeframe from a new
+  // athlete, and supplies the exact date for the All time caption.
+  const [{ firstWorkoutDate }] = await db.select({ firstWorkoutDate: min(table.date) }).from(table)
+    .where(and(eq(table.userId, userId), lte(table.date, today)));
+  const start = allTime === "true" ? monday(firstWorkoutDate ?? today) : addDays(monday(today), -7 * (weeks - 1));
+  const buckets = new Map<string, { total: number; count: number }>();
+  for (let week = start; week <= today; week = addDays(week, 7)) {
+    buckets.set(week, { total: 0, count: 0 });
+  }
+  return { firstWorkoutDate, today, start, buckets };
+}
 
 router.get("/stats/runs", async (req, res): Promise<void> => {
-  const parsed = GetRunStatsQueryParams.safeParse(req.query);
-  const weeks = parsed.success && parsed.data.weeks ? parsed.data.weeks : 12;
+  const parsed = runQuery.safeParse(periodQuery(req.query));
+  const period = parsed.success && await statsPeriod(runsTable, req.userId, parsed.data);
+  if (!period) { res.status(400).json(invalidPeriod); return; }
 
-  const now = new Date();
-  const weekStart = startOfWeek(now);
-  const cutoff = toDateStr(addDays(weekStart, -7 * (weeks - 1)));
-
+  const { firstWorkoutDate, today, start, buckets } = period;
   const runs = await db.select().from(runsTable)
-    .where(and(eq(runsTable.userId, req.userId), gte(runsTable.date, cutoff), lte(runsTable.date, toDateStr(now))))
+    .where(and(eq(runsTable.userId, req.userId), gte(runsTable.date, start), lte(runsTable.date, today)))
     .orderBy(desc(runsTable.date));
 
-  // Weekly buckets
-  const weekMap = new Map<string, { mileage: number; count: number }>();
-  for (let i = 0; i < weeks; i++) {
-    const wk = toDateStr(addDays(weekStart, -7 * (weeks - 1 - i)));
-    weekMap.set(wk, { mileage: 0, count: 0 });
-  }
-
-  for (const r of runs) {
-    const wk = toDateStr(startOfWeek(new Date(r.date + "T12:00:00")));
-    if (weekMap.has(wk)) {
-      const entry = weekMap.get(wk)!;
-      entry.mileage += parseFloat(String(r.distanceMiles));
-      entry.count += 1;
-    }
-  }
-
-  const allRuns = await db.select().from(runsTable).where(eq(runsTable.userId, req.userId));
-  const totalMiles = allRuns.reduce((t, r) => t + parseFloat(String(r.distanceMiles)), 0);
-  const longestRun = allRuns.length > 0 ? Math.max(...allRuns.map(r => parseFloat(String(r.distanceMiles)))) : null;
-
-  // Type breakdown
+  let totalMiles = 0;
+  let longestRun = 0;
   const typeMap = new Map<string, { count: number; miles: number }>();
-  for (const r of allRuns) {
-    const entry = typeMap.get(r.type) ?? { count: 0, miles: 0 };
+  for (const run of runs) {
+    const miles = Number(run.distanceMiles);
+    totalMiles += miles;
+    longestRun = Math.max(longestRun, miles);
+    const week = buckets.get(monday(run.date))!;
+    week.total += miles;
+    week.count += 1;
+    const entry = typeMap.get(run.type) ?? { count: 0, miles: 0 };
     entry.count += 1;
-    entry.miles += parseFloat(String(r.distanceMiles));
-    typeMap.set(r.type, entry);
+    entry.miles += miles;
+    typeMap.set(run.type, entry);
   }
 
   res.json({
-    weeklyMileage: Array.from(weekMap.entries()).map(([week, v]) => ({
+    firstWorkoutDate,
+    weeklyMileage: Array.from(buckets.entries()).map(([week, v]) => ({
       week,
-      mileage: Math.round(v.mileage * 100) / 100,
+      mileage: mileage(v.total),
       runCount: v.count,
     })),
-    totalRuns: allRuns.length,
-    totalMiles: Math.round(totalMiles * 100) / 100,
-    longestRun: longestRun ? Math.round(longestRun * 100) / 100 : null,
-    avgPace: averagePace(allRuns),
+    totalRuns: runs.length,
+    totalMiles: mileage(totalMiles),
+    longestRun: longestRun || null,
+    avgPace: averagePace(runs),
     typeBreakdown: Array.from(typeMap.entries()).map(([type, v]) => ({
       type,
       count: v.count,
-      totalMiles: Math.round(v.miles * 100) / 100,
+      totalMiles: mileage(v.miles),
     })),
   });
 });
@@ -258,86 +280,57 @@ router.get("/stats/runs", async (req, res): Promise<void> => {
 // ─── Lift Stats ───────────────────────────────────────────────────────────────
 
 router.get("/stats/lifts", async (req, res): Promise<void> => {
-  const parsed = GetLiftStatsQueryParams.safeParse(req.query);
-  const weeks = parsed.success && parsed.data.weeks ? parsed.data.weeks : 12;
-  const filterExercise = parsed.success ? parsed.data.exerciseName : undefined;
+  const parsed = liftQuery.safeParse(periodQuery(req.query));
+  const period = parsed.success && await statsPeriod(liftSessionsTable, req.userId, parsed.data);
+  if (!parsed.success || !period) { res.status(400).json(invalidPeriod); return; }
 
-  const now = new Date();
-  const weekStart = startOfWeek(now);
-  const cutoff = toDateStr(addDays(weekStart, -7 * (weeks - 1)));
-
-  const { allSessions, allExercises, allSets } = await liftHistory(req.userId);
-  const today = toDateStr(now);
-  const recentSessions = allSessions.filter(s => s.date >= cutoff && s.date <= today);
-
+  const { exerciseName } = parsed.data;
+  const { buckets, firstWorkoutDate } = period;
+  const { allSessions, allExercises, allSets } = await liftHistory(req.userId, period);
+  // Count unweighted and timer-only sessions too. The exercise filter
+  // affects only weekly tonnage, never the cards or per-exercise bests.
+  const sessionWeeks = new Map(allSessions.map(session => {
+    const week = buckets.get(monday(session.date))!;
+    week.count++;
+    return [session.id, week];
+  }));
   const exById = new Map(allExercises.map(e => [e.id, e]));
-  const setsByEx = new Map<number, typeof allSets>();
-  for (const s of allSets) {
-    if (!setsByEx.has(s.exerciseId)) setsByEx.set(s.exerciseId, []);
-    setsByEx.get(s.exerciseId)!.push(s);
-  }
-
-  const exBySession = new Map<number, typeof allExercises>();
-  for (const ex of allExercises) {
-    if (!exBySession.has(ex.sessionId)) exBySession.set(ex.sessionId, []);
-    exBySession.get(ex.sessionId)!.push(ex);
-  }
-
-  // Weekly tonnage buckets
-  const weekMap = new Map<string, { tonnage: number; count: number }>();
-  for (let i = 0; i < weeks; i++) {
-    const wk = toDateStr(addDays(weekStart, -7 * (weeks - 1 - i)));
-    weekMap.set(wk, { tonnage: 0, count: 0 });
-  }
-
-  for (const s of recentSessions) {
-    const wk = toDateStr(startOfWeek(new Date(s.date + "T12:00:00")));
-    if (!weekMap.has(wk)) continue;
-
-    const exercises = exBySession.get(s.id) ?? [];
-    const relevant = filterExercise ? exercises.filter(e => e.exerciseName === filterExercise) : exercises;
-    const sessionTonnage = relevant.flatMap(e => setsByEx.get(e.id) ?? [])
-      .reduce((t, set) => t + parseFloat(String(set.weightLbs)) * set.reps, 0);
-
-    const entry = weekMap.get(wk)!;
-    entry.tonnage += sessionTonnage;
-    // A logged bodyweight workout or a timer-only session still counts.
-    if (!filterExercise || relevant.length > 0) entry.count += 1;
-  }
-
-  // Exercise bests (Epley 1RM: w * (1 + r/30))
   const exerciseBestMap = new Map<string, { bestWeight: number; bestReps: number; volume: number }>();
+  let totalTonnage = 0;
   for (const set of allSets) {
     const ex = exById.get(set.exerciseId);
-    if (!ex) continue;
-    const w = parseFloat(String(set.weightLbs));
-    const entry = exerciseBestMap.get(ex.exerciseName) ?? { bestWeight: 0, bestReps: 0, volume: 0 };
-    const oneRM = w * (1 + set.reps / 30);
-    const existingOneRM = entry.bestWeight * (1 + entry.bestReps / 30);
-    if (oneRM > existingOneRM) {
-      entry.bestWeight = w;
+    const week = ex && sessionWeeks.get(ex.sessionId);
+    if (!ex || !week) continue;
+    const weight = Number(set.weightLbs);
+    const volume = weight * set.reps;
+    totalTonnage += volume;
+    if (!exerciseName || ex.exerciseName === exerciseName) week.total += volume;
+
+    // Keep the set with the highest Epley estimate in this period.
+    const entry = exerciseBestMap.get(ex.exerciseName) ?? { bestWeight: weight, bestReps: set.reps, volume: 0 };
+    if (weight * (1 + set.reps / 30) > entry.bestWeight * (1 + entry.bestReps / 30)) {
+      entry.bestWeight = weight;
       entry.bestReps = set.reps;
     }
-    entry.volume += w * set.reps;
+    entry.volume += volume;
     exerciseBestMap.set(ex.exerciseName, entry);
   }
 
-  const totalTonnage = allSets.reduce((t, s) => t + parseFloat(String(s.weightLbs)) * s.reps, 0);
-
   res.json({
-    weeklyTonnage: Array.from(weekMap.entries()).map(([week, v]) => ({
+    firstWorkoutDate,
+    weeklyTonnage: Array.from(buckets.entries()).map(([week, v]) => ({
       week,
-      tonnage: Math.round(v.tonnage),
+      tonnage: tonnage(v.total),
       sessionCount: v.count,
     })),
     totalSessions: allSessions.length,
-    totalTonnage: Math.round(totalTonnage),
+    totalTonnage: tonnage(totalTonnage),
     exerciseBests: Array.from(exerciseBestMap.entries()).map(([name, v]) => ({
       exerciseName: name,
       bestWeightLbs: v.bestWeight,
       bestReps: v.bestReps,
       estimatedOneRepMax: Math.round(v.bestWeight * (1 + v.bestReps / 30)),
-      totalVolume: Math.round(v.volume),
+      totalVolume: tonnage(v.volume),
     })).sort((a, b) => b.totalVolume - a.totalVolume),
   });
 });

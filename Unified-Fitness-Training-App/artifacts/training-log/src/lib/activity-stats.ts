@@ -2,6 +2,7 @@ import type { TrainingActivity } from "@workspace/api-client-react"
 import { activityLabel, milesToMeters, type SportsDetails, type SwimUnit } from "@workspace/planning"
 export { swimPaceSeconds } from "@workspace/planning"
 import { mondayOf, type ActivityType } from "./dashboard-activities.ts"
+import { timeframe, type Timeframe } from "./timeframe.ts"
 import { hasActivityDistance } from "./edit-session.ts"
 import { localDateInput } from "./training.ts"
 import { types, type Sport } from "../workout/model.ts"
@@ -20,11 +21,22 @@ function seconds(session: Session) {
   return session.durationSeconds ?? session.durationMinutes * 60
 }
 
-export function weeklyStats(sessions: Session[], sport: ActivityType, count: number, today = localDateInput()) {
+export function activityPeriod(sessions: Session[], sport: ActivityType, period: Timeframe, today: string) {
+  let first: string | undefined
+  if (period === "all") {
+    for (const s of sessions) {
+      if (s.activityType === sport && s.date <= today && (!first || s.date < first)) first = s.date
+    }
+  }
+  return timeframe(period, today, first)
+}
+
+export function weeklyStats(sessions: Session[], sport: ActivityType, count: number, today = localDateInput(), allTime = false) {
   const weeks = Array.from({ length: count }, (_, index) => ({
     week: mondayOf(today, count - 1 - index), seconds: 0, sessions: 0, distanceMiles: 0,
   }))
   const byWeek = new Map(weeks.map(week => [week.week, week]))
+  const loggedWeeks = new Set<string>()
   const sports = new Map<string, { label: string; sessions: number; seconds: number }>()
   let totalSeconds = 0
   let sessionCount = 0
@@ -34,11 +46,17 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
   let steps = 0, stepCount = 0
   for (const session of sessions) {
     if (session.activityType !== sport || session.date > today) continue
-    const week = byWeek.get(mondayOf(session.date))
-    if (!week) continue
+    const monday = mondayOf(session.date)
+    const week = byWeek.get(monday)
+    // Only the graph stops at five years. Keep older workouts in all-time
+    // totals and type breakdowns without allocating the intervening weeks.
+    if (!week && !allTime) continue
+    loggedWeeks.add(monday)
     const duration = seconds(session)
-    week.seconds += duration
-    week.sessions++
+    if (week) {
+      week.seconds += duration
+      week.sessions++
+    }
     sessionCount++
     totalSeconds += duration
     if (sport === "stairmaster") {
@@ -61,13 +79,13 @@ export function weeklyStats(sessions: Session[], sport: ActivityType, count: num
       sports.set(key, group)
     }
     if (hasActivityDistance(sport) && session.distanceMiles && session.distanceMiles > 0) {
-      week.distanceMiles += session.distanceMiles
+      if (week) week.distanceMiles += session.distanceMiles
       distanceMiles += session.distanceMiles
       distanceCount++
     }
   }
   const bySport = [...sports.values()].sort((a, b) => b.sessions - a.sessions || a.label.localeCompare(b.label))
-  return { weeks, totalSeconds, sessionCount, distanceMiles, distanceCount, floors, floorCount, steps, stepCount, bySport }
+  return { weeks, weeksLogged: loggedWeeks.size, totalSeconds, sessionCount, distanceMiles, distanceCount, floors, floorCount, steps, stepCount, bySport }
 }
 
 type RecordValue = { date: string; value: number; distanceUnit?: SwimUnit }

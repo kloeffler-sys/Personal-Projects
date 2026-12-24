@@ -2,10 +2,10 @@ import { useId, useRef, useState, type PointerEvent, type ReactNode } from "reac
 import { Link } from "wouter"
 import { ChevronRight } from "lucide-react"
 import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts"
-import { trainingDate } from "@/lib/training"
+import { axisDate, shortDate } from "@/lib/progress-plot"
+import { WeeklyDot } from "@/components/weekly-dot"
 
-const dateLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" })
-export const shortDate = (day: string) => dateLabel.format(trainingDate(day))
+export { shortDate }
 
 export function RateTrend({ trend, latest, difference }: {
   trend: { change: "faster" | "slower" | "same"; weeks: number } | null
@@ -24,19 +24,19 @@ export function RateTrend({ trend, latest, difference }: {
 
 type Point = { week: string; value: number | null; stats: string }
 
-function weekLabel(point: Point, current: boolean) {
-  return "Week of " + shortDate(point.week) + (current ? " so far" : "")
+function weekLabel(point: Point, current: boolean, long: boolean) {
+  return "Week of " + shortDate(point.week, long) + (current ? " so far" : "")
 }
 
 
-export function RateRow({ href, date, detail, distance, rate }: {
-  href: string; date: string; detail?: string; distance: string; rate: string
+export function RateRow({ href, date, detail, distance, rate, long }: {
+  href: string; date: string; detail?: string; distance: string; rate: string; long?: boolean
 }) {
   return <li>
     <Link href={href}
       className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary">
       <span className="min-w-12 flex-1">
-        {shortDate(date)}
+        {shortDate(date, long)}
         {detail && <span className="block break-words text-xs text-muted-foreground">{detail}</span>}
       </span>
       <span className="font-mono tabular-nums">{distance}</span>
@@ -58,6 +58,7 @@ export function RatePlot({ weeks, axis, metric, tick, children }: {
   tick: (value: number) => string
   children: (index: number) => ReactNode
 }) {
+  const long = weeks.length > 52
   const last = weeks.length - 1
   const [selected, setSelected] = useState(() => weeks.findLastIndex(w => w.value != null))
   const [hover, setHover] = useState<number | null>(null)
@@ -65,7 +66,7 @@ export function RatePlot({ weeks, axis, metric, tick, children }: {
   const description = useId()
   const { min, max, ticks } = axis
   const point = weeks[selected]
-  const summaries = weeks.map((week, i) => weekLabel(week, i === last) + " · " + week.stats)
+  const summaries = weeks.map((week, i) => weekLabel(week, i === last, long) + " · " + week.stats)
 
   // Map taps to the same evenly spaced Monday positions as the category axis.
   // Leave drags to Embla and vertical movement to the scrolling page.
@@ -113,14 +114,14 @@ export function RatePlot({ weeks, axis, metric, tick, children }: {
             <LineChart className="font-mono tabular-nums" data={weeks}
               margin={{ top: 12, right: rightMargin, bottom: 6, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-              <XAxis dataKey="week" interval="preserveStartEnd" stroke={muted} fontSize={11} minTickGap={18} tickMargin={8} tickFormatter={shortDate} />
+              <XAxis dataKey="week" interval="preserveStartEnd" stroke={muted} fontSize={11} minTickGap={18} tickMargin={8} tickFormatter={date => axisDate(date, long)} />
               <YAxis reversed={metric === "pace"} stroke={muted} fontSize={11} width={axisWidth} domain={[min, max]} ticks={ticks}
                 tickFormatter={tick} />
               <ReferenceLine x={weeks[hover ?? selected].week} stroke={muted} strokeOpacity={0.6} strokeDasharray="3 3" />
               {/* The solid series covers the dashed guide except across gaps. */}
               <Line dataKey="value" connectNulls stroke={muted} strokeWidth={1.25} strokeDasharray="4 4"
                 dot={false} isAnimationActive={false} />
-              <Line dataKey="value" stroke={actual} strokeWidth={2.5} dot={{ r: 3, fill: actual, strokeWidth: 0 }}
+              <Line dataKey="value" stroke={actual} strokeWidth={2.5} dot={<WeeklyDot series={weeks.map(w => w.value)} />}
                 isAnimationActive={false} />
               {point.value != null && <ReferenceDot x={point.week} y={point.value} r={5} fill={actual} stroke="hsl(var(--card))" strokeWidth={2} />}
             </LineChart>
@@ -133,7 +134,7 @@ export function RatePlot({ weeks, axis, metric, tick, children }: {
     </div>
     <div className="border-t pt-3">
       <h4 className="text-sm font-semibold" aria-live="polite">
-        {weekLabel(point, selected === last)}<span className="hidden sm:inline"> · </span>
+        {weekLabel(point, selected === last, long)}<span className="hidden sm:inline"> · </span>
         <span className="block font-mono tabular-nums sm:inline">{point.stats}</span>
       </h4>
       <ul className="mt-1 divide-y divide-border/60">

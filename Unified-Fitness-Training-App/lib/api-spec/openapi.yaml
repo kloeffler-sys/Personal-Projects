@@ -552,8 +552,10 @@ paths:
       parameters:
         - name: weeks
           in: query
-          schema: { type: integer }
-          description: Number of weeks to include (default 12)
+          schema: { type: integer, minimum: 1 }
+          description: Weeks for all totals and weekly values, starting Monday and ending today (default 12).
+        - $ref: "#/components/parameters/AllTime"
+        - $ref: "#/components/parameters/Today"
       responses:
         "200":
           description: Run stats
@@ -561,6 +563,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RunStats"
+        "400": { $ref: "#/components/responses/InvalidStatsPeriod" }
 
   /stats/lifts:
     get:
@@ -570,8 +573,10 @@ paths:
       parameters:
         - name: weeks
           in: query
-          schema: { type: integer }
-          description: Number of weeks to include (default 12)
+          schema: { type: integer, minimum: 1 }
+          description: Weeks for all totals and weekly values, starting Monday and ending today (default 12).
+        - $ref: "#/components/parameters/AllTime"
+        - $ref: "#/components/parameters/Today"
         - name: exerciseName
           in: query
           schema: { type: string }
@@ -583,6 +588,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LiftStats"
+        "400": { $ref: "#/components/responses/InvalidStatsPeriod" }
 
   /exercise-names:
     get:
@@ -1106,6 +1112,11 @@ paths:
 
 components:
   parameters:
+    AllTime:
+      name: allTime
+      in: query
+      description: Start at the first workout's Monday through today. Overrides weeks when true.
+      schema: { type: boolean }
     Today:
       name: today
       in: query
@@ -1117,6 +1128,11 @@ components:
       required: true
       schema: { type: integer, minimum: 1, maximum: 2147483647 }
   responses:
+    InvalidStatsPeriod:
+      description: Invalid weeks, allTime or local day.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
     InvalidEvent:
       description: Invalid event details or date
       content:
@@ -1993,8 +2009,9 @@ components:
 
     RunStats:
       type: object
-      required: [weeklyMileage, totalRuns, totalMiles, longestRun, avgPace, typeBreakdown]
+      required: [firstWorkoutDate, weeklyMileage, totalRuns, totalMiles, longestRun, avgPace, typeBreakdown]
       properties:
+        firstWorkoutDate: { type: ["string", "null"], description: "Earliest workout for this activity through today, including workouts before the requested period." }
         weeklyMileage:
           type: array
           items:
@@ -2036,8 +2053,9 @@ components:
 
     LiftStats:
       type: object
-      required: [weeklyTonnage, totalSessions, totalTonnage, exerciseBests]
+      required: [firstWorkoutDate, weeklyTonnage, totalSessions, totalTonnage, exerciseBests]
       properties:
+        firstWorkoutDate: { type: ["string", "null"], description: "Earliest workout for this activity through today, including workouts before the requested period." }
         weeklyTonnage:
           type: array
           items:

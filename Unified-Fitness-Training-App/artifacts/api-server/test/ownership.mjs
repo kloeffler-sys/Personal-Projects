@@ -5,6 +5,7 @@ import { testPlanSync } from "./plan-sync.mjs";
 import { testPlanLifecycle } from "./plan-lifecycle.mjs";
 import { testPlanRepeat } from "./plan-repeat.mjs";
 import { testEvents } from "./events.mjs";
+import { testStatsPeriods } from "./stats-periods.mjs";
 import { testTrackResults } from "./track-results.mjs";
 import { activityDetails, addDays, metersToMiles, milesToMeters } from "../../../lib/planning/src/index.ts";
 
@@ -92,10 +93,12 @@ export async function testOwnership(t, { a, b, c, pool, server, api }) {
     }
   });
 
+  await testStatsPeriods(t, { b, first, request, post, date });
+
   await t.test("run stats and dashboard weight pace by miles for the signed-in athlete and their reporting period", async () => {
     // A already has a run today. Neither report for B should include it.
     const paces = async () => {
-      const stats = await request(b, "stats/runs?weeks=1&userId=" + first.id);
+      const stats = await request(b, "stats/runs?allTime=true&userId=" + first.id);
       const dashboard = await request(b, "dashboard?userId=" + first.id);
       return [stats.avgPace, dashboard.avgPaceThisMonth];
     };

@@ -8,8 +8,9 @@ import { TrackProgress } from "@/components/track-progress"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { activityRange, type ActivityType } from "@/lib/dashboard-activities"
-import { weeklyStats } from "@/lib/activity-stats"
+import type { ActivityType } from "@/lib/dashboard-activities"
+import { timeframe, type Timeframe } from "@/lib/timeframe"
+import { activityPeriod, weeklyStats } from "@/lib/activity-stats"
 import { hasActivityDistance } from "@/lib/edit-session"
 import { useToday } from "@/hooks/use-today"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
@@ -21,22 +22,24 @@ export function StatsError({ retry }: { retry: () => void }) {
   </div>
 }
 
-function Metric({ label, value, note }: { label: string; value: string | number; note?: string }) {
+function Metric({ label, value, note }: { label: string; value?: string | number; note?: string }) {
   return <Card className="min-w-0">
     <CardContent className="p-4">
       <h3 className="text-sm font-medium text-muted-foreground">{label}</h3>
-      <p className="mt-2 break-words font-mono text-2xl font-bold tracking-tight">{value}</p>
+      {value === undefined ? <Skeleton className="mt-2 h-8 w-28 max-w-full" /> :
+        <p className="mt-2 break-words font-mono text-2xl font-bold tracking-tight">{value}</p>}
       {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
     </CardContent>
   </Card>
 }
 
-export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: number }) {
+export function ActivityTrends({ sport, period }: { sport: ActivityType; period: Timeframe }) {
   const [unit, setUnit] = useState<"yd" | "m">()
   const endurance = sport === "cycling" || sport === "swimming"
-  const range = activityRange(useToday(), weeks)
-  const query = useListTrainingActivities(range, {
-    query: { queryKey: getListTrainingActivitiesQueryKey(range), staleTime: 60_000, ...(endurance && { retry: false }) },
+  const today = useToday()
+  const { request, label } = timeframe(period, today)
+  const query = useListTrainingActivities(request, {
+    query: { queryKey: getListTrainingActivitiesQueryKey(request), staleTime: 60_000, ...(endurance && { retry: false }) },
   })
   function charts(volume: ReactNode, rate?: ReactNode) {
     if (!endurance) return volume
@@ -47,17 +50,25 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
   // Keep the carousel mounted through range changes, even on a slow connection.
   if (query.isError || !query.data) {
     const state = query.isError ? <StatsError retry={() => query.refetch()} /> : <Skeleton className="h-72" />
-    return <>{endurance && !query.isError && <Skeleton className="h-72 sm:h-28" />}{charts(state, state)}</>
+    return <>
+      {!query.isError && <div aria-busy="true" className="grid gap-3 sm:grid-cols-3">
+        <Metric label="Sessions" note={label} />
+        <Metric label="Total time" note="min : sec" />
+        {hasActivityDistance(sport) ? <Metric label="Total distance" note="Distance" /> : <Metric label="Weeks logged" />}
+      </div>}
+      {charts(state, state)}
+    </>
   }
-  const stats = weeklyStats(query.data, sport, weeks, range.dateTo)
+  const frame = activityPeriod(query.data, sport, period, today)
+  const stats = weeklyStats(query.data, sport, frame.weeks, today, frame.allTime)
   const coverage = (count: number) => `in ${count} of ${stats.sessionCount} ${stats.sessionCount === 1 ? "session" : "sessions"}`
   return <>
     <div className="grid gap-3 sm:grid-cols-3">
-      <Metric label="Sessions" value={stats.sessionCount} note={`Last ${weeks} weeks`} />
+      <Metric label="Sessions" value={stats.sessionCount} note={label} />
       {(sport !== "track" || stats.totalSeconds > 0) &&
         <Metric label="Total time" value={formatWorkoutDuration(stats.totalSeconds)} note={stats.totalSeconds >= 3600 ? "hr : min : sec" : "min : sec"} />}
       {!hasActivityDistance(sport)
-        ? <Metric label="Weeks logged" value={stats.weeks.filter(w => w.sessions).length} />
+        ? <Metric label="Weeks logged" value={stats.weeksLogged} />
         : <Metric label="Total distance" value={stats.distanceCount
             ? formatActivityDistance(stats.distanceMiles, sport, null, stats.distanceMiles.toFixed(2)) : "—"}
             note={stats.distanceCount ? "Distance " + coverage(stats.distanceCount) : "No distances logged"} />}
@@ -66,7 +77,8 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
       {stats.stepCount > 0 && <Metric label="Total steps" value={stats.steps.toLocaleString("en-US")}
         note={"Steps " + coverage(stats.stepCount)} />}
     </div>
-    {sport === "track" && <TrackProgress sessions={query.data} range={range} />}
+    {frame.truncated && <p className="text-xs text-muted-foreground">Graph shows the last 5 years.</p>}
+    {sport === "track" && <TrackProgress sessions={query.data} range={frame.range} />}
     {stats.bySport.length > 1 && <Card>
       <CardContent className="p-4">
         <h3 id="by-sport" className="mb-2 font-semibold">{sport === "sports" ? "By sport" : "By type"}</h3>
@@ -84,7 +96,7 @@ export function ActivityTrends({ sport, weeks }: { sport: ActivityType; weeks: n
     </Card>}
     {charts(<WeeklyVolume embedded={endurance} sport={sport} actuals={stats.weeks.map(w => ({
       week: w.week, minutes: w.seconds / 60, sessions: w.sessions, miles: w.distanceMiles,
-    }))} />, endurance && <EnduranceSlide sport={sport} sessions={query.data} weeks={weeks} today={range.dateTo}
+    }))} />, endurance && <EnduranceSlide sport={sport} sessions={query.data} frame={frame}
       preferredUnit={unit} onUnit={setUnit} />)}
   </>
 }

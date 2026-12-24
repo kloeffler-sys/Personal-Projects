@@ -9,6 +9,11 @@ import type { RunTypeCount } from './runTypeCount';
 import type { WeeklyMileage } from './weeklyMileage';
 
 export interface RunStats {
+  /**
+     * Earliest workout for this activity through today, including workouts before the requested period.
+     * @nullable
+     */
+  firstWorkoutDate: string | null;
   weeklyMileage: WeeklyMileage[];
   totalRuns: number;
   totalMiles: number;

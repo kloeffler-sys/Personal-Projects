@@ -54,7 +54,7 @@ function comparison(weeks: PaceWeek[]): PaceComparison | null {
   }
 }
 
-export function paceTrend(runs: readonly Run[], timeframe: number, today: string, type: string | null, includeTreadmill: boolean) {
+export function paceTrend(runs: readonly Run[], timeframe: number, today: string, type: string | null, includeTreadmill: boolean, allTime = false) {
   const { dateFrom, dateTo } = activityRange(today, timeframe)
   const weeks = Array.from({ length: timeframe }, (_, i): PaceWeek => ({
     week: mondayOf(today, timeframe - 1 - i), pace: null, miles: 0, seconds: 0, runs: [],
@@ -62,9 +62,9 @@ export function paceTrend(runs: readonly Run[], timeframe: number, today: string
   const byMonday = new Map(weeks.map(week => [week.week, week]))
   const counts = new Map<string, number>()
   const omitted: Run[] = []
-  let total = 0, hasTreadmill = false
+  let total = 0, hasTreadmill = false, truncated = false
   for (const run of runs) {
-    if (run.date < dateFrom || run.date > dateTo) continue
+    if (run.date > dateTo || (!allTime && run.date < dateFrom)) continue
     // Keep menu counts stable while changing either filter.
     total++
     counts.set(run.type, (counts.get(run.type) ?? 0) + 1)
@@ -72,6 +72,12 @@ export function paceTrend(runs: readonly Run[], timeframe: number, today: string
     if (run.treadmill) {
       hasTreadmill = true
       if (!includeTreadmill) continue
+    }
+    // The menu counts the full requested range, even if a run predates
+    // the chart's oldest point.
+    if (run.date < dateFrom) {
+      truncated = true
+      continue
     }
     const secondsPerMile = run.durationSeconds / run.distanceMiles
     if (secondsPerMile < 180 - epsilon || secondsPerMile > 1800 + epsilon) {
@@ -87,7 +93,7 @@ export function paceTrend(runs: readonly Run[], timeframe: number, today: string
 
   const custom = [...counts.keys()].filter(t => !runTypes.includes(t)).sort((a, b) => a.localeCompare(b, "en"))
   const types = [...runTypes, ...custom].filter(t => counts.has(t)).map(t => ({ type: t, count: counts.get(t)! }))
-  return { weeks, omitted, trend: comparison(weeks), types, total, hasTreadmill }
+  return { weeks, omitted, trend: comparison(weeks), types, total, hasTreadmill, truncated }
 }
 
 // Work in seconds for aligned clock ticks, then return minutes per mile.

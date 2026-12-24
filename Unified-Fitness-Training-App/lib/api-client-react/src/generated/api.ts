@@ -45,6 +45,7 @@ import type {
   HealthStatus,
   InvalidEventResponse,
   InvalidPerformanceResponse,
+  InvalidStatsPeriodResponse,
   LiftPR,
   LiftSession,
   LiftSessionDetail,
@@ -1643,7 +1644,7 @@ export const getGetRunStatsQueryKey = (params?: GetRunStatsParams,) => {
     }
 
 
-export const getGetRunStatsQueryOptions = <TData = Awaited<ReturnType<typeof getRunStats>>, TError = ErrorType<unknown>>(params?: GetRunStatsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRunStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetRunStatsQueryOptions = <TData = Awaited<ReturnType<typeof getRunStats>>, TError = ErrorType<InvalidStatsPeriodResponse>>(params?: GetRunStatsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRunStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -1662,14 +1663,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetRunStatsQueryResult = NonNullable<Awaited<ReturnType<typeof getRunStats>>>
-export type GetRunStatsQueryError = ErrorType<unknown>
+export type GetRunStatsQueryError = ErrorType<InvalidStatsPeriodResponse>
 
 
 /**
  * @summary Weekly running mileage trend and aggregates
  */
 
-export function useGetRunStats<TData = Awaited<ReturnType<typeof getRunStats>>, TError = ErrorType<unknown>>(
+export function useGetRunStats<TData = Awaited<ReturnType<typeof getRunStats>>, TError = ErrorType<InvalidStatsPeriodResponse>>(
  params?: GetRunStatsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRunStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
@@ -1727,7 +1728,7 @@ export const getGetLiftStatsQueryKey = (params?: GetLiftStatsParams,) => {
     }
 
 
-export const getGetLiftStatsQueryOptions = <TData = Awaited<ReturnType<typeof getLiftStats>>, TError = ErrorType<unknown>>(params?: GetLiftStatsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getLiftStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetLiftStatsQueryOptions = <TData = Awaited<ReturnType<typeof getLiftStats>>, TError = ErrorType<InvalidStatsPeriodResponse>>(params?: GetLiftStatsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getLiftStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -1746,14 +1747,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetLiftStatsQueryResult = NonNullable<Awaited<ReturnType<typeof getLiftStats>>>
-export type GetLiftStatsQueryError = ErrorType<unknown>
+export type GetLiftStatsQueryError = ErrorType<InvalidStatsPeriodResponse>
 
 
 /**
  * @summary Weekly lifting tonnage trend and per-exercise bests
  */
 
-export function useGetLiftStats<TData = Awaited<ReturnType<typeof getLiftStats>>, TError = ErrorType<unknown>>(
+export function useGetLiftStats<TData = Awaited<ReturnType<typeof getLiftStats>>, TError = ErrorType<InvalidStatsPeriodResponse>>(
  params?: GetLiftStatsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getLiftStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
