@@ -94,6 +94,38 @@ export async function testOwnership(t, { a, b, c, pool, server, api }) {
     }
   });
 
+  for (const path of ["lift-sessions", "training-activities"]) {
+    await t.test(path + " competition filters respect the owner, dates and ordinary workouts", async () => {
+      const saved = [];
+      const save = async (day, competition) => {
+        const row = await post(b, path, { ...payloadB[path], clientSessionId: randomUUID(), date: day, competition });
+        saved.push(row.id);
+        return row.id;
+      };
+      const ids = async query => (await request(b, path + query)).map(row => row.id);
+      try {
+        // Account A also has competitions today, and cannot be selected by query.
+        const race = await save(date, true);
+        const ordinary = await save(addDays(date, 1), false);
+        const future = await save(addDays(date, 2), true);
+        assert.deepEqual(await ids(""), [future, ordinary, race]);
+        assert.deepEqual(await ids("?competition=true&userId=" + first.id), [future, race]);
+        assert.deepEqual(await ids("?competition=false"), [ordinary]);
+        assert.deepEqual(await ids("?competition=true&dateTo=" + date), [race]);
+        assert.deepEqual(await ids("?competition=false&dateTo=" + date), []);
+        assert.deepEqual(await ids("?competition=true&dateFrom=" + addDays(date, 1)), [future]);
+        if (path === "lift-sessions") {
+          assert.deepEqual(await ids("?competition=false&exerciseName=Second%20private&limit=1"), [ordinary]);
+        }
+        for (const invalid of ["", "0", "1", "yes", "true&competition=false"]) {
+          await request(b, path + "?competition=" + invalid, "GET", undefined, 400);
+        }
+      } finally {
+        for (const id of saved) await request(b, path + "/" + id, "DELETE", undefined, 204);
+      }
+    });
+  }
+
   await testStatsPeriods(t, { b, first, request, post, date });
   await testEventResults(t, { a, b, date, request, post });
 

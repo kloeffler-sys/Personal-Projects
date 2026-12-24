@@ -52,14 +52,18 @@ export function eventGoalValues(sport: WorkoutType | null, draft: DistanceDraft,
   return { values, error }
 }
 
-export function eventGoal({ sport, distanceMeters, distanceUnit, goalTimeSeconds, goal }: GoalDetails) {
-  let distance = "", pace = ""
-  if (sport && distanceMeters && distanceUnit) {
-    const measure = { sport, metric: "time" as const, distanceMeters }
-    distance = eventDistances(sport).some(p => p.meters === distanceMeters && p.unit === distanceUnit) ? benchmarkLabel(measure)
-      : inUnit(distanceMeters, distanceUnit).toLocaleString("en-US", { maximumFractionDigits: 6 }) + " " + distanceUnit
-    if (goalTimeSeconds) pace = paceLabel(measure, goalTimeSeconds, distanceUnit === "yd" ? "yd" : "m")
-  }
+export function eventDistance({ sport, distanceMeters, distanceUnit }: GoalDetails) {
+  if (!sport || !distanceMeters || !distanceUnit) return ""
+  return eventDistances(sport).some(p => p.meters === distanceMeters && p.unit === distanceUnit)
+    ? benchmarkLabel({ sport, metric: "time", distanceMeters })
+    : inUnit(distanceMeters, distanceUnit).toLocaleString("en-US", { maximumFractionDigits: 6 }) + " " + distanceUnit
+}
+
+export function eventGoal(details: GoalDetails) {
+  const { sport, distanceMeters, distanceUnit, goalTimeSeconds, goal } = details
+  const distance = eventDistance(details)
+  const pace = distance && sport && goalTimeSeconds
+    ? paceLabel({ sport, metric: "time", distanceMeters }, goalTimeSeconds, distanceUnit === "yd" ? "yd" : "m") : ""
   const time = goalTimeSeconds ? "Goal " + formatClock(goalTimeSeconds) : ""
   return { summary: [distance, time].filter(Boolean).join(" · "), goal: goal?.trim() ?? "", pace }
 }

@@ -5,8 +5,13 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { CompetitionParameter } from './competitionParameter';
 
 export type ListTrainingActivitiesParams = {
+/**
+ * True returns competitions only. False returns ordinary workouts only. Omit for both.
+ */
+competition?: CompetitionParameter;
 dateFrom?: string;
 dateTo?: string;
 };
