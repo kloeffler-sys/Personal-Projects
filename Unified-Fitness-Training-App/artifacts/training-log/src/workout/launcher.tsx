@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Link, useLocation, useSearch } from "wouter"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import {
   getGetTrainingProfileQueryKey, getLiftSession, getRun, listTrainingActivities, type TrainingProfile,
 } from "@workspace/api-client-react"
-import { AlertTriangle, ChevronRight, ChevronUp, ClipboardList, Ellipsis, History, Play, Plus, Search, Timer } from "lucide-react"
+import { AlertTriangle, ChevronUp, ClipboardList, Ellipsis, History, Play, Plus, Timer } from "lucide-react"
+import { TemplateList } from "@/components/template-list"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fetchPlannedStart } from "@/lib/plans"
@@ -14,7 +14,9 @@ import { plannedDetails } from "@/lib/plan-days"
 import { cn } from "@/lib/utils"
 import { historySelection, historyUrl, shortDate } from "./history"
 import { HistoryList } from "./history-list"
-import { fetchTemplates } from "@/pages/templates"
+import {
+  deletedTemplateMessage, exerciseTargets, fetchTemplates, templateExercises, templateQuery, type WorkoutTemplate,
+} from "@/lib/workout-templates"
 import { quickStartTiles, sportNames, startWorkout, types, type Sport, type Start } from "./model"
 import { caption, dialogStyle, panel, SportIcon, sportsHint } from "./shared"
 import { useWorkout } from "./context"
@@ -39,21 +41,31 @@ async function selection(query: string): Promise<Start> {
   throw new Error("Workout unavailable")
 }
 
-function WorkoutPreview({ query, close, start }: { query: string; close: () => void; start: (source: Start) => void }) {
-  const selected = useQuery({ queryKey: ["workout-preview", query], queryFn: () => selection(query), retry: false, gcTime: 0 })
-  const [templateId, setTemplateId] = useState("")
+function WorkoutPreview({ query, templates, close, start }: {
+  query: string; templates: UseQueryResult<WorkoutTemplate[]>; close: () => void; start: (source: Start) => void
+}) {
+  const title = useRef<HTMLHeadingElement>(null)
+  const selected = useQuery({
+    queryKey: ["workout-preview", query], queryFn: () => selection(query), retry: false, gcTime: 0, networkMode: "always",
+  })
+  // Undefined follows the schedule, null is an explicit choice to start empty.
+  const [override, setOverride] = useState<number | null>()
   const plan = selected.data?.plan
   const strengthPlan = !!(plan && selected.data && "sport" in selected.data && selected.data.sport === "strength")
-  const templates = useQuery({ queryKey: ["templates"], queryFn: fetchTemplates, enabled: strengthPlan, retry: 1 })
-  const source = useMemo<Start | undefined>(() => {
-    const template = templates.data?.find(t => String(t.id) === templateId)
-    return template && strengthPlan ? { template, plan } : selected.data
-  }, [selected.data, templates.data, templateId, plan, strengthPlan])
+  const templateId = override === undefined ? plan?.templateId : override
+  // Track the shared list's request even if it finishes before the plan.
+  // A refresh with unchanged data can otherwise leave a stale loading state.
+  const { isPending, isFetchedAfterMount, isFetching } = templates
+  const waiting = !!templateId && (isPending || (!isFetchedAfterMount && isFetching))
+  const template = strengthPlan && templates.isSuccess && !waiting ? templates.data.find(t => t.id === templateId) : undefined
+  const missing = !!templateId && !waiting && !template
+  const source = useMemo<Start | undefined>(() => template ? { template, plan } : selected.data, [selected.data, template, plan])
   const workout = useMemo(() => source && startWorkout(source), [source])
+  const exercises = source && "template" in source ? templateExercises(source.template) : undefined
   const dated = source && ("lift" in source ? source.lift : "run" in source ? source.run : "activity" in source ? source.activity : null)
   return <Dialog open onOpenChange={open => { if (!open) close() }}>
-    <DialogContent className={dialogStyle}>
-      <DialogTitle className="mr-5 break-words text-xl">{workout?.name || (selected.isError ? "Workout unavailable" : "Loading workout…")}</DialogTitle>
+    <DialogContent className={dialogStyle} onOpenAutoFocus={event => { event.preventDefault(); title.current?.focus() }}>
+      <DialogTitle ref={title} tabIndex={-1} className="mr-5 break-words text-xl outline-none">{workout?.name || (selected.isError ? "Workout unavailable" : "Loading workout…")}</DialogTitle>
       <DialogDescription>
         {selected.isError ? selected.error.message
           : plan && workout ? [shortDate(plan.date), plan.competition && "Race / competition",
@@ -63,61 +75,37 @@ function WorkoutPreview({ query, close, start }: { query: string; close: () => v
           : "Your timer starts when you begin the session."}
       </DialogDescription>
       {plan?.notes && <p className="whitespace-pre-wrap break-words text-sm">{plan.notes}</p>}
-      {strengthPlan && <label className="space-y-2 text-sm font-medium">Attach a template (optional)
-        <select className="block h-11 w-full rounded-lg border bg-background px-3" value={templateId}
-          onChange={event => setTemplateId(event.target.value)}>
-          <option value="">Start without a template</option>
-          {templates.data?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-        {templates.isError && <span role="alert" className="text-destructive">Couldn’t load templates. <button type="button" onClick={() => templates.refetch()} className="text-primary underline">Retry</button></span>}
-      </label>}
+      {strengthPlan && <div className="min-w-0 space-y-2 text-sm">
+        {templates.isError ? <div role="alert" className="flex items-center justify-between gap-2">
+          Couldn’t load templates. <Button type="button" variant="outline" onClick={() => templates.refetch()}>Retry</Button>
+        </div> : <>
+          {missing && <p role="status">{deletedTemplateMessage}</p>}
+          <label className="block space-y-2 font-medium">Workout template
+            <select className="block h-11 w-full rounded-lg border bg-background px-3" value={template?.id ?? ""}
+              disabled={waiting} onChange={e => setOverride(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">{waiting ? "Loading workout…" : "Start without a template"}</option>
+              {templates.data?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+        </>}
+      </div>}
       {workout?.exercises.length ? <ul className="divide-y divide-border">
-        {workout.exercises.map(ex => <li key={ex.id} className="flex justify-between gap-4 py-3 text-sm">
+        {workout.exercises.map((ex, i) => <li key={ex.id} className="flex justify-between gap-4 py-3 text-sm">
           <span className="font-semibold break-words min-w-0">{ex.name}</span>
-          <span className="shrink-0 text-muted-foreground"><span className="font-mono tabular-nums">{ex.sets.length}</span> {ex.sets.length === 1 ? "set" : "sets"}</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">{exercises ? exerciseTargets(exercises[i])
+            : ex.sets.length + (ex.sets.length === 1 ? " set" : " sets")}</span>
         </li>)}
       </ul> : null}
       {!plan && workout?.reference && <div className="rounded-xl bg-muted/50 p-4">
         <p className={caption}>Previous effort</p><p className="mt-1 font-mono tabular-nums">{workout.reference}</p>
       </div>}
-      {source && <Button className="h-12 gap-2 text-base" onClick={() => start(source)}><Play className="size-4 fill-current" />Start workout</Button>}
+      {source && <Button className="h-12 gap-2 text-base" disabled={waiting} onClick={() => start(source)}>
+        {!waiting && <Play className="size-4 fill-current" />}
+        {waiting ? "Loading workout…" : missing ? "Start without a template" : "Start workout"}
+      </Button>}
       {selected.isError && <Button onClick={() => selected.refetch()}>Retry</Button>}
     </DialogContent>
   </Dialog>
-}
-
-function TemplateList() {
-  const [filter, setFilter] = useState("")
-  const templates = useQuery({ queryKey: ["templates"], queryFn: fetchTemplates, retry: 1 })
-  const matches = templates.data?.filter(template => [template.name, ...template.exercises.map(ex => ex.exerciseName)]
-    .join(" ").toLowerCase().includes(filter.trim().toLowerCase()))
-
-  return <>
-    {!!templates.data?.length && <label className="relative block">
-      <Search className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
-      <Input aria-label="Search workouts" type="search" className="h-11 rounded-xl pl-10" placeholder="Search templates or exercises"
-        value={filter} onChange={event => setFilter(event.target.value)} />
-    </label>}
-    <div className={cn(panel, "divide-y divide-border/70 overflow-hidden")}>
-      {templates.isLoading ? <p role="status" className="p-6 text-sm">Loading…</p>
-        : templates.isError ? <div role="alert" className="p-5 text-sm text-destructive">Could not load templates. <button className="ml-1 text-primary underline" onClick={() => templates.refetch()}>Retry</button></div>
-        : !matches?.length ? <div className="px-5 py-9 text-center">
-          <p className="font-semibold">{filter ? "No matches" : "No templates yet"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{filter ? "Try another exercise or workout name." : "Create a strength routine or start a new session above."}</p>
-        </div>
-        : matches.map(template => <Link key={template.id} href={`/workout?template=${template.id}`} replace
-          className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-muted/50 sm:gap-4 sm:px-5">
-          <SportIcon sport="strength" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-semibold">{template.name}</span>
-            <span className="block truncate text-sm text-muted-foreground">
-              <span className="font-mono tabular-nums">{template.exercises.reduce((sum, ex) => sum + ex.defaultSets, 0)}</span> sets · {template.exercises.map(ex => ex.exerciseName).join(", ")}
-            </span>
-          </span>
-          <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
-        </Link>)}
-    </div>
-  </>
 }
 
 function QuickStart({ start }: { start: (source: Start) => void }) {
@@ -159,6 +147,7 @@ export function Launcher() {
   const inHistory = params.get("tab") === "history" || params.get("from") === "history" || !!workout
   const showPreview = !workout && params.get("tab") !== "history" &&
     ["lift", "run", "activity", "type", "template"].some(key => params.has(key))
+  const templates = useQuery({ ...templateQuery, enabled: !inHistory || (showPreview && params.get("type") === "strength") })
 
   function close() {
     navigate(inHistory ? historyUrl(historySelection(params).sport) : "/workout", { replace: true })
@@ -193,8 +182,8 @@ export function Launcher() {
           <Link href="/templates/new" className="flex items-center gap-1 text-primary hover:underline"><Plus className="size-4" />New template</Link>
         </div>}
       </div>}
-      {inHistory ? <HistoryList params={params} canRepeat={!workout} /> : <TemplateList />}
+      {inHistory ? <HistoryList params={params} canRepeat={!workout} /> : <TemplateList templates={templates} />}
     </section>
-    {showPreview && <WorkoutPreview query={query} close={close} start={start} />}
+    {showPreview && <WorkoutPreview key={query} query={query} templates={templates} close={close} start={start} />}
   </div>
 }

@@ -47,7 +47,7 @@ export async function savePlan(body: object, id?: number): Promise<TrainingPlan>
 
 export type PlannedStart = PlanTarget & Pick<ScheduledWorkout,
   "title" | "date" | "durationMinutes" | "notes" | "competition" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" |
-  "sportType" | "sportName" | "sportSession" | "activityDetail">
+  "sportType" | "sportName" | "sportSession" | "activityDetail" | "templateId">
 
 // Resolve IDs against the current plan. Bookmarks must not silently start an
 // unlinked workout when the athlete has since edited or removed the session.
@@ -65,6 +65,7 @@ export async function fetchPlannedStart(params: URLSearchParams, sport: Sport): 
   const { title, date, durationMinutes, notes, competition, runType, treadmill, inclinePercent, distanceMiles } = session
   const { sportType, sportName, sportSession, activityDetail } = session
   return { planId, sessionId, title, date, durationMinutes, notes, competition, runType, treadmill, inclinePercent, distanceMiles,
+    ...(sport === "strength" && session.templateId && { templateId: session.templateId }),
     ...(activityDetail && { activityDetail }), ...(sport === "sports" && { sportType, sportName, sportSession }) }
 }
 

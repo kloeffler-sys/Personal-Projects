@@ -249,6 +249,50 @@ export async function testOwnership(t, { a, b }) {
     await request(b, "plans/" + ownPlan.id, "DELETE", undefined, 204);
   });
 
+  await t.test("POST and PUT check new workout templates and preserve deleted references only within their plan", async () => {
+    const routine = { name: "Legs", exercises: [{ exerciseName: "Squat", defaultSets: 3, defaultReps: 5 }] };
+    const legs = await post(a, "templates", routine);
+    const replacement = await post(a, "templates", { ...routine, name: "Lower body" });
+    const foreign = await post(b, "templates", routine);
+    const session = { id: randomUUID(), date: "2096-01-08", title: "Legs", notes: "Easy", sport: "strength", templateId: legs.id };
+    const planBody = (sessions, interval = "weeks") => ({
+      name: "Strength", startDate: "2096-01-01", totalWeeks: 2,
+      phases: [{ phaseName: "Base", weekStart: 1, weekEnd: 2 }],
+      programming: { interval, weeks: 2, sessions },
+    });
+    const plan = await post(a, "plans", planBody([session]));
+    const path = "plans/" + plan.id;
+    const planned = s => ({ ...s, status: "planned", workout: null, skipReason: null });
+    assert.deepEqual((await request(a, path)).programming.sessions, [planned(session)]);
+    const unavailable = { error: "A workout template you picked is no longer available. Choose another." };
+    for (const templateId of [foreign.id, 2147483647]) {
+      const body = planBody([{ ...session, templateId }, { ...session, id: randomUUID() }]);
+      assert.deepEqual(await request(a, "plans", "POST", body, 400), unavailable);
+      assert.deepEqual(await request(a, path, "PUT", body, 400), unavailable);
+    }
+    assert.deepEqual(await request(a, path), plan);
+
+    const updated = { ...session, templateId: replacement.id };
+    const saved = await request(a, path, "PUT", planBody([updated]));
+    assert.deepEqual(saved.programming.sessions, [planned(updated)]);
+    const templatePath = "templates/" + replacement.id;
+    await request(a, templatePath, "PUT", { name: "Renamed", exercises: [{ exerciseName: "Leg press" }] });
+    assert.deepEqual(await request(a, path), saved);
+    await request(a, templatePath, "DELETE", undefined, 204);
+    assert.deepEqual(await request(a, path), saved);
+
+    // Only Jan 1 is editable. Jan 8 must round trip unchanged even after deletion.
+    const copy = { ...updated, id: randomUUID(), date: "2096-01-01" };
+    const copied = await request(a, path, "PUT", planBody([copy, ...saved.programming.sessions], "day"));
+    assert.deepEqual(copied.programming.sessions, [planned(copy), planned(updated)]);
+    assert.deepEqual(await request(a, path), copied);
+    assert.deepEqual(await request(a, "plans", "POST", planBody([copy]), 400), unavailable);
+    const unrelated = await post(a, "plans", planBody([]));
+    assert.deepEqual(await request(a, "plans/" + unrelated.id, "PUT", planBody([copy]), 400), unavailable);
+    await request(a, path, "PUT", planBody([copy, { ...updated, templateId: legs.id }], "day"), 400);
+    assert.deepEqual(await request(a, path), copied);
+  });
+
   await t.test("links and target updates require both the plan and workout owner", async () => {
     const sessions = ["cycling", "run", "strength"].map(sport => ({ id: randomUUID(), sport, date, title: sport }));
     const body = {

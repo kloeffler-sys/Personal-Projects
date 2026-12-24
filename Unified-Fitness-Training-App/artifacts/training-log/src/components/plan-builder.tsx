@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, X } from "lucide-react"
 import { useGetTrainingProfile } from "@workspace/api-client-react"
-import { addDays, volumeTargetsSchema, outlineError, programmingSchema, programmingWindow, validDate, weeksBetween, type Cadence, type PlanSession } from "@workspace/planning"
+import { workoutTemplateUnavailable, addDays, volumeTargetsSchema, outlineError, programmingSchema, programmingWindow, validDate, weeksBetween, type Cadence, type PlanSession } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -87,10 +87,11 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
     setMarks(clearOccupiedRestDays(nextMarks, next))
     setError("")
   }
-  const { dirty, confirmLeave } = useDiscardGuard(plan
+  const [templateDirty, setTemplateDirty] = useState(false)
+  const { dirty, confirmLeave } = useDiscardGuard(templateDirty ? "Leave without saving this workout template?" : plan
     ? "Leave without saving your latest changes? Days you already saved will stay in your plan."
     : "Leave without saving this plan?")
-  useLayoutEffect(() => { dirty.current = unsaved }, [dirty, unsaved])
+  useLayoutEffect(() => { dirty.current = unsaved || templateDirty }, [dirty, unsaved, templateDirty])
   function close() {
     if (confirmLeave()) onClose()
   }
@@ -126,6 +127,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
     onSettled: () => { saving.current = false },
     onError: (reason: Error) => {
       setError(reason instanceof TypeError ? "Couldn’t save the plan. Check your connection and try again." : reason.message)
+      if (reason.message === workoutTemplateUnavailable) void client.invalidateQueries({ queryKey: ["templates"] })
       // A workout may have been linked in another tab during a week replacement.
       if (plan) void client.invalidateQueries({ queryKey: ["plans"] })
     },
@@ -307,7 +309,7 @@ export function PlanBuilder({ plan: initial, templates, onClose, onCreated, init
           <Button size="sm" variant="outline" onClick={restoreResolvedSessions}>Keep saved session details</Button>
         </div>}
         <PlanSchedule validationAttempt={validationAttempt} volumePlan={volumePlan} today={today} cadence={cadence} sessions={sessions}
-          savedPlan={latest} editedNames={editedNames}
+          savedPlan={latest} editedNames={editedNames} onTemplateDirty={setTemplateDirty}
           saving={save.isPending} saveBlocked={changingOutcome || conflicts.length > 0}
           onSaveDay={afterSave => advance(3, afterSave)}
           onNameEdit={id => {

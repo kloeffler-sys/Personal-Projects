@@ -1,5 +1,8 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { CalendarDays, Copy, Moon, Plus, Trash2 } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
+import { ChooseWorkout } from "@/components/choose-workout"
+import { deletedTemplateMessage, templateQuery, templateSummary, type WorkoutTemplate } from "@/lib/workout-templates"
+import { CalendarDays, ChevronRight, Copy, Dumbbell, Moon, Plus, Trash2 } from "lucide-react"
 import { activityLabel, addDays, allowsDistance, plannedRunTypes, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { SportsFields } from "@/components/sports-fields"
@@ -15,7 +18,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { sportNames, types, type Sport } from "@/workout/model"
 import {
-  addSessionToDay, changeActivityDetail, changeRunType, changeSessionSport, changeSportsDetails, duplicateSession, firstInvalidSession, scheduleCells,
+  addSessionToDay, changeActivityDetail, changeRunType, chooseWorkout, changeSessionSport, changeSportsDetails, duplicateSession, firstInvalidSession, scheduleCells,
   nextUnscheduledDay, selectedDay, sessionErrors, sessionsForDay, toggleRestDay,
 } from "@/lib/plan-days"
 import { trainingDate } from "@/lib/training"
@@ -30,10 +33,11 @@ const sessionCount = (count: number) => count + (count === 1 ? " session" : " se
 
 export function PlanSchedule({
   volumePlan, today, cadence, sessions, restDays, defaultSport, onCadence, onChange, validationAttempt = 0,
-  savedPlan, actionHint, editedNames, onNameEdit, onSaveDay, saving, saveBlocked,
+  savedPlan, actionHint, editedNames, onNameEdit, onTemplateDirty, onSaveDay, saving, saveBlocked,
 }: {
   savedPlan?: TrainingPlan; actionHint?: string
   onSaveDay: (afterSave: () => void) => void; saving: boolean; saveBlocked: boolean
+  onTemplateDirty: (dirty: boolean) => void
   editedNames: ReadonlySet<string>; onNameEdit: (id: string) => void
   volumePlan: DraftVolumePlan; today: string; cadence: Cadence; sessions: PlanSession[]; defaultSport: Sport
   onCadence: (next: Cadence) => void; onChange: (sessions: PlanSession[], restDays?: string[]) => void
@@ -61,6 +65,10 @@ export function PlanSchedule({
   const counts = new Map<string, number>()
   for (const session of visible) counts.set(session.date, (counts.get(session.date) ?? 0) + 1)
 
+  const [choosingId, setChoosingId] = useState<string>()
+  const choosing = sessions.find(session => session.id === choosingId && session.sport === "strength")
+  const templates = useQuery({ ...templateQuery, enabled: onDay.some(session => session.templateId != null) })
+  const attached = (session: PlanSession) => templates.data?.find(t => t.id === session.templateId)
   const focusRequest = useRef<string | null>(null)
   const lastAttempt = useRef(validationAttempt)
   useLayoutEffect(() => {
@@ -83,7 +91,7 @@ export function PlanSchedule({
       }
     }
     const request = focusRequest.current
-    if (request && !saving) {
+    if (request && !saving && !choosing) {
       focusRequest.current = null
       const field = document.getElementById(request)
       field?.focus()
@@ -121,9 +129,15 @@ export function PlanSchedule({
 
   function addSession() {
     const id = randomUuid()
-    focusRequest.current = "session-" + id + "-title"
+    if (defaultSport === "strength") setChoosingId(id)
+    else focusRequest.current = "session-" + id + "-title"
     setNotice(null)
     onChange(addSessionToDay(sessions, day, defaultSport, id))
+  }
+
+  function closeChooser() {
+    if (choosing) focusRequest.current = "session-" + choosing.id + "-workout"
+    setChoosingId(undefined)
   }
 
   function saveDay() {
@@ -170,6 +184,10 @@ export function PlanSchedule({
 
   if (from > to) return <p className="text-sm">This plan has ended. Your outline and saved sessions will stay in your history.</p>
   return <div className="space-y-4">
+    {choosing && <ChooseWorkout onDirtyChange={onTemplateDirty} onClose={closeChooser} onChoose={template => {
+      update(chooseWorkout(choosing, template, editedNames.has(choosing.id), attached(choosing)?.name))
+      closeChooser()
+    }} />}
     <div>
       <h3 className="font-semibold">How far ahead do you want to program?</h3>
       <p className="text-sm text-muted-foreground">Your window moves forward each day. Reopen the plan anytime to program more sessions.</p>
@@ -268,6 +286,7 @@ export function PlanSchedule({
           }
           return <div key={session.id} className="space-y-3">
             <SessionEditor session={session} number={index + 1} from={from} to={to} onChange={update}
+              onChoose={() => setChoosingId(session.id)} template={attached(session)} loaded={templates.isSuccess}
               nameEdited={editedNames.has(session.id)} onNameEdit={() => onNameEdit(session.id)}
               notice={notice?.sessionId === session.id ? notice.message : undefined} onDuplicate={() => copySession(session)}
               onRemove={() => {
@@ -305,7 +324,8 @@ function DuplicateButton({ number, onClick }: { number: number; onClick: () => v
   </Button>
 }
 
-function SessionEditor({ session, number, from, to, onChange, onRemove, onDuplicate, nameEdited, onNameEdit, notice }: {
+function SessionEditor({ session, onChoose, template, loaded, number, from, to, onChange, onRemove, onDuplicate, nameEdited, onNameEdit, notice }: {
+  onChoose: () => void; template?: WorkoutTemplate; loaded: boolean
   session: PlanSession; number: number; from: string; to: string
   onChange: (next: PlanSession) => void; onRemove: () => void
   onDuplicate: () => void; nameEdited: boolean; onNameEdit: () => void; notice?: string
@@ -349,10 +369,27 @@ function SessionEditor({ session, number, from, to, onChange, onRemove, onDuplic
       </label>
       <label className="min-w-0 space-y-1 text-xs">Activity
         <select aria-label="Activity" className="block h-11 w-full rounded-md border border-input bg-background px-2 text-sm sm:h-10" value={session.sport}
-          onChange={e => onChange(changeSessionSport(session, e.target.value as Sport, nameEdited))}>
+          onChange={e => {
+            const sport = e.target.value as Sport
+            onChange(changeSessionSport(session, sport, nameEdited, template?.name))
+            if (sport === "strength") onChoose()
+          }}>
           {types.map(type => <option key={type} value={type}>{sportNames[type]}</option>)}
         </select>
       </label>
+      {session.sport === "strength" && <div className="col-span-full min-w-0 space-y-1.5">
+        <p className="text-xs font-medium">Workout</p>
+        <Button id={prefix + "-workout"} type="button" variant="outline" className="h-auto min-h-11 w-full justify-start gap-2"
+          onClick={onChoose} aria-haspopup="dialog">
+          <Dumbbell aria-hidden className="size-4 shrink-0" />
+          <span className="min-w-0 truncate">{template?.name ?? "Choose a workout"}</span>
+          <ChevronRight aria-hidden className="ml-auto size-4 shrink-0" />
+        </Button>
+        {template && <p className="break-words text-xs leading-relaxed text-muted-foreground">{templateSummary(template)}</p>}
+        {loaded && session.templateId && !template && <p role="status" className="text-sm text-muted-foreground">
+          {deletedTemplateMessage}
+        </p>}
+      </div>}
       <ActivityTypePicker sport={session.sport} value={session.activityDetail}
         onChange={detail => onChange(changeActivityDetail(session, detail, nameEdited))} />
       {session.sport === "sports" && <div className="col-span-full">
