@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
 import { useDiscardGuard } from "@/hooks/use-discard-guard"
 import { importInfo } from "@/lib/edit-session"
+import { checkReached } from "@/lib/goal-notice"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { sportNames } from "@/workout/model"
 import { ActivityForm } from "./activities-new"
@@ -57,6 +58,7 @@ export default function EditActivity() {
     onSuccess(saved) {
       dirty.current = false
       invalidateTraining(client)
+      if (kind === "lift" || kind === "activity" || kind === "run") checkReached(client, { source: kind, sourceId: id })
       const detailKey = kind === "lift" ? getGetLiftSessionQueryKey : kind === "run" ? getGetRunQueryKey : getGetTrainingActivityQueryKey
       void client.invalidateQueries({ queryKey: detailKey(id) })
       toast({ title: "Workout updated", duration: 2200 })

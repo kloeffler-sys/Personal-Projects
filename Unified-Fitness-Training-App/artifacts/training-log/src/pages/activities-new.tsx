@@ -6,7 +6,8 @@ import {
   getListTrainingActivitiesQueryKey, useCreateTrainingActivity, useListTrainingActivities,
   type TrainingActivity, type TrainingActivityInput,
 } from "@workspace/api-client-react"
-import { activityLabel, detailOptions, milesToMeters, usesMeters, type ActivityDetail, type SportsDetails } from "@workspace/planning"
+import { activityDistanceUnit, activityLabel, detailOptions, type ActivityDetail, type SportsDetails, type SwimUnit } from "@workspace/planning"
+import { ActivityDistance } from "@/components/activity-distance"
 import { ActivitySelect } from "@/components/activity-select"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { CarriedWeight } from "@/components/carried-weight"
@@ -23,7 +24,7 @@ import { plannedTargets } from "@/lib/plan-links"
 import { fetchPlannedStart, type PlannedStart } from "@/lib/plans"
 import { shortDate } from "@/workout/history"
 import {
-  activityPayload, activityValues, carriedWeightIssue, convertDistance, hasActivityDistance, stairIssue, stairValues, type EditMode,
+  activityPayload, activityValues, carriedWeightIssue, convertDistance, hasActivityDistance, stairIssue, stairValues, swimUnit, type EditMode,
 } from "@/lib/edit-session"
 import { localDateInput } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -133,17 +134,21 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
   const [stairs, setStairs] = useState(() => stairValues(edit?.session))
   const [choice, setChoice] = useState<(SportsDetails & { activityDetail?: ActivityDetail | null }) | undefined>(initial ?? planned)
   const [distance, setDistance] = useState(String(initial?.distance ?? ""))
+  const [chosenUnit, setChosenUnit] = useState<SwimUnit | undefined>(
+    edit?.session.activityType === "swimming" ? swimUnit(edit.session) : undefined)
   const [weight, setWeight] = useState(initial?.carriedWeightLbs ?? "")
   // Only suggest a sport in a fresh manual log. Never overwrite a choice made
   // while history loads, or carry over the previous game and competition flags.
-  const { data: recent } = useListTrainingActivities(undefined, { query: {
+  const { data: activities } = useListTrainingActivities(undefined, { query: {
     queryKey: getListTrainingActivitiesQueryKey(),
-    enabled: (activityType === "sports" || detailOptions(activityType).length > 0) && !choice,
+    enabled: (activityType === "swimming" && chosenUnit === undefined)
+      || ((activityType === "sports" || detailOptions(activityType).length > 0) && !choice),
     refetchOnWindowFocus: false,
-    select: activities => activities.find(a => a.activityType === activityType),
   } })
+  const recent = activities?.find(a => a.activityType === activityType)
+  const distanceUnit = chosenUnit === undefined ? swimUnit(activities?.find(a => a.activityType === "swimming")) : chosenUnit
   const details = choice ?? { sportType: recent?.sportType, sportName: recent?.sportName, activityDetail: recent?.activityDetail }
-  const meters = usesMeters(activityType, details.activityDetail)
+  const unit = activityDistanceUnit(activityType, details.activityDetail, distanceUnit)
   const showDistance = hasActivityDistance(activityType) ||
     (activityType === "sauna" && initialType === "sauna" && edit?.session.distanceMiles != null)
   const [, navigate] = useLocation()
@@ -165,7 +170,7 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
       ...details,
       ...stairs,
       date: String(fields.get("date")), minutes: Number(fields.get("minutes")), seconds: Number(fields.get("seconds")),
-      distance: showDistance ? distance : "", carriedWeightLbs: weight,
+      distance: showDistance ? distance : "", distanceUnit, carriedWeightLbs: weight,
       rpe: fields.get("rpe") ? Number(fields.get("rpe")) : "",
       competition: fields.has("competition"),
       notes: String(fields.get("notes")),
@@ -195,7 +200,8 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
                 if (value !== "stairmaster") setStairs(stairValues())
                 setChoice({})
                 setWeight("")
-                setDistance(hasActivityDistance(value) ? convertDistance(distance, meters, usesMeters(value)) : "")
+                if (value === "swimming" && distance) setChosenUnit(distanceUnit)
+                setDistance(hasActivityDistance(value) ? convertDistance(distance, unit, activityDistanceUnit(value, null, distanceUnit)) : "")
                 setActivityType(value)
                 setError("")
                 edit.changed()
@@ -210,7 +216,7 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
         }} />}
         <ActivityTypePicker sport={activityType} value={details.activityDetail} onChange={activityDetail => {
           setChoice({ activityDetail })
-          setDistance(convertDistance(distance, meters, usesMeters(activityType, activityDetail)))
+          setDistance(convertDistance(distance, unit, activityDistanceUnit(activityType, activityDetail, distanceUnit)))
           if (activityDetail !== "ruck") setWeight("")
         }} />
         <div className="grid gap-5 sm:grid-cols-2">
@@ -229,15 +235,13 @@ export function ActivityForm({ activityType: initialType, planned, edit, onEdit 
             <StairFields value={stairs} onChange={setStairs} />
           </div>}
           {details.activityDetail === "ruck" && <CarriedWeight value={weight} onChange={setWeight} />}
-          {showDistance && <label className="block space-y-2 text-sm font-medium">Distance ({meters ? "meters" : "miles"})
-            <Input data-testid="input-activity-distance" name="distance" type="number" inputMode={meters ? "numeric" : "decimal"}
-              min={meters ? 1 : 0} max={meters ? milesToMeters(999999.99) : 999999.99} step={meters ? 1 : 0.00001}
-              placeholder="Optional" value={distance} onChange={event => {
-                // A late SkiErg suggestion must never change miles already entered into meters.
-                if (!choice && activityType === "skiing") setChoice(details)
-                setDistance(event.target.value)
-              }} />
-          </label>}
+          {showDistance && <ActivityDistance sport={activityType} activityDetail={details.activityDetail}
+            distanceUnit={distanceUnit} distance={distance} onChange={(value, nextUnit) => {
+              // Never relabel entered distances when previous activities finish loading.
+              if (!choice && activityType === "skiing") setChoice(details)
+              if (activityType === "swimming") setChosenUnit(nextUnit)
+              setDistance(value)
+            }} />}
           <label className="block space-y-2 text-sm font-medium">Effort (RPE 1–10)
             <Input data-testid="input-activity-rpe" name="rpe" defaultValue={initial?.rpe} type="number" min="1" max="10" placeholder="Optional" />
           </label>

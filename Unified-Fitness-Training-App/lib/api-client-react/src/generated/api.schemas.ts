@@ -5,6 +5,299 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+/**
+ * Whole meters or yards on a swim. Null means miles. Cleared on non-swims.
+ */
+export type SwimDistanceUnit = typeof SwimDistanceUnit[keyof typeof SwimDistanceUnit];
+
+
+export const SwimDistanceUnit = {
+  m: 'm',
+  yd: 'yd',
+} as const;
+
+export type MeasureSport = typeof MeasureSport[keyof typeof MeasureSport];
+
+
+export const MeasureSport = {
+  strength: 'strength',
+  run: 'run',
+  cycling: 'cycling',
+  swimming: 'swimming',
+  rowing: 'rowing',
+  skiing: 'skiing',
+  hiking: 'hiking',
+  elliptical: 'elliptical',
+  stairmaster: 'stairmaster',
+} as const;
+
+export type MeasureMetric = typeof MeasureMetric[keyof typeof MeasureMetric];
+
+
+export const MeasureMetric = {
+  time: 'time',
+  distance: 'distance',
+  duration: 'duration',
+  weight: 'weight',
+  floors: 'floors',
+  steps: 'steps',
+  carried_weight: 'carried_weight',
+} as const;
+
+export type MeasureDetail = typeof MeasureDetail[keyof typeof MeasureDetail];
+
+
+export const MeasureDetail = {
+  'ski-erg': 'ski-erg',
+  ruck: 'ruck',
+} as const;
+
+/**
+ * Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.
+ */
+export interface MeasureFields {
+  sport: MeasureSport;
+  metric: MeasureMetric;
+  activityDetail?: MeasureDetail | null;
+  /**
+     * @minimum 0.01
+     * @maximum 99999999.99
+     * @nullable
+     */
+  distanceMeters?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @nullable
+     */
+  exerciseName?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 1000
+     * @nullable
+     */
+  reps?: number | null;
+}
+
+/**
+ * Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.
+ * @minimum 0
+ * @maximum 999999999.999
+ */
+export type PerformanceValue = number;
+
+export type GoalMatchSource = typeof GoalMatchSource[keyof typeof GoalMatchSource];
+
+
+export const GoalMatchSource = {
+  run: 'run',
+  lift: 'lift',
+  activity: 'activity',
+  result: 'result',
+} as const;
+
+export interface GoalMatch {
+  source: GoalMatchSource;
+  sourceId: number;
+  date: string;
+  value: number;
+}
+
+export interface GoalUpdate {
+  targetValue?: PerformanceValue;
+  /**
+     * YYYY-MM-DD
+     * @nullable
+     */
+  targetDate?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 1000
+     */
+  reps?: number;
+}
+
+export type GoalInput = MeasureFields & ({
+  targetValue: PerformanceValue;
+  /**
+     * YYYY-MM-DD
+     * @nullable
+     */
+  targetDate?: string | null;
+});
+
+export type Goal = GoalInput & ({
+  id: number;
+  createdAt: string;
+  updatedAt: string;
+  best: GoalMatch | null;
+  reached: GoalMatch | null;
+});
+
+export interface PerformanceResultUpdate {
+  sport?: MeasureSport;
+  metric?: MeasureMetric;
+  activityDetail?: MeasureDetail | null;
+  /**
+     * @minimum 0.01
+     * @maximum 99999999.99
+     * @nullable
+     */
+  distanceMeters?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @nullable
+     */
+  exerciseName?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 1000
+     * @nullable
+     */
+  reps?: number | null;
+  value?: PerformanceValue;
+  /** YYYY-MM-DD, no later than today */
+  date?: string;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  notes?: string | null;
+}
+
+export type PerformanceResultInput = MeasureFields & ({
+  value: PerformanceValue;
+  /** YYYY-MM-DD, no later than today */
+  date: string;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  notes?: string | null;
+});
+
+export type PerformanceResult = PerformanceResultInput & {
+  id: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PerformanceSource = typeof PerformanceSource[keyof typeof PerformanceSource];
+
+
+export const PerformanceSource = {
+  run: 'run',
+  lift: 'lift',
+  activity: 'activity',
+  result: 'result',
+} as const;
+
+export interface Performance {
+  sport: MeasureSport;
+  source: PerformanceSource;
+  sourceId: number;
+  date: string;
+  /** @nullable */
+  activityDetail?: string | null;
+  /** @nullable */
+  distanceMeters?: number | null;
+  distanceUnit?: SwimDistanceUnit | null;
+  /** @nullable */
+  duration?: number | null;
+  /** @nullable */
+  weight?: number | null;
+  /** @nullable */
+  reps?: number | null;
+  /** @nullable */
+  exerciseName?: string | null;
+  /** @nullable */
+  floors?: number | null;
+  /** @nullable */
+  steps?: number | null;
+  /** @nullable */
+  carried_weight?: number | null;
+  /** @nullable */
+  runType?: string | null;
+  metric?: MeasureMetric | null;
+  /** @nullable */
+  value?: number | null;
+}
+
+export type RunPRSource = typeof RunPRSource[keyof typeof RunPRSource];
+
+
+export const RunPRSource = {
+  run: 'run',
+  result: 'result',
+} as const;
+
+export interface RunPR {
+  id: number;
+  date: string;
+  distanceMiles: number;
+  /** @nullable */
+  durationSeconds: number | null;
+  type: string;
+  source: RunPRSource;
+  sourceId: number;
+}
+
+export type RunPRsFastestDistancesItem = {
+  label: string;
+  targetMiles: number;
+  run: RunPR | null;
+};
+
+export interface RunPRs {
+  longestRun: RunPR | null;
+  fastestDistances: RunPRsFastestDistancesItem[];
+}
+
+export type LiftSetPRSource = typeof LiftSetPRSource[keyof typeof LiftSetPRSource];
+
+
+export const LiftSetPRSource = {
+  lift: 'lift',
+  result: 'result',
+} as const;
+
+export interface LiftSetPR {
+  weightLbs: number;
+  reps: number;
+  date: string;
+  /** @nullable */
+  sessionId: number | null;
+  source: LiftSetPRSource;
+  sourceId: number;
+}
+
+export type LiftVolumePRSource = typeof LiftVolumePRSource[keyof typeof LiftVolumePRSource];
+
+
+export const LiftVolumePRSource = {
+  lift: 'lift',
+} as const;
+
+export interface LiftVolumePR {
+  tonnage: number;
+  date: string;
+  sessionId: number;
+  source: LiftVolumePRSource;
+  sourceId: number;
+}
+
+export type LiftPRBest1RM = LiftSetPR & {
+  estimated: number;
+};
+
+export interface LiftPR {
+  exerciseName: string;
+  maxWeight: LiftSetPR;
+  best1RM: LiftPRBest1RM;
+  maxSessionTonnage: LiftVolumePR | null;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -224,6 +517,7 @@ export interface TrainingActivity {
   date: string;
   activityType: TrainingActivityActivityType;
   activityDetail?: ActivityDetail | null;
+  distanceUnit?: SwimDistanceUnit | null;
   /**
      * Only stored for a ruck.
      * @minimum 0.1
@@ -292,6 +586,7 @@ export interface TrainingActivityInput {
   date: string;
   activityType: TrainingActivityInputActivityType;
   activityDetail?: ActivityDetail | null;
+  distanceUnit?: SwimDistanceUnit | null;
   /**
      * Only stored for a ruck.
      * @minimum 0.1
@@ -370,6 +665,7 @@ export interface TrainingActivityUpdate {
   date?: string;
   activityType?: TrainingActivityUpdateActivityType;
   activityDetail?: ActivityDetail | null;
+  distanceUnit?: SwimDistanceUnit | null;
   /**
      * Only stored for a ruck.
      * @minimum 0.1
@@ -451,6 +747,7 @@ export interface CalendarActivity {
   id: number;
   activityType: string;
   activityDetail?: ActivityDetail | null;
+  distanceUnit?: SwimDistanceUnit | null;
   /**
      * Only stored for a ruck.
      * @minimum 0.1
@@ -967,6 +1264,21 @@ export interface LiftStats {
   exerciseBests: ExerciseBest[];
 }
 
+/**
+ * Invalid measure, value or date
+ */
+export type InvalidPerformanceResponse = ErrorResponse;
+
+/**
+ * Goal or result not found
+ */
+export type MissingPerformanceResponse = ErrorResponse;
+
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+export type TodayParameter = string;
+
 export type ListRunsParams = {
 dateFrom?: string;
 dateTo?: string;
@@ -1018,5 +1330,68 @@ year?: number;
  * @maximum 12
  */
 month?: number;
+};
+
+export type ListGoalsParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type CreateGoalParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type UpdateGoalParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type ListResultsParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type CreateResultParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type UpdateResultParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type ListPerformancesParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type GetRunPRsParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
+};
+
+export type GetLiftPRsParams = {
+/**
+ * Athlete's local day (YYYY-MM-DD). Defaults to the server's local day.
+ */
+today?: TodayParameter;
 };
 

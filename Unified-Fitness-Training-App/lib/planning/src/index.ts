@@ -73,15 +73,38 @@ export function activityLabel(sport: string, details: SportsDetails & { activity
     ?? (Object.hasOwn(sportNames, sport) ? sportNames[sport as keyof typeof sportNames] : "Activity")
 }
 
-export function usesMeters(sport: string, detail?: string | null) {
-  return sport === "rowing" || (sport === "skiing" && detail === "ski-erg")
+export const swimUnitSchema = z.enum(["m", "yd"]).nullable()
+export type SwimUnit = z.infer<typeof swimUnitSchema>
+export type ActivityDistanceUnit = "mi" | "m" | "yd"
+
+// The stored unit applies only to swims. Null on a legacy swim, or no unit on
+// a plan target or aggregate, continues to mean miles.
+export function activityDistanceUnit(sport: string, detail?: string | null, distanceUnit?: SwimUnit): ActivityDistanceUnit {
+  if (sport === "swimming") return distanceUnit ?? "mi"
+  return sport === "rowing" || (sport === "skiing" && detail === "ski-erg") ? "m" : "mi"
+}
+export function usesMeters(sport: string, detail?: string | null, distanceUnit?: SwimUnit) {
+  return activityDistanceUnit(sport, detail, distanceUnit) === "m"
 }
 const metersPerMile = 1609.344
+const yardsPerMile = 1760
 export const metersToMiles = (meters: number) => Number((meters / metersPerMile).toFixed(5))
 export const milesToMeters = (miles: number) => Math.round(miles * metersPerMile)
-export function formatActivityDistance(miles: number, sport: string, detail?: string | null, milesText?: string) {
-  if (usesMeters(sport, detail)) return milesToMeters(miles).toLocaleString("en-US") + " m"
-  return (milesText ?? String(Number(miles.toFixed(2)))) + " mi"
+export function distanceToMiles(value: number, unit: ActivityDistanceUnit) {
+  if (unit === "mi") return value
+  return unit === "m" ? metersToMiles(value) : Number((value / yardsPerMile).toFixed(5))
+}
+export function milesToDistance(miles: number, unit: ActivityDistanceUnit) {
+  if (unit === "mi") return miles
+  return unit === "m" ? milesToMeters(miles) : Math.round(miles * yardsPerMile)
+}
+export function formatActivityDistance(miles: number, sport: string, detail?: string | null, milesText?: string, distanceUnit?: SwimUnit) {
+  const unit = activityDistanceUnit(sport, detail, distanceUnit)
+  if (unit === "mi") return (milesText ?? String(Number(miles.toFixed(2)))) + " mi"
+  return milesToDistance(miles, unit).toLocaleString("en-US") + " " + unit
+}
+export function swimPaceSeconds(milesPerHour: number, distanceUnit?: SwimUnit) {
+  return Math.round(3600 * 100 / ((distanceUnit === "m" ? metersPerMile : yardsPerMile) * milesPerHour))
 }
 
 // These are independent readings. A device can report either one, both, or neither.
@@ -233,7 +256,7 @@ export type PlanTarget = { planId: number; sessionId: string }
 export type WorkoutSummary = {
   kind: WorkoutKind; workoutId: number; date: string
   durationSeconds: number | null; distanceMiles?: number | null; tonnage?: number
-  activityType?: string; activityDetail?: ActivityDetail | null
+  activityType?: string; activityDetail?: ActivityDetail | null; distanceUnit?: SwimUnit
 }
 export type SessionOutcome =
   | { status: "planned"; workout: null; skipReason: null }
@@ -321,3 +344,4 @@ export function legacyFromTargets(targets: readonly VolumeTarget[]) {
     weeklyStrengthSessions: lifts == null ? null : Math.round(lifts),
   }
 }
+export * from "./performance.ts"

@@ -19,6 +19,7 @@ export const trainingActivitiesTable = pgTable("training_activities", {
   stepsClimbed: integer("steps_climbed"),
   durationMinutes: integer("duration_minutes").notNull(),
   distanceMiles: numeric("distance_miles", { precision: 11, scale: 5 }),
+  distanceUnit: text("distance_unit").$type<"m" | "yd">(),
   rpe: integer("rpe"),
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

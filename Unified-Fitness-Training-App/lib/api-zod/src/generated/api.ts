@@ -951,6 +951,7 @@ export const ListTrainingActivitiesResponseItem = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
   "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "distanceUnit": zod.union([zod.enum(['m', 'yd']).describe('Whole meters or yards on a swim. Null means miles. Cleared on non-swims.'),zod.null()]).optional(),
   "carriedWeightLbs": zod.number().min(listTrainingActivitiesResponseCarriedWeightLbsMin).max(listTrainingActivitiesResponseCarriedWeightLbsMax).multipleOf(listTrainingActivitiesResponseCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(listTrainingActivitiesResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
@@ -1004,6 +1005,7 @@ export const CreateTrainingActivityBody = zod.object({
   "date": zod.string(),
   "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
   "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "distanceUnit": zod.union([zod.enum(['m', 'yd']).describe('Whole meters or yards on a swim. Null means miles. Cleared on non-swims.'),zod.null()]).optional(),
   "carriedWeightLbs": zod.number().min(createTrainingActivityBodyCarriedWeightLbsMin).max(createTrainingActivityBodyCarriedWeightLbsMax).multipleOf(createTrainingActivityBodyCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(createTrainingActivityBodySportNameMax).nullish().describe('Optional trimmed name for Other.'),
@@ -1038,6 +1040,7 @@ export const CreateTrainingActivityResponse = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
   "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "distanceUnit": zod.union([zod.enum(['m', 'yd']).describe('Whole meters or yards on a swim. Null means miles. Cleared on non-swims.'),zod.null()]).optional(),
   "carriedWeightLbs": zod.number().min(createTrainingActivityResponseCarriedWeightLbsMin).max(createTrainingActivityResponseCarriedWeightLbsMax).multipleOf(createTrainingActivityResponseCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(createTrainingActivityResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
@@ -1082,6 +1085,7 @@ export const GetTrainingActivityResponse = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
   "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "distanceUnit": zod.union([zod.enum(['m', 'yd']).describe('Whole meters or yards on a swim. Null means miles. Cleared on non-swims.'),zod.null()]).optional(),
   "carriedWeightLbs": zod.number().min(getTrainingActivityResponseCarriedWeightLbsMin).max(getTrainingActivityResponseCarriedWeightLbsMax).multipleOf(getTrainingActivityResponseCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(getTrainingActivityResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
@@ -1098,7 +1102,7 @@ export const GetTrainingActivityResponse = zod.object({
 
 
 /**
- * Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession. Switching away from StairMaster clears floorsClimbed and stepsClimbed.
+ * Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession. Switching away from StairMaster clears floorsClimbed and stepsClimbed. Switching away from Swim clears distanceUnit.
  * @summary Update a timed activity
  */
 export const UpdateTrainingActivityParams = zod.object({
@@ -1138,6 +1142,7 @@ export const UpdateTrainingActivityBody = zod.object({
   "date": zod.string().optional(),
   "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']).optional(),
   "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "distanceUnit": zod.union([zod.enum(['m', 'yd']).describe('Whole meters or yards on a swim. Null means miles. Cleared on non-swims.'),zod.null()]).optional(),
   "carriedWeightLbs": zod.number().min(updateTrainingActivityBodyCarriedWeightLbsMin).max(updateTrainingActivityBodyCarriedWeightLbsMax).multipleOf(updateTrainingActivityBodyCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(updateTrainingActivityBodySportNameMax).nullish().describe('Optional trimmed name for Other.'),
@@ -1172,6 +1177,7 @@ export const UpdateTrainingActivityResponse = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "activityType": zod.enum(['cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),
   "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "distanceUnit": zod.union([zod.enum(['m', 'yd']).describe('Whole meters or yards on a swim. Null means miles. Cleared on non-swims.'),zod.null()]).optional(),
   "carriedWeightLbs": zod.number().min(updateTrainingActivityResponseCarriedWeightLbsMin).max(updateTrainingActivityResponseCarriedWeightLbsMax).multipleOf(updateTrainingActivityResponseCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(updateTrainingActivityResponseSportNameMax).nullish().describe('Optional trimmed name for Other.'),
@@ -1251,6 +1257,7 @@ export const GetCalendarResponse = zod.object({
   "id": zod.number(),
   "activityType": zod.string(),
   "activityDetail": zod.union([zod.enum(['indoor-row', 'water-row', 'cross-country-ski', 'downhill-ski', 'snowboard', 'ski-erg', 'hike', 'ruck', 'walk', 'crossfit', 'hyrox', 'hiit', 'circuit', 'yoga', 'mobility', 'pilates', 'stretching']),zod.null()]).optional(),
+  "distanceUnit": zod.union([zod.enum(['m', 'yd']).describe('Whole meters or yards on a swim. Null means miles. Cleared on non-swims.'),zod.null()]).optional(),
   "carriedWeightLbs": zod.number().min(getCalendarResponseDaysActivitiesItemCarriedWeightLbsMin).max(getCalendarResponseDaysActivitiesItemCarriedWeightLbsMax).multipleOf(getCalendarResponseDaysActivitiesItemCarriedWeightLbsMultipleOf).nullish().describe('Only stored for a ruck.'),
   "sportType": zod.union([zod.enum(['soccer', 'football', 'rugby', 'basketball', 'baseball', 'softball', 'volleyball', 'lacrosse', 'ice-hockey', 'field-hockey', 'ultimate', 'tennis', 'pickleball', 'golf', 'martial-arts', 'other']),zod.null()]).optional(),
   "sportName": zod.string().max(getCalendarResponseDaysActivitiesItemSportNameMax).nullish().describe('Optional trimmed name for Other.'),
@@ -1281,5 +1288,521 @@ export const ExportRunsResponse = zod.unknown()
  * @summary Export lift sessions as CSV
  */
 export const ExportLiftsResponse = zod.unknown()
+
+
+/**
+ * @summary Goals with current best and earliest qualifying performances
+ */
+export const ListGoalsQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const listGoalsResponseOneOneDistanceMetersMin = 0.01;
+export const listGoalsResponseOneOneDistanceMetersMax = 99999999.99;
+export const listGoalsResponseOneOneDistanceMetersMultipleOf = 0.01;
+
+export const listGoalsResponseOneOneExerciseNameMax = 150;
+
+export const listGoalsResponseOneOneRepsMax = 1000;
+
+export const listGoalsResponseOneTwoTargetValueMin = 0;
+export const listGoalsResponseOneTwoTargetValueMax = 999999999.999;
+export const listGoalsResponseOneTwoTargetValueMultipleOf = 0.001;
+
+
+
+export const ListGoalsResponseItem = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']),
+  "metric": zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']),
+  "activityDetail": zod.union([zod.enum(['ski-erg', 'ruck']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(listGoalsResponseOneOneDistanceMetersMin).max(listGoalsResponseOneOneDistanceMetersMax).multipleOf(listGoalsResponseOneOneDistanceMetersMultipleOf).nullish(),
+  "exerciseName": zod.string().min(1).max(listGoalsResponseOneOneExerciseNameMax).nullish(),
+  "reps": zod.number().min(1).max(listGoalsResponseOneOneRepsMax).nullish()
+}).describe('Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.').and(zod.object({
+  "targetValue": zod.number().min(listGoalsResponseOneTwoTargetValueMin).max(listGoalsResponseOneTwoTargetValueMax).multipleOf(listGoalsResponseOneTwoTargetValueMultipleOf).describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "targetDate": zod.string().nullish().describe('YYYY-MM-DD')
+})).and(zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "best": zod.union([zod.object({
+  "source": zod.enum(['run', 'lift', 'activity', 'result']),
+  "sourceId": zod.number(),
+  "date": zod.string(),
+  "value": zod.number()
+}),zod.null()]),
+  "reached": zod.union([zod.object({
+  "source": zod.enum(['run', 'lift', 'activity', 'result']),
+  "sourceId": zod.number(),
+  "date": zod.string(),
+  "value": zod.number()
+}),zod.null()])
+}))
+export const ListGoalsResponse = zod.array(ListGoalsResponseItem)
+
+
+/**
+ * @summary Set a goal
+ */
+export const CreateGoalQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const createGoalBodyOneDistanceMetersMin = 0.01;
+export const createGoalBodyOneDistanceMetersMax = 99999999.99;
+export const createGoalBodyOneDistanceMetersMultipleOf = 0.01;
+
+export const createGoalBodyOneExerciseNameMax = 150;
+
+export const createGoalBodyOneRepsMax = 1000;
+
+export const createGoalBodyTwoTargetValueMin = 0;
+export const createGoalBodyTwoTargetValueMax = 999999999.999;
+export const createGoalBodyTwoTargetValueMultipleOf = 0.001;
+
+
+
+export const CreateGoalBody = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']),
+  "metric": zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']),
+  "activityDetail": zod.union([zod.enum(['ski-erg', 'ruck']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(createGoalBodyOneDistanceMetersMin).max(createGoalBodyOneDistanceMetersMax).multipleOf(createGoalBodyOneDistanceMetersMultipleOf).nullish(),
+  "exerciseName": zod.string().min(1).max(createGoalBodyOneExerciseNameMax).nullish(),
+  "reps": zod.number().min(1).max(createGoalBodyOneRepsMax).nullish()
+}).describe('Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.').and(zod.object({
+  "targetValue": zod.number().min(createGoalBodyTwoTargetValueMin).max(createGoalBodyTwoTargetValueMax).multipleOf(createGoalBodyTwoTargetValueMultipleOf).describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "targetDate": zod.string().nullish().describe('YYYY-MM-DD')
+}))
+
+export const createGoalResponseOneOneDistanceMetersMin = 0.01;
+export const createGoalResponseOneOneDistanceMetersMax = 99999999.99;
+export const createGoalResponseOneOneDistanceMetersMultipleOf = 0.01;
+
+export const createGoalResponseOneOneExerciseNameMax = 150;
+
+export const createGoalResponseOneOneRepsMax = 1000;
+
+export const createGoalResponseOneTwoTargetValueMin = 0;
+export const createGoalResponseOneTwoTargetValueMax = 999999999.999;
+export const createGoalResponseOneTwoTargetValueMultipleOf = 0.001;
+
+
+
+export const CreateGoalResponse = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']),
+  "metric": zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']),
+  "activityDetail": zod.union([zod.enum(['ski-erg', 'ruck']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(createGoalResponseOneOneDistanceMetersMin).max(createGoalResponseOneOneDistanceMetersMax).multipleOf(createGoalResponseOneOneDistanceMetersMultipleOf).nullish(),
+  "exerciseName": zod.string().min(1).max(createGoalResponseOneOneExerciseNameMax).nullish(),
+  "reps": zod.number().min(1).max(createGoalResponseOneOneRepsMax).nullish()
+}).describe('Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.').and(zod.object({
+  "targetValue": zod.number().min(createGoalResponseOneTwoTargetValueMin).max(createGoalResponseOneTwoTargetValueMax).multipleOf(createGoalResponseOneTwoTargetValueMultipleOf).describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "targetDate": zod.string().nullish().describe('YYYY-MM-DD')
+})).and(zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "best": zod.union([zod.object({
+  "source": zod.enum(['run', 'lift', 'activity', 'result']),
+  "sourceId": zod.number(),
+  "date": zod.string(),
+  "value": zod.number()
+}),zod.null()]),
+  "reached": zod.union([zod.object({
+  "source": zod.enum(['run', 'lift', 'activity', 'result']),
+  "sourceId": zod.number(),
+  "date": zod.string(),
+  "value": zod.number()
+}),zod.null()])
+}))
+
+
+/**
+ * @summary Change the target, reps or target date
+ */
+export const updateGoalPathIdMax = 2147483647;
+
+
+
+export const UpdateGoalParams = zod.object({
+  "id": zod.coerce.number().min(1).max(updateGoalPathIdMax)
+})
+
+export const UpdateGoalQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const updateGoalBodyTargetValueMin = 0;
+export const updateGoalBodyTargetValueMax = 999999999.999;
+export const updateGoalBodyTargetValueMultipleOf = 0.001;
+
+export const updateGoalBodyRepsMax = 1000;
+
+
+
+export const UpdateGoalBody = zod.object({
+  "targetValue": zod.number().min(updateGoalBodyTargetValueMin).max(updateGoalBodyTargetValueMax).multipleOf(updateGoalBodyTargetValueMultipleOf).optional().describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "targetDate": zod.string().nullish().describe('YYYY-MM-DD'),
+  "reps": zod.number().min(1).max(updateGoalBodyRepsMax).optional()
+})
+
+export const updateGoalResponseOneOneDistanceMetersMin = 0.01;
+export const updateGoalResponseOneOneDistanceMetersMax = 99999999.99;
+export const updateGoalResponseOneOneDistanceMetersMultipleOf = 0.01;
+
+export const updateGoalResponseOneOneExerciseNameMax = 150;
+
+export const updateGoalResponseOneOneRepsMax = 1000;
+
+export const updateGoalResponseOneTwoTargetValueMin = 0;
+export const updateGoalResponseOneTwoTargetValueMax = 999999999.999;
+export const updateGoalResponseOneTwoTargetValueMultipleOf = 0.001;
+
+
+
+export const UpdateGoalResponse = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']),
+  "metric": zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']),
+  "activityDetail": zod.union([zod.enum(['ski-erg', 'ruck']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(updateGoalResponseOneOneDistanceMetersMin).max(updateGoalResponseOneOneDistanceMetersMax).multipleOf(updateGoalResponseOneOneDistanceMetersMultipleOf).nullish(),
+  "exerciseName": zod.string().min(1).max(updateGoalResponseOneOneExerciseNameMax).nullish(),
+  "reps": zod.number().min(1).max(updateGoalResponseOneOneRepsMax).nullish()
+}).describe('Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.').and(zod.object({
+  "targetValue": zod.number().min(updateGoalResponseOneTwoTargetValueMin).max(updateGoalResponseOneTwoTargetValueMax).multipleOf(updateGoalResponseOneTwoTargetValueMultipleOf).describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "targetDate": zod.string().nullish().describe('YYYY-MM-DD')
+})).and(zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "best": zod.union([zod.object({
+  "source": zod.enum(['run', 'lift', 'activity', 'result']),
+  "sourceId": zod.number(),
+  "date": zod.string(),
+  "value": zod.number()
+}),zod.null()]),
+  "reached": zod.union([zod.object({
+  "source": zod.enum(['run', 'lift', 'activity', 'result']),
+  "sourceId": zod.number(),
+  "date": zod.string(),
+  "value": zod.number()
+}),zod.null()])
+}))
+
+
+/**
+ * @summary Delete a goal without changing workouts or results
+ */
+export const deleteGoalPathIdMax = 2147483647;
+
+
+
+export const DeleteGoalParams = zod.object({
+  "id": zod.coerce.number().min(1).max(deleteGoalPathIdMax)
+})
+
+export const DeleteGoalResponse = zod.void()
+
+
+/**
+ * @summary List personal results added by hand
+ */
+export const ListResultsQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const listResultsResponseOneOneDistanceMetersMin = 0.01;
+export const listResultsResponseOneOneDistanceMetersMax = 99999999.99;
+export const listResultsResponseOneOneDistanceMetersMultipleOf = 0.01;
+
+export const listResultsResponseOneOneExerciseNameMax = 150;
+
+export const listResultsResponseOneOneRepsMax = 1000;
+
+export const listResultsResponseOneTwoValueMin = 0;
+export const listResultsResponseOneTwoValueMax = 999999999.999;
+export const listResultsResponseOneTwoValueMultipleOf = 0.001;
+
+export const listResultsResponseOneTwoNotesMax = 2000;
+
+
+
+export const ListResultsResponseItem = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']),
+  "metric": zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']),
+  "activityDetail": zod.union([zod.enum(['ski-erg', 'ruck']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(listResultsResponseOneOneDistanceMetersMin).max(listResultsResponseOneOneDistanceMetersMax).multipleOf(listResultsResponseOneOneDistanceMetersMultipleOf).nullish(),
+  "exerciseName": zod.string().min(1).max(listResultsResponseOneOneExerciseNameMax).nullish(),
+  "reps": zod.number().min(1).max(listResultsResponseOneOneRepsMax).nullish()
+}).describe('Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.').and(zod.object({
+  "value": zod.number().min(listResultsResponseOneTwoValueMin).max(listResultsResponseOneTwoValueMax).multipleOf(listResultsResponseOneTwoValueMultipleOf).describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "date": zod.string().describe('YYYY-MM-DD, no later than today'),
+  "notes": zod.string().max(listResultsResponseOneTwoNotesMax).nullish()
+})).and(zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+}))
+export const ListResultsResponse = zod.array(ListResultsResponseItem)
+
+
+/**
+ * @summary Log a personal result without adding a workout
+ */
+export const CreateResultQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const createResultBodyOneDistanceMetersMin = 0.01;
+export const createResultBodyOneDistanceMetersMax = 99999999.99;
+export const createResultBodyOneDistanceMetersMultipleOf = 0.01;
+
+export const createResultBodyOneExerciseNameMax = 150;
+
+export const createResultBodyOneRepsMax = 1000;
+
+export const createResultBodyTwoValueMin = 0;
+export const createResultBodyTwoValueMax = 999999999.999;
+export const createResultBodyTwoValueMultipleOf = 0.001;
+
+export const createResultBodyTwoNotesMax = 2000;
+
+
+
+export const CreateResultBody = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']),
+  "metric": zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']),
+  "activityDetail": zod.union([zod.enum(['ski-erg', 'ruck']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(createResultBodyOneDistanceMetersMin).max(createResultBodyOneDistanceMetersMax).multipleOf(createResultBodyOneDistanceMetersMultipleOf).nullish(),
+  "exerciseName": zod.string().min(1).max(createResultBodyOneExerciseNameMax).nullish(),
+  "reps": zod.number().min(1).max(createResultBodyOneRepsMax).nullish()
+}).describe('Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.').and(zod.object({
+  "value": zod.number().min(createResultBodyTwoValueMin).max(createResultBodyTwoValueMax).multipleOf(createResultBodyTwoValueMultipleOf).describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "date": zod.string().describe('YYYY-MM-DD, no later than today'),
+  "notes": zod.string().max(createResultBodyTwoNotesMax).nullish()
+}))
+
+export const createResultResponseOneOneDistanceMetersMin = 0.01;
+export const createResultResponseOneOneDistanceMetersMax = 99999999.99;
+export const createResultResponseOneOneDistanceMetersMultipleOf = 0.01;
+
+export const createResultResponseOneOneExerciseNameMax = 150;
+
+export const createResultResponseOneOneRepsMax = 1000;
+
+export const createResultResponseOneTwoValueMin = 0;
+export const createResultResponseOneTwoValueMax = 999999999.999;
+export const createResultResponseOneTwoValueMultipleOf = 0.001;
+
+export const createResultResponseOneTwoNotesMax = 2000;
+
+
+
+export const CreateResultResponse = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']),
+  "metric": zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']),
+  "activityDetail": zod.union([zod.enum(['ski-erg', 'ruck']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(createResultResponseOneOneDistanceMetersMin).max(createResultResponseOneOneDistanceMetersMax).multipleOf(createResultResponseOneOneDistanceMetersMultipleOf).nullish(),
+  "exerciseName": zod.string().min(1).max(createResultResponseOneOneExerciseNameMax).nullish(),
+  "reps": zod.number().min(1).max(createResultResponseOneOneRepsMax).nullish()
+}).describe('Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.').and(zod.object({
+  "value": zod.number().min(createResultResponseOneTwoValueMin).max(createResultResponseOneTwoValueMax).multipleOf(createResultResponseOneTwoValueMultipleOf).describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "date": zod.string().describe('YYYY-MM-DD, no later than today'),
+  "notes": zod.string().max(createResultResponseOneTwoNotesMax).nullish()
+})).and(zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+}))
+
+
+/**
+ * @summary Edit a result added by hand
+ */
+export const updateResultPathIdMax = 2147483647;
+
+
+
+export const UpdateResultParams = zod.object({
+  "id": zod.coerce.number().min(1).max(updateResultPathIdMax)
+})
+
+export const UpdateResultQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const updateResultBodyDistanceMetersMin = 0.01;
+export const updateResultBodyDistanceMetersMax = 99999999.99;
+export const updateResultBodyDistanceMetersMultipleOf = 0.01;
+
+export const updateResultBodyExerciseNameMax = 150;
+
+export const updateResultBodyRepsMax = 1000;
+
+export const updateResultBodyValueMin = 0;
+export const updateResultBodyValueMax = 999999999.999;
+export const updateResultBodyValueMultipleOf = 0.001;
+
+export const updateResultBodyNotesMax = 2000;
+
+
+
+export const UpdateResultBody = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']).optional(),
+  "metric": zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']).optional(),
+  "activityDetail": zod.union([zod.enum(['ski-erg', 'ruck']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(updateResultBodyDistanceMetersMin).max(updateResultBodyDistanceMetersMax).multipleOf(updateResultBodyDistanceMetersMultipleOf).nullish(),
+  "exerciseName": zod.string().min(1).max(updateResultBodyExerciseNameMax).nullish(),
+  "reps": zod.number().min(1).max(updateResultBodyRepsMax).nullish(),
+  "value": zod.number().min(updateResultBodyValueMin).max(updateResultBodyValueMax).multipleOf(updateResultBodyValueMultipleOf).optional().describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "date": zod.string().optional().describe('YYYY-MM-DD, no later than today'),
+  "notes": zod.string().max(updateResultBodyNotesMax).nullish()
+})
+
+export const updateResultResponseOneOneDistanceMetersMin = 0.01;
+export const updateResultResponseOneOneDistanceMetersMax = 99999999.99;
+export const updateResultResponseOneOneDistanceMetersMultipleOf = 0.01;
+
+export const updateResultResponseOneOneExerciseNameMax = 150;
+
+export const updateResultResponseOneOneRepsMax = 1000;
+
+export const updateResultResponseOneTwoValueMin = 0;
+export const updateResultResponseOneTwoValueMax = 999999999.999;
+export const updateResultResponseOneTwoValueMultipleOf = 0.001;
+
+export const updateResultResponseOneTwoNotesMax = 2000;
+
+
+
+export const UpdateResultResponse = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']),
+  "metric": zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']),
+  "activityDetail": zod.union([zod.enum(['ski-erg', 'ruck']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(updateResultResponseOneOneDistanceMetersMin).max(updateResultResponseOneOneDistanceMetersMax).multipleOf(updateResultResponseOneOneDistanceMetersMultipleOf).nullish(),
+  "exerciseName": zod.string().min(1).max(updateResultResponseOneOneExerciseNameMax).nullish(),
+  "reps": zod.number().min(1).max(updateResultResponseOneOneRepsMax).nullish()
+}).describe('Distance in meters for time. Exercise and reps for weight. Other details must be null or omitted.').and(zod.object({
+  "value": zod.number().min(updateResultResponseOneTwoValueMin).max(updateResultResponseOneTwoValueMax).multipleOf(updateResultResponseOneTwoValueMultipleOf).describe('Positive value except zero pounds for bodyweight. Seconds below 100 hours to hundredths, whole counts, meters or pounds.'),
+  "date": zod.string().describe('YYYY-MM-DD, no later than today'),
+  "notes": zod.string().max(updateResultResponseOneTwoNotesMax).nullish()
+})).and(zod.object({
+  "id": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+}))
+
+
+/**
+ * @summary Delete a result added by hand
+ */
+export const deleteResultPathIdMax = 2147483647;
+
+
+
+export const DeleteResultParams = zod.object({
+  "id": zod.coerce.number().min(1).max(deleteResultPathIdMax)
+})
+
+export const DeleteResultResponse = zod.void()
+
+
+/**
+ * @summary Normalized workouts, sets and manual results for matching records
+ */
+export const ListPerformancesQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const ListPerformancesResponseItem = zod.object({
+  "sport": zod.enum(['strength', 'run', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster']),
+  "source": zod.enum(['run', 'lift', 'activity', 'result']),
+  "sourceId": zod.number(),
+  "date": zod.string(),
+  "activityDetail": zod.string().nullish(),
+  "distanceMeters": zod.number().nullish(),
+  "distanceUnit": zod.union([zod.enum(['m', 'yd']).describe('Whole meters or yards on a swim. Null means miles. Cleared on non-swims.'),zod.null()]).optional(),
+  "duration": zod.number().nullish(),
+  "weight": zod.number().nullish(),
+  "reps": zod.number().nullish(),
+  "exerciseName": zod.string().nullish(),
+  "floors": zod.number().nullish(),
+  "steps": zod.number().nullish(),
+  "carried_weight": zod.number().nullish(),
+  "runType": zod.string().nullish(),
+  "metric": zod.union([zod.enum(['time', 'distance', 'duration', 'weight', 'floors', 'steps', 'carried_weight']),zod.null()]).optional(),
+  "value": zod.number().nullish()
+})
+export const ListPerformancesResponse = zod.array(ListPerformancesResponseItem)
+
+
+/**
+ * @summary Longest run and fastest full times at the standard distances
+ */
+export const GetRunPRsQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const GetRunPRsResponse = zod.object({
+  "longestRun": zod.union([zod.object({
+  "id": zod.number(),
+  "date": zod.string(),
+  "distanceMiles": zod.number(),
+  "durationSeconds": zod.number().nullable(),
+  "type": zod.string(),
+  "source": zod.enum(['run', 'result']),
+  "sourceId": zod.number()
+}),zod.null()]),
+  "fastestDistances": zod.array(zod.object({
+  "label": zod.string(),
+  "targetMiles": zod.number(),
+  "run": zod.union([zod.object({
+  "id": zod.number(),
+  "date": zod.string(),
+  "distanceMiles": zod.number(),
+  "durationSeconds": zod.number().nullable(),
+  "type": zod.string(),
+  "source": zod.enum(['run', 'result']),
+  "sourceId": zod.number()
+}),zod.null()])
+}))
+})
+
+
+/**
+ * @summary Heaviest sets, estimated one-rep max and logged session volume
+ */
+export const GetLiftPRsQueryParams = zod.object({
+  "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
+})
+
+export const GetLiftPRsResponseItem = zod.object({
+  "exerciseName": zod.string(),
+  "maxWeight": zod.object({
+  "weightLbs": zod.number(),
+  "reps": zod.number(),
+  "date": zod.string(),
+  "sessionId": zod.number().nullable(),
+  "source": zod.enum(['lift', 'result']),
+  "sourceId": zod.number()
+}),
+  "best1RM": zod.object({
+  "weightLbs": zod.number(),
+  "reps": zod.number(),
+  "date": zod.string(),
+  "sessionId": zod.number().nullable(),
+  "source": zod.enum(['lift', 'result']),
+  "sourceId": zod.number()
+}).and(zod.object({
+  "estimated": zod.number()
+})),
+  "maxSessionTonnage": zod.union([zod.object({
+  "tonnage": zod.number(),
+  "date": zod.string(),
+  "sessionId": zod.number(),
+  "source": zod.enum(['lift']),
+  "sourceId": zod.number()
+}),zod.null()])
+})
+export const GetLiftPRsResponse = zod.array(GetLiftPRsResponseItem)
 
 

@@ -12,7 +12,7 @@ function recentActivityLabel(activity: typeof trainingActivitiesTable.$inferSele
   if (["sports", "sauna", "conditioning", "mobility"].includes(activityType)) return name;
   const stats = activityType === "stairmaster" ? stairStats(activity) : [];
   if (!stats.length && Number(distanceMiles) > 0) {
-    stats.push(formatActivityDistance(Number(distanceMiles), activityType, activityDetail));
+    stats.push(formatActivityDistance(Number(distanceMiles), activityType, activityDetail, undefined, activity.distanceUnit));
   }
   if (activityDetail === "ruck" && carriedWeightLbs != null) stats.push(carriedWeightLbs + " lb");
   return [name, ...stats].join(" · ");

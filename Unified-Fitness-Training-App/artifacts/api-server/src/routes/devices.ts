@@ -34,6 +34,8 @@ router.use("/devices", cookieParser(), (req, res, next) => {
 });
 
 router.get("/devices/status", async (req, res) => {
+  const after = z.string().regex(/^\d{1,15}$/).transform(Number).pipe(z.number().max(253402300799999))
+    .optional().parse(req.query.after);
   const rows = await db.select({ provider: connections.provider, status: connections.status,
     lastAttempt: connections.lastAttempt, lastSuccess: connections.lastSuccess,
     nextAttempt: connections.nextAttempt, errorCode: connections.errorCode,
@@ -41,12 +43,24 @@ router.get("/devices/status", async (req, res) => {
   const [stats] = await db.select({
     reviewCount: sql<number>`count(*) filter (where ${receipts.state} = 'review')::int`,
     hasPairs: sql<boolean>`bool_or(${receipts.state} = 'review' and ${receipts.otherId} is not null)`,
-    revision: sql<string>`coalesce(max(${receipts.importedAt})::text, '') || '/' ||
-      count(*) filter (where ${receipts.state} = 'dismissed' and ${receipts.importedAt} is not null)::text`,
+    dismissed: sql<number>`count(*) filter (where ${receipts.state} = 'dismissed' and ${receipts.workoutId} is not null)::int`,
+    latestImportAt: sql<number>`coalesce(extract(epoch from max(${receipts.importedAt})) * 1000, 0)::bigint`.mapWith(Number),
+    // The cursor and its delta come from the same snapshot. An initial status
+    // establishes the cursor silently, without replaying historical records.
+    imported: sql`coalesce(json_agg(json_build_object(
+      'source', case when ${receipts.workoutKind} = 'strength' then 'lift' else ${receipts.workoutKind} end,
+      'sourceId', ${receipts.workoutId},
+      'importedAt', (extract(epoch from ${receipts.importedAt}) * 1000)::bigint
+    ) order by ${receipts.importedAt}) filter (
+      where ${receipts.importedAt} > ${after == null ? null : new Date(after).toISOString()}::timestamptz
+      and ${receipts.state} <> 'dismissed' and ${receipts.workoutId} is not null
+    ), '[]'::json)`,
   }).from(receipts).where(eq(receipts.userId, req.userId));
   // A pair can become stale if one of its workouts is deleted in another tab.
   const items = stats?.hasPairs ? await Promise.all(provider.options.map(p => listDeviceReviews(req.userId, p))) : null;
-  res.json({ connections: rows, reviewCount: items ? items.flat().length : stats?.reviewCount, revision: stats?.revision });
+  const { latestImportAt, dismissed, imported, reviewCount } = stats!;
+  res.json({ connections: rows, reviewCount: items ? items.flat().length : reviewCount,
+    revision: latestImportAt + "/" + dismissed, latestImportAt, imported });
 });
 
 router.get("/devices/:provider/status", async (req, res) => {

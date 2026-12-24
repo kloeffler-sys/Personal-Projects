@@ -21,6 +21,8 @@ import type {
 
 import type {
   CalendarMonth,
+  CreateGoalParams,
+  CreateResultParams,
   Dashboard,
   DashboardSettingsInput,
   ErrorResponse,
@@ -29,10 +31,17 @@ import type {
   ExerciseInput,
   ExerciseUpdate,
   GetCalendarParams,
+  GetLiftPRsParams,
   GetLiftStatsParams,
   GetPreviousLiftSetsParams,
+  GetRunPRsParams,
   GetRunStatsParams,
+  Goal,
+  GoalInput,
+  GoalUpdate,
   HealthStatus,
+  InvalidPerformanceResponse,
+  LiftPR,
   LiftSession,
   LiftSessionDetail,
   LiftSessionInput,
@@ -40,13 +49,22 @@ import type {
   LiftSessionUpdate,
   LiftSet,
   LiftStats,
+  ListGoalsParams,
   ListLiftSessionsParams,
+  ListPerformancesParams,
+  ListResultsParams,
   ListRunsParams,
   ListTrainingActivitiesParams,
+  MissingPerformanceResponse,
   NotificationPreferences,
+  Performance,
+  PerformanceResult,
+  PerformanceResultInput,
+  PerformanceResultUpdate,
   PreviousLiftExercise,
   Run,
   RunInput,
+  RunPRs,
   RunStats,
   RunUpdate,
   SetInput,
@@ -55,7 +73,9 @@ import type {
   TrainingActivityInput,
   TrainingActivityUpdate,
   TrainingProfile,
-  TrainingProfileInput
+  TrainingProfileInput,
+  UpdateGoalParams,
+  UpdateResultParams
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -2352,7 +2372,7 @@ export const getUpdateTrainingActivityUrl = (id: number,) => {
 }
 
 /**
- * Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession. Switching away from StairMaster clears floorsClimbed and stepsClimbed.
+ * Omitted fields keep their saved values. Switching away from Sports clears sportType, sportName and sportSession. Switching away from StairMaster clears floorsClimbed and stepsClimbed. Switching away from Swim clears distanceUnit.
  * @summary Update a timed activity
  */
 export const updateTrainingActivity = async (id: number,
@@ -2713,6 +2733,888 @@ export function useExportLifts<TData = Awaited<ReturnType<typeof exportLifts>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getExportLiftsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListGoalsUrl = (params?: ListGoalsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/goals?${stringifiedParams}` : `/api/goals`
+}
+
+/**
+ * @summary Goals with current best and earliest qualifying performances
+ */
+export const listGoals = async (params?: ListGoalsParams, options?: RequestInit): Promise<Goal[]> => {
+
+  return customFetch<Goal[]>(getListGoalsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListGoalsQueryKey = (params?: ListGoalsParams,) => {
+    return [
+    `/api/goals`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListGoalsQueryOptions = <TData = Awaited<ReturnType<typeof listGoals>>, TError = ErrorType<InvalidPerformanceResponse>>(params?: ListGoalsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listGoals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListGoalsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listGoals>>> = ({ signal }) => listGoals(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listGoals>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListGoalsQueryResult = NonNullable<Awaited<ReturnType<typeof listGoals>>>
+export type ListGoalsQueryError = ErrorType<InvalidPerformanceResponse>
+
+
+/**
+ * @summary Goals with current best and earliest qualifying performances
+ */
+
+export function useListGoals<TData = Awaited<ReturnType<typeof listGoals>>, TError = ErrorType<InvalidPerformanceResponse>>(
+ params?: ListGoalsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listGoals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListGoalsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateGoalUrl = (params?: CreateGoalParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/goals?${stringifiedParams}` : `/api/goals`
+}
+
+/**
+ * @summary Set a goal
+ */
+export const createGoal = async (goalInput: GoalInput,
+    params?: CreateGoalParams, options?: RequestInit): Promise<Goal> => {
+
+  return customFetch<Goal>(getCreateGoalUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(goalInput)
+  }
+);}
+
+
+
+
+
+export const getCreateGoalMutationOptions = <TError = ErrorType<InvalidPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createGoal>>, TError,{data: BodyType<GoalInput>;params?: CreateGoalParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createGoal>>, TError,{data: BodyType<GoalInput>;params?: CreateGoalParams}, TContext> => {
+
+const mutationKey = ['createGoal'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createGoal>>, {data: BodyType<GoalInput>;params?: CreateGoalParams}> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  createGoal(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateGoalMutationResult = NonNullable<Awaited<ReturnType<typeof createGoal>>>
+    export type CreateGoalMutationBody = BodyType<GoalInput>
+    export type CreateGoalMutationError = ErrorType<InvalidPerformanceResponse>
+
+    /**
+ * @summary Set a goal
+ */
+export const useCreateGoal = <TError = ErrorType<InvalidPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createGoal>>, TError,{data: BodyType<GoalInput>;params?: CreateGoalParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createGoal>>,
+        TError,
+        {data: BodyType<GoalInput>;params?: CreateGoalParams},
+        TContext
+      > => {
+      return useMutation(getCreateGoalMutationOptions(options));
+    }
+
+export const getUpdateGoalUrl = (id: number,
+    params?: UpdateGoalParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/goals/${id}?${stringifiedParams}` : `/api/goals/${id}`
+}
+
+/**
+ * @summary Change the target, reps or target date
+ */
+export const updateGoal = async (id: number,
+    goalUpdate: GoalUpdate,
+    params?: UpdateGoalParams, options?: RequestInit): Promise<Goal> => {
+
+  return customFetch<Goal>(getUpdateGoalUrl(id,params),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(goalUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateGoalMutationOptions = <TError = ErrorType<InvalidPerformanceResponse | MissingPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGoal>>, TError,{id: number;data: BodyType<GoalUpdate>;params?: UpdateGoalParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateGoal>>, TError,{id: number;data: BodyType<GoalUpdate>;params?: UpdateGoalParams}, TContext> => {
+
+const mutationKey = ['updateGoal'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateGoal>>, {id: number;data: BodyType<GoalUpdate>;params?: UpdateGoalParams}> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  updateGoal(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateGoalMutationResult = NonNullable<Awaited<ReturnType<typeof updateGoal>>>
+    export type UpdateGoalMutationBody = BodyType<GoalUpdate>
+    export type UpdateGoalMutationError = ErrorType<InvalidPerformanceResponse | MissingPerformanceResponse>
+
+    /**
+ * @summary Change the target, reps or target date
+ */
+export const useUpdateGoal = <TError = ErrorType<InvalidPerformanceResponse | MissingPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGoal>>, TError,{id: number;data: BodyType<GoalUpdate>;params?: UpdateGoalParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateGoal>>,
+        TError,
+        {id: number;data: BodyType<GoalUpdate>;params?: UpdateGoalParams},
+        TContext
+      > => {
+      return useMutation(getUpdateGoalMutationOptions(options));
+    }
+
+export const getDeleteGoalUrl = (id: number,) => {
+
+
+
+
+  return `/api/goals/${id}`
+}
+
+/**
+ * @summary Delete a goal without changing workouts or results
+ */
+export const deleteGoal = async (id: number, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteGoalUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteGoalMutationOptions = <TError = ErrorType<MissingPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteGoal>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteGoal>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteGoal'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteGoal>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteGoal(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteGoalMutationResult = NonNullable<Awaited<ReturnType<typeof deleteGoal>>>
+
+    export type DeleteGoalMutationError = ErrorType<MissingPerformanceResponse>
+
+    /**
+ * @summary Delete a goal without changing workouts or results
+ */
+export const useDeleteGoal = <TError = ErrorType<MissingPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteGoal>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteGoal>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteGoalMutationOptions(options));
+    }
+
+export const getListResultsUrl = (params?: ListResultsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/results?${stringifiedParams}` : `/api/results`
+}
+
+/**
+ * @summary List personal results added by hand
+ */
+export const listResults = async (params?: ListResultsParams, options?: RequestInit): Promise<PerformanceResult[]> => {
+
+  return customFetch<PerformanceResult[]>(getListResultsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListResultsQueryKey = (params?: ListResultsParams,) => {
+    return [
+    `/api/results`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListResultsQueryOptions = <TData = Awaited<ReturnType<typeof listResults>>, TError = ErrorType<InvalidPerformanceResponse>>(params?: ListResultsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listResults>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListResultsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listResults>>> = ({ signal }) => listResults(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listResults>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListResultsQueryResult = NonNullable<Awaited<ReturnType<typeof listResults>>>
+export type ListResultsQueryError = ErrorType<InvalidPerformanceResponse>
+
+
+/**
+ * @summary List personal results added by hand
+ */
+
+export function useListResults<TData = Awaited<ReturnType<typeof listResults>>, TError = ErrorType<InvalidPerformanceResponse>>(
+ params?: ListResultsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listResults>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListResultsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateResultUrl = (params?: CreateResultParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/results?${stringifiedParams}` : `/api/results`
+}
+
+/**
+ * @summary Log a personal result without adding a workout
+ */
+export const createResult = async (performanceResultInput: PerformanceResultInput,
+    params?: CreateResultParams, options?: RequestInit): Promise<PerformanceResult> => {
+
+  return customFetch<PerformanceResult>(getCreateResultUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(performanceResultInput)
+  }
+);}
+
+
+
+
+
+export const getCreateResultMutationOptions = <TError = ErrorType<InvalidPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createResult>>, TError,{data: BodyType<PerformanceResultInput>;params?: CreateResultParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createResult>>, TError,{data: BodyType<PerformanceResultInput>;params?: CreateResultParams}, TContext> => {
+
+const mutationKey = ['createResult'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createResult>>, {data: BodyType<PerformanceResultInput>;params?: CreateResultParams}> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  createResult(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateResultMutationResult = NonNullable<Awaited<ReturnType<typeof createResult>>>
+    export type CreateResultMutationBody = BodyType<PerformanceResultInput>
+    export type CreateResultMutationError = ErrorType<InvalidPerformanceResponse>
+
+    /**
+ * @summary Log a personal result without adding a workout
+ */
+export const useCreateResult = <TError = ErrorType<InvalidPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createResult>>, TError,{data: BodyType<PerformanceResultInput>;params?: CreateResultParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createResult>>,
+        TError,
+        {data: BodyType<PerformanceResultInput>;params?: CreateResultParams},
+        TContext
+      > => {
+      return useMutation(getCreateResultMutationOptions(options));
+    }
+
+export const getUpdateResultUrl = (id: number,
+    params?: UpdateResultParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/results/${id}?${stringifiedParams}` : `/api/results/${id}`
+}
+
+/**
+ * @summary Edit a result added by hand
+ */
+export const updateResult = async (id: number,
+    performanceResultUpdate: PerformanceResultUpdate,
+    params?: UpdateResultParams, options?: RequestInit): Promise<PerformanceResult> => {
+
+  return customFetch<PerformanceResult>(getUpdateResultUrl(id,params),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(performanceResultUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateResultMutationOptions = <TError = ErrorType<InvalidPerformanceResponse | MissingPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResult>>, TError,{id: number;data: BodyType<PerformanceResultUpdate>;params?: UpdateResultParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateResult>>, TError,{id: number;data: BodyType<PerformanceResultUpdate>;params?: UpdateResultParams}, TContext> => {
+
+const mutationKey = ['updateResult'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateResult>>, {id: number;data: BodyType<PerformanceResultUpdate>;params?: UpdateResultParams}> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  updateResult(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateResultMutationResult = NonNullable<Awaited<ReturnType<typeof updateResult>>>
+    export type UpdateResultMutationBody = BodyType<PerformanceResultUpdate>
+    export type UpdateResultMutationError = ErrorType<InvalidPerformanceResponse | MissingPerformanceResponse>
+
+    /**
+ * @summary Edit a result added by hand
+ */
+export const useUpdateResult = <TError = ErrorType<InvalidPerformanceResponse | MissingPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResult>>, TError,{id: number;data: BodyType<PerformanceResultUpdate>;params?: UpdateResultParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateResult>>,
+        TError,
+        {id: number;data: BodyType<PerformanceResultUpdate>;params?: UpdateResultParams},
+        TContext
+      > => {
+      return useMutation(getUpdateResultMutationOptions(options));
+    }
+
+export const getDeleteResultUrl = (id: number,) => {
+
+
+
+
+  return `/api/results/${id}`
+}
+
+/**
+ * @summary Delete a result added by hand
+ */
+export const deleteResult = async (id: number, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteResultUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteResultMutationOptions = <TError = ErrorType<MissingPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteResult>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteResult>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteResult'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteResult>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteResult(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteResultMutationResult = NonNullable<Awaited<ReturnType<typeof deleteResult>>>
+
+    export type DeleteResultMutationError = ErrorType<MissingPerformanceResponse>
+
+    /**
+ * @summary Delete a result added by hand
+ */
+export const useDeleteResult = <TError = ErrorType<MissingPerformanceResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteResult>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteResult>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteResultMutationOptions(options));
+    }
+
+export const getListPerformancesUrl = (params?: ListPerformancesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/prs/performances?${stringifiedParams}` : `/api/prs/performances`
+}
+
+/**
+ * @summary Normalized workouts, sets and manual results for matching records
+ */
+export const listPerformances = async (params?: ListPerformancesParams, options?: RequestInit): Promise<Performance[]> => {
+
+  return customFetch<Performance[]>(getListPerformancesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPerformancesQueryKey = (params?: ListPerformancesParams,) => {
+    return [
+    `/api/prs/performances`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPerformancesQueryOptions = <TData = Awaited<ReturnType<typeof listPerformances>>, TError = ErrorType<InvalidPerformanceResponse>>(params?: ListPerformancesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPerformances>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPerformancesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPerformances>>> = ({ signal }) => listPerformances(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPerformances>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPerformancesQueryResult = NonNullable<Awaited<ReturnType<typeof listPerformances>>>
+export type ListPerformancesQueryError = ErrorType<InvalidPerformanceResponse>
+
+
+/**
+ * @summary Normalized workouts, sets and manual results for matching records
+ */
+
+export function useListPerformances<TData = Awaited<ReturnType<typeof listPerformances>>, TError = ErrorType<InvalidPerformanceResponse>>(
+ params?: ListPerformancesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPerformances>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPerformancesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetRunPRsUrl = (params?: GetRunPRsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/prs/runs?${stringifiedParams}` : `/api/prs/runs`
+}
+
+/**
+ * @summary Longest run and fastest full times at the standard distances
+ */
+export const getRunPRs = async (params?: GetRunPRsParams, options?: RequestInit): Promise<RunPRs> => {
+
+  return customFetch<RunPRs>(getGetRunPRsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRunPRsQueryKey = (params?: GetRunPRsParams,) => {
+    return [
+    `/api/prs/runs`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetRunPRsQueryOptions = <TData = Awaited<ReturnType<typeof getRunPRs>>, TError = ErrorType<InvalidPerformanceResponse>>(params?: GetRunPRsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRunPRs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunPRsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunPRs>>> = ({ signal }) => getRunPRs(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunPRs>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetRunPRsQueryResult = NonNullable<Awaited<ReturnType<typeof getRunPRs>>>
+export type GetRunPRsQueryError = ErrorType<InvalidPerformanceResponse>
+
+
+/**
+ * @summary Longest run and fastest full times at the standard distances
+ */
+
+export function useGetRunPRs<TData = Awaited<ReturnType<typeof getRunPRs>>, TError = ErrorType<InvalidPerformanceResponse>>(
+ params?: GetRunPRsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRunPRs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetRunPRsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetLiftPRsUrl = (params?: GetLiftPRsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/prs/lifts?${stringifiedParams}` : `/api/prs/lifts`
+}
+
+/**
+ * @summary Heaviest sets, estimated one-rep max and logged session volume
+ */
+export const getLiftPRs = async (params?: GetLiftPRsParams, options?: RequestInit): Promise<LiftPR[]> => {
+
+  return customFetch<LiftPR[]>(getGetLiftPRsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLiftPRsQueryKey = (params?: GetLiftPRsParams,) => {
+    return [
+    `/api/prs/lifts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetLiftPRsQueryOptions = <TData = Awaited<ReturnType<typeof getLiftPRs>>, TError = ErrorType<InvalidPerformanceResponse>>(params?: GetLiftPRsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getLiftPRs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLiftPRsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLiftPRs>>> = ({ signal }) => getLiftPRs(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLiftPRs>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetLiftPRsQueryResult = NonNullable<Awaited<ReturnType<typeof getLiftPRs>>>
+export type GetLiftPRsQueryError = ErrorType<InvalidPerformanceResponse>
+
+
+/**
+ * @summary Heaviest sets, estimated one-rep max and logged session volume
+ */
+
+export function useGetLiftPRs<TData = Awaited<ReturnType<typeof getLiftPRs>>, TError = ErrorType<InvalidPerformanceResponse>>(
+ params?: GetLiftPRsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getLiftPRs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetLiftPRsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

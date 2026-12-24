@@ -8,6 +8,7 @@
 import type { ActivityDetail } from './activityDetail';
 import type { SportSession } from './sportSession';
 import type { SportType } from './sportType';
+import type { SwimDistanceUnit } from './swimDistanceUnit';
 import type { TrainingActivityInputActivityType } from './trainingActivityInputActivityType';
 
 export interface TrainingActivityInput {
@@ -23,6 +24,7 @@ export interface TrainingActivityInput {
   date: string;
   activityType: TrainingActivityInputActivityType;
   activityDetail?: ActivityDetail | null;
+  distanceUnit?: SwimDistanceUnit | null;
   /**
      * Only stored for a ruck.
      * @minimum 0.1

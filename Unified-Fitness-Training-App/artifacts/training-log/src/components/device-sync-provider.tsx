@@ -1,11 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useLocation, useSearch } from "wouter"
 import { ChevronRight, Watch } from "lucide-react"
 import type { DeviceProvider } from "@workspace/devices"
 import { useToast } from "@/hooks/use-toast"
 import { reviewQuery, statusQuery, syncWatch } from "@/lib/device-api"
-import { connectedAppsPath, deferWatchRefresh, deviceNotice, syncToast, syncWait, type Connection, type DeviceStatus } from "@/lib/device-status"
+import { connectedAppsPath, deferWatchRefresh, deviceNotice, newWatchEntries, syncToast, syncWait, type Connection, type DeviceStatus } from "@/lib/device-status"
+import { checkReached } from "@/lib/goal-notice"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { useWorkout } from "@/workout/context"
 
@@ -35,20 +36,25 @@ export function DeviceSyncProvider({ children }: { children: ReactNode }) {
   const defer = deferWatchRefresh(path, useSearch(), !!workout)
   const quiet = useRef(defer)
   const mounted = useRef(false)
-  const revision = useRef<string | undefined>(undefined)
+  const applied = useRef<DeviceStatus | undefined>(undefined)
+  const query = useMemo(() => statusQuery(() => applied.current?.latestImportAt), [])
   const checking = useRef(new Set<DeviceProvider>())
   const [syncing, setSyncing] = useState<DeviceProvider[]>([])
   const { data: status, isError, refetch } = useQuery({
-    ...statusQuery, refetchInterval: 60_000, refetchOnWindowFocus: false, refetchIntervalInBackground: false,
+    ...query, refetchInterval: 60_000, refetchOnWindowFocus: false, refetchIntervalInBackground: false,
   })
 
   useLayoutEffect(() => { quiet.current = defer }, [defer])
   useEffect(() => {
     if (!status) return
-    if (revision.current === undefined) revision.current = status.revision
-    if (!defer && revision.current !== status.revision) {
-      revision.current = status.revision
+    const previous = applied.current
+    if (!previous) applied.current = status
+    else if (!defer && previous.revision !== status.revision) {
+      // Sync, manual watch imports and resolved reviews all refresh this status.
+      // Advance only after an active workout/editor has released the log.
+      applied.current = status
       invalidateTraining(client)
+      checkReached(client, ...newWatchEntries(previous, status))
     }
   }, [client, status, defer])
 
@@ -83,7 +89,7 @@ export function DeviceSyncProvider({ children }: { children: ReactNode }) {
       if (document.hidden || !navigator.onLine) return
       try {
         // Focus and visibilitychange often arrive together. Share their status request.
-        const current = await client.fetchQuery({ ...statusQuery, staleTime: 1_000 })
+        const current = await client.fetchQuery({ ...query, staleTime: 1_000 })
         if (mounted.current && !document.hidden) await sync(current.connections, true)
       } catch {
         // Background checks are silent. Settings shows the connection status and retry action.
@@ -99,7 +105,7 @@ export function DeviceSyncProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", foreground)
       window.removeEventListener("online", foreground)
     }
-  }, [client, sync])
+  }, [client, query, sync])
 
   return <SyncContext.Provider value={{ status, failed: isError, syncing, refresh: refetch, syncNow: c => sync([c], false) }}>
     {children}

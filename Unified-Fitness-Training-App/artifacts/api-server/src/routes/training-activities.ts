@@ -23,7 +23,7 @@ function ownedActivity(userId: number, id: number) {
 // Validate these fields after resolving the activity type. A partial edit may
 // omit the type, and switching activities must discard even stale inputs.
 const detailFields = {
-  activityDetail: true, carriedWeightLbs: true,
+  activityDetail: true, carriedWeightLbs: true, distanceUnit: true,
   sportType: true, sportName: true, sportSession: true, floorsClimbed: true, stepsClimbed: true,
 } as const;
 const detailBody = CreateTrainingActivityBody.pick(detailFields);
@@ -39,6 +39,7 @@ function activityDetails(activityType: string, input: Record<string, unknown>, s
   // Undefined keeps the stored value on PATCH. Explicit null clears it.
   const {
     activityDetail = saved?.activityType === activityType ? saved.activityDetail : null,
+    distanceUnit = saved?.distanceUnit,
     carriedWeightLbs = saved?.carriedWeightLbs,
     sportType = saved?.sportType, sportName = saved?.sportName, sportSession = saved?.sportSession,
     floorsClimbed = saved?.floorsClimbed, stepsClimbed = saved?.stepsClimbed,
@@ -52,6 +53,7 @@ function activityDetails(activityType: string, input: Record<string, unknown>, s
   const name = typeof sportName === "string" ? sportName.trim() || null : sportName;
   const result = detailBody.safeParse({
     activityDetail,
+    distanceUnit: activityType === "swimming" ? distanceUnit ?? null : null,
     carriedWeightLbs: activityDetail === "ruck" ? carriedWeightLbs ?? null : null,
     sportType: sports ? sportType : null,
     sportName: sports && sportType === "other" ? name ?? null : null,
@@ -70,6 +72,7 @@ function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect
     date: activity.date,
     activityType: activity.activityType,
     activityDetail: activity.activityDetail,
+    distanceUnit: activity.distanceUnit,
     carriedWeightLbs: activity.carriedWeightLbs,
     sportType: activity.sportType,
     sportName: activity.sportName,

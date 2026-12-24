@@ -433,3 +433,22 @@ Today, Calendar and Plans can expand a workout to show sets, reps and weights. S
 | Scheduled day | ![Scheduled day in dark mode](docs/screenshots/schedule-templates/day-dark.png) | ![Scheduled day in light mode](docs/screenshots/schedule-templates/day-light.png) |
 | Today | ![Today in dark mode](docs/screenshots/schedule-templates/today-dark.png) | ![Today in light mode](docs/screenshots/schedule-templates/today-light.png) |
 | Start preview | ![Start preview in dark mode](docs/screenshots/schedule-templates/preview-dark.png) | ![Start preview in light mode](docs/screenshots/schedule-templates/preview-light.png) |
+
+## December 23, 2026 · Set goals and log personal bests in PRs
+
+PRs & Goals compares open targets across activities, shows pace and the remaining gap, and records the first date a qualifying effort reached the target. One shared matcher handles records, actual lift sets, bodyweight reps, full times and sport-specific distances. Runs more than 1% short no longer qualify, so an older PR may change. A hand-entered effort can set a record without adding a workout or changing training volume. Saved workouts, edits, imports and results check for reached goals.
+
+Swims retain the chosen pool unit, including through edits, repeats and the timer. Imports keep five decimal places in miles. Older swims and drafts keep miles. Back up and apply `0013_goals.sql` before starting the updated app.
+
+### Verification
+
+- Ran a frozen install, production build, tests in Chicago, UTC and Auckland, and the isolated PostgreSQL suite. Covered migration replay, ownership, invalid measures, day boundaries, import matches, and the separation of results from training data.
+- Tested with synthetic accounts in Chrome and WebKit in both themes at phone and desktop widths. A 21:30 run showed 1:30 remaining, 19:50 triggered the toast, and deleting the faster run reopened the goal. A 22-mile hand result appeared in Records.
+- Checked a 205 × 5 set against a 225 lb goal, then a qualifying 225 × 1. Checked a 400 m swim in 6:20 against a 6:00 target, conversion to yards and the timer. Inspected long names, the empty Run list and a short viewport.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Goals | ![Goals in dark mode](docs/screenshots/goals/goals-dark.png) | ![Goals in light mode](docs/screenshots/goals/goals-light.png) |
+| Add goal | ![Add goal in dark mode](docs/screenshots/goals/form-dark.png) | ![Add goal in light mode](docs/screenshots/goals/form-light.png) |
+| Reached | ![Reached in dark mode](docs/screenshots/goals/reached-dark.png) | ![Reached in light mode](docs/screenshots/goals/reached-light.png) |
+| Empty Run | ![Empty Run in dark mode](docs/screenshots/goals/empty-dark.png) | ![Empty Run in light mode](docs/screenshots/goals/empty-light.png) |

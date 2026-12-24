@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { importId, logEntry, reviewSessions } from "@workspace/devices";
+import { testImportedSwims } from "./swim-units.mjs";
 
 // Called only by active-workouts.test.mjs on its throwaway PostgreSQL database.
 export async function testDeviceLog(t, { pool, api }) {
@@ -31,6 +32,7 @@ export async function testDeviceLog(t, { pool, api }) {
     (await query("INSERT INTO runs(user_id,date,duration_seconds,distance_miles) VALUES ($1,$2,$3,$4) RETURNING id",
       user, date(day), duration, miles))[0].id;
   try {
+    await testImportedSwims(t, { query, me, log, date, save });
     await t.test("watch imports keep edits, remember deletion, and do not repeat a manual or file import", async () => {
       const recorded = log(1);
       assert.equal(await save(recorded), "imported");
@@ -50,6 +52,8 @@ export async function testDeviceLog(t, { pool, api }) {
       await query("INSERT INTO runs(user_id,client_session_id,date,duration_seconds,distance_miles,notes) VALUES($1,$2,$3,$4,4,$5)",
         me, body.clientSessionId, date(4), body.durationSeconds, body.notes);
       assert.equal(await save(device), "existing");
+      const [receipt] = await query("SELECT imported_at FROM device_activities WHERE user_id=$1 AND activity_key=$2", me, device.sourceId);
+      assert.equal(receipt.imported_at, null, "A prior file import is not a new goal achievement");
       assert.equal((await runs(3)).length, 0);
       assert.equal(Number((await runs(4))[0].distance_miles), 4);
       const manual = log(5);

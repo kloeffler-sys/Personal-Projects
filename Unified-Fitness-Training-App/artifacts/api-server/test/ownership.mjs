@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { testSwimUnits } from "./swim-units.mjs";
 import { activityDetails, metersToMiles, milesToMeters } from "../../../lib/planning/src/index.ts";
 
 // Run inside the disposable Postgres suite. A has existing data, B is a fresh
@@ -212,6 +213,201 @@ export async function testOwnership(t, { a, b }) {
       await request(b, path, "DELETE", undefined, 204);
     }
     for (const path of addresses) assert.deepEqual(await request(b, path), []);
+  });
+
+  await t.test("goals, manual results and records", async t => {
+    const today = "2025-03-15";
+    const onDay = (path, day = today) => path + "?today=" + day;
+    const read = (path, day) => request(b, onDay(path, day));
+    const create = (path, body) => post(b, onDay(path), { ...body, userId: first.id });
+    const edit = (path, body, status = 200) => request(b, onDay(path), "PATCH", body, status);
+    const remove = path => request(b, path, "DELETE", undefined, 204);
+    const fiveK = { sport: "run", metric: "time", distanceMeters: 5000 };
+    const bench = { sport: "strength", metric: "weight", exerciseName: "Bench Press", reps: 1 };
+    const floors = { sport: "stairmaster", metric: "floors" };
+    const goal = async id => (await read("goals")).find(g => g.id === id);
+    const fastest = async () => (await read("prs/runs")).fastestDistances.find(item => item.label === "5K").run;
+
+    await t.test("invalid measures, dates and values fail before writing and partial edits validate merged fields", async () => {
+      for (const path of ["goals", "results", "prs/runs", "prs/lifts", "prs/performances"]) {
+        await request(b, onDay(path, "2025-02-29"), "GET", undefined, 400);
+      }
+      for (const [measure, value] of [
+        [fiveK, 0], [fiveK, -1], [fiveK, 360000], [fiveK, 1234.567],
+        [{ ...fiveK, distanceMeters: 0 }, 10], [{ ...fiveK, distanceMeters: 5000.001 }, 10],
+        [{ ...fiveK, distanceMeters: 100000000 }, 10], [{ ...fiveK, activityDetail: "ruck" }, 10],
+        [{ sport: "sauna", metric: "duration" }, 20], [{ sport: "cycling", metric: "duration" }, 360000],
+        [floors, 0], [floors, 1.5], [{ ...floors, metric: "steps" }, 2.5],
+        [{ ...bench, reps: 1001 }, 1], [{ ...bench, reps: 0 }, 1], [{ ...bench, reps: 2.5 }, 1],
+        [{ ...bench, exerciseName: " " }, 0], [bench, -1], [bench, 1000000000], [bench, 1.2345],
+      ]) {
+        await request(b, onDay("goals"), "POST", { ...measure, targetValue: value }, 400);
+        await request(b, onDay("results"), "POST", { ...measure, value, date: today }, 400);
+      }
+      for (const targetDate of ["2025-02-29", "2025-03-14"]) {
+        await request(b, onDay("goals"), "POST", { ...fiveK, targetValue: 1200, targetDate }, 400);
+      }
+      for (const date of ["0000-01-01", "2025-02-29", "2025-03-16"]) {
+        await request(b, onDay("results"), "POST", { ...fiveK, value: 1100, date }, 400);
+      }
+      assert.deepEqual(await read("goals"), []);
+      assert.deepEqual(await read("results"), []);
+      const g = await create("goals", { ...bench, targetValue: 0, reps: 1000, targetDate: today });
+      const r = await create("results", { ...fiveK, value: 359999.99, date: today });
+      assert.equal(g.targetValue, 0);
+      assert.equal(r.value, 359999.99);
+      for (const changes of [{}, { sport: "cycling" }, { exerciseName: "Row" }, { distanceMeters: 1 },
+        { reps: 0 }, { reps: null }, { reps: 1.5 }, { targetDate: "2025-03-14" }, { targetValue: -1 }]) {
+        await edit("goals/" + g.id, changes, 400);
+      }
+      for (const changes of [{}, { value: 0 }, { value: 1200.001 }, { date: "2025-03-16" },
+        { distanceMeters: null }, { notes: "x".repeat(2001) }, { reps: 1 }]) {
+        await edit("results/" + r.id, changes, 400);
+      }
+      assert.deepEqual(await goal(g.id), g);
+      assert.deepEqual(await read("results"), [r]);
+      const updated = await edit("goals/" + g.id, { reps: 5, targetValue: 205.125, targetDate: null });
+      assert.deepEqual([updated.reps, updated.targetValue, updated.targetDate], [5, 205.125, null]);
+      const changed = await edit("results/" + r.id, { ...bench, reps: 5, value: 205.125 });
+      assert.equal(changed.distanceMeters, null);
+      assert.equal((await goal(g.id)).reached.sourceId, r.id);
+      await remove("results/" + r.id);
+      await remove("goals/" + g.id);
+    });
+
+    await t.test("a manual record affects only the owner's PRs and goals, leaving every workout report intact", async () => {
+      const reports = ["dashboard", "calendar?year=2025&month=3", "stats/runs", "stats/lifts", ...addresses,
+        "export/runs", "export/lifts", "exercise-names", "plans"];
+      const snapshot = () => Promise.all(reports.map(path => request(b, path)));
+      const initial = await snapshot();
+      const distance = { sport: "run", metric: "distance" };
+      const g = await create("goals", { ...distance, targetValue: 32186.88 });
+      assert.equal(g.best, null);
+      assert.equal(g.reached, null);
+      const r = await create("results", { ...distance, value: 35405.568, date: today, notes: "  Long run  " });
+      assert.equal(r.notes, "Long run");
+      assert.equal("userId" in g || "userId" in r, false);
+      const best = { source: "result", sourceId: r.id, value: r.value, date: today };
+      assert.deepEqual((await goal(g.id)).reached, best);
+      assert.deepEqual((await goal(g.id)).best, best);
+      assert.deepEqual((await read("goals", "2025-03-14"))[0].best, null);
+      assert.deepEqual(await read("results", "2025-03-14"), []);
+      const records = await read("prs/runs");
+      assert.equal(records.fastestDistances.length, 6);
+      assert.ok(records.fastestDistances.every(record => record.run === null));
+      assert.deepEqual(records.longestRun, { source: "result", sourceId: r.id, id: r.id, date: today,
+        distanceMiles: 22, durationSeconds: null, type: "Added by hand" });
+      assert.deepEqual(await snapshot(), initial);
+      assert.deepEqual(await request(a, "goals?userId=" + second.id), []);
+      assert.deepEqual(await request(a, "results?userId=" + second.id), []);
+      assert.ok(!(await request(a, "prs/performances")).some(row => row.source === "result" && row.sourceId === r.id));
+      for (const [path, patch] of [["goals/" + g.id, { targetValue: 1 }], ["results/" + r.id, { value: 1 }]]) {
+        await request(a, path, "PATCH", patch, 404);
+        await request(a, path, "DELETE", undefined, 404);
+      }
+      assert.deepEqual(await read("results"), [r]);
+      const edited = await edit("results/" + r.id, { value: 30000, notes: null });
+      assert.equal(edited.notes, null);
+      assert.equal((await goal(g.id)).reached, null);
+      await remove("goals/" + g.id);
+      assert.deepEqual(await read("results"), [edited]);
+      await remove("results/" + r.id);
+      assert.deepEqual(await read("goals"), []);
+      assert.equal((await read("prs/runs")).longestRun, null);
+    });
+
+    await t.test("5K records and goals agree on distance, future dates, edited workouts and the earliest qualifying day", async () => {
+      const g = await create("goals", { ...fiveK, targetValue: 1200 });
+      const run = (date, distanceMiles, durationSeconds) => post(b, "runs", { date, distanceMiles, durationSeconds, type: "Race" });
+      const short = await run("2025-03-10", 3.07, 1000);
+      const future = await run("2025-03-16", 3.1, 900);
+      assert.equal(await fastest(), null);
+      assert.equal((await goal(g.id)).best, null);
+      const slow = await run("2025-03-11", 3.08, 1290);
+      const race = await run(today, 3.1, 1190);
+      assert.deepEqual((await goal(g.id)).reached, { source: "run", sourceId: race.id, date: today, value: 1190 });
+      assert.equal((await fastest()).sourceId, race.id);
+      const path = "runs/" + race.id;
+      const edited = await edit(path, { updatedAt: race.updatedAt, durationSeconds: 1220 });
+      assert.equal((await goal(g.id)).reached, null);
+      await edit(path, { updatedAt: edited.updatedAt, durationSeconds: 1190 });
+      const earlier = await create("results", { ...fiveK, value: 1195.12, date: "2025-03-12" });
+      assert.equal((await goal(g.id)).best.sourceId, race.id);
+      assert.deepEqual((await goal(g.id)).reached, { source: "result", sourceId: earlier.id, date: earlier.date, value: 1195.12 });
+      await remove(path);
+      assert.equal((await fastest()).source, "result");
+      assert.equal((await fastest()).durationSeconds, 1195.12);
+      await remove("results/" + earlier.id);
+      assert.equal((await goal(g.id)).reached, null);
+      assert.equal((await goal(g.id)).best.value, 1290);
+      assert.equal((await fastest()).id, slow.id);
+      const long = await run(today, 5.2, 2400);
+      const distance = await create("goals", { sport: "run", metric: "distance", targetValue: 8368.589 });
+      assert.equal(distance.reached.sourceId, long.id);
+      assert.equal((await fastest()).id, slow.id);
+      await remove("goals/" + distance.id);
+      await remove("goals/" + g.id);
+      for (const r of [short, future, slow, long]) await remove("runs/" + r.id);
+    });
+
+    await t.test("lift spelling, rep targets and manual records leave estimated strength and session volume separate", async () => {
+      const g = await create("goals", { ...bench, targetValue: 225 });
+      const workout = await post(b, "lift-sessions", {
+        date: "2025-03-10", exercises: [{ exerciseName: "Bench   press", sets: [{ weightLbs: 205, reps: 5 }] }],
+      });
+      assert.equal((await goal(g.id)).best.value, 205);
+      assert.equal((await goal(g.id)).reached, null);
+      const manual = await create("results", { ...bench, exerciseName: "BENCH PRESS", value: 225, reps: 3, date: today });
+      assert.equal((await goal(g.id)).reached.sourceId, manual.id);
+      const edited = await edit("goals/" + g.id, { reps: 5 });
+      assert.equal(edited.best.value, 205);
+      assert.equal(edited.reached, null);
+      const prs = await read("prs/lifts");
+      assert.equal(prs.length, 1);
+      assert.equal(prs[0].exerciseName, "BENCH PRESS");
+      for (const record of [prs[0].maxWeight, prs[0].best1RM]) {
+        assert.equal(record.source, "result");
+        assert.equal(record.sourceId, manual.id);
+        assert.equal(record.sessionId, null);
+      }
+      assert.equal(prs[0].maxSessionTonnage.sessionId, workout.id);
+      assert.equal(prs[0].maxSessionTonnage.tonnage, 1025);
+      await remove("lift-sessions/" + workout.id);
+      assert.equal((await read("prs/lifts"))[0].maxSessionTonnage, null);
+      await edit("results/" + manual.id, { value: 0, reps: 20 });
+      const bodyweight = await edit("goals/" + g.id, { reps: 20, targetValue: 0 });
+      assert.equal(bodyweight.reached.value, 20);
+      await remove("results/" + manual.id);
+      await remove("goals/" + g.id);
+    });
+
+    await t.test("activity performances retain swim units, stair counts, ruck details and duration fallback", async () => {
+      const timed = { sport: "swimming", metric: "time", distanceMeters: 400 };
+      const ruck = { sport: "hiking", metric: "carried_weight", activityDetail: "ruck" };
+      const goals = await Promise.all([[timed, 360], [floors, 60], [ruck, 30]].map(([m, targetValue]) =>
+        create("goals", { ...m, targetValue })));
+      const log = (activityType, details) => post(b, "training-activities", { activityType, date: today, durationMinutes: 25, ...details });
+      const swim = await log("swimming", { durationSeconds: 380, distanceMiles: metersToMiles(400), distanceUnit: "m" });
+      const climb = await log("stairmaster", { floorsClimbed: 65, stepsClimbed: 1300 });
+      const hike = await log("hiking", { activityDetail: "ruck", carriedWeightLbs: 35 });
+      const records = await read("prs/performances");
+      const entry = id => records.find(p => p.source === "activity" && p.sourceId === id);
+      assert.equal(entry(swim.id).distanceMeters, 400);
+      assert.equal(entry(swim.id).distanceUnit, "m");
+      assert.equal(entry(climb.id).duration, 1500);
+      assert.equal(entry(climb.id).steps, 1300);
+      assert.equal(entry(hike.id).carried_weight, 35);
+      const [swimGoal, climbGoal, ruckGoal] = await Promise.all(goals.map(g => goal(g.id)));
+      assert.equal(swimGoal.best.value, 380);
+      assert.equal(swimGoal.reached, null);
+      assert.equal(climbGoal.reached.sourceId, climb.id);
+      assert.equal(ruckGoal.reached.sourceId, hike.id);
+      const added = await create("results", { ...timed, date: today, value: 350 });
+      assert.equal((await goal(swimGoal.id)).reached.sourceId, added.id);
+      await remove("results/" + added.id);
+      for (const activity of [swim, climb, hike]) await remove("training-activities/" + activity.id);
+      for (const g of goals) await remove("goals/" + g.id);
+    });
   });
 
   await t.test("templates and their exercises are readable and replaceable only by their owner", async () => {
@@ -587,4 +783,5 @@ export async function testOwnership(t, { a, b }) {
     await request(b, link, "DELETE", undefined, 204);
     assert.equal((await patch(walk, { activityType: "rowing" })).activityDetail, null);
   });
+  await testSwimUnits(t, { request, post, create, patch, recent, onCalendar, date, b });
 }

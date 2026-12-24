@@ -20,7 +20,12 @@ function totals(items: HistoryItem[]) {
   const time = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map((value, index) => value ? value + [" h", " min", " s"][index] : "").filter(Boolean)
   if (time.length) parts.push(time.join(" "))
-  if (miles > 0) parts.push(Number(miles.toFixed(3)) + " mi")
+  if (miles > 0) {
+    const single = items.length === 1 ? items[0] : undefined
+    parts.push(single?.distanceUnit
+      ? formatActivityDistance(miles, single.sport, single.activityDetail, undefined, single.distanceUnit)
+      : Number(miles.toFixed(3)) + " mi")
+  }
   if (meterActivityMiles > 0) parts.push(formatActivityDistance(meterActivityMiles, "rowing"))
   if (items.some(item => item.kind === "lift")) parts.push(formatTonnage(tonnage))
   return parts.join(" · ")
