@@ -100,6 +100,19 @@ Check each completed set. Only checked sets contribute to progress, volume and t
 
 The browser saves a draft for the signed-in athlete as you edit. If your session expires, sign back into the same account to resume. Signing out or switching athletes removes the draft on this device. Return from the banner on another screen or reopen the same site in the same browser profile. A running timer includes time away. A paused timer stays paused. If saving fails, keep the draft and retry. Clearing site data removes the draft. A server connection is required to save to history.
 
+### Say a set
+
+During a strength workout, tap **Say a set**. Type or use your keyboard’s microphone. Check the exercise, row and numbers in the preview, then tap **Log set** or press Return. Use **Undo** to restore the original rows before changing another set or exercise. UFT reads the text on your device and never records audio.
+
+| Try saying or typing | What it does |
+| --- | --- |
+| “bench 185 for 5 RPE 8”, “5 reps at 185”, “185 pounds 5 reps” or “185 x 5” | Fills the first unchecked set. The exercise and RPE are optional. |
+| “3 sets of 5 at 185” or “3 by 5 at 185” | Checks three sets. You can log up to ten at once. |
+| “pull-ups bodyweight 12 reps” or “bodyweight for 12” | Logs 12 reps at 0 lb. |
+| “8 reps”, “done” or “same again” | Uses the row’s weight, checks its existing numbers, or repeats the last set’s weight and reps. |
+
+You can use number words like “one eighty five” or “fifty two point five”. Without a name, start on the last exercise you checked or the first one in the workout. Pick a match if there are several. Confirm a new exercise with **Add and log**. Use pounds and include the weight for “5 x 5”. If the app can’t tell which number is which, your text stays available to correct.
+
 ## Settings and profile
 
 Open [Settings](http://127.0.0.1:5173/settings) from the sidebar or use the gear above the dashboard on a phone. Each section has its own link.

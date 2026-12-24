@@ -34,6 +34,7 @@ import { caption, dialogStyle, panel, selectStyle, SportIcon } from "./shared"
 import { Stopwatch, useElapsed } from "./store"
 import { useWorkout } from "./context"
 import { StrengthLog } from "./strength"
+import { SayASet } from "./say-a-set"
 
 type Props = { workout: Workout; update: (next: Workout) => void }
 
@@ -194,6 +195,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
             className="h-1.5 overflow-hidden rounded-full bg-border">
             <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${planned ? completed * 100 / planned : 0}%` }} />
           </div>
+          <SayASet key={workout.id} workout={workout} update={update} />
         </div>}
       </div>
     </header>
