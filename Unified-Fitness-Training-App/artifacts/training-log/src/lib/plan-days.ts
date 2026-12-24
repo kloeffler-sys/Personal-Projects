@@ -131,8 +131,14 @@ function runTitle(type: NonNullable<PlanSession["runType"]>) {
   return type === "Long Run" ? "Long run" : type + " run"
 }
 
-function defaultTitle(session: PlanSession) {
-  return session.title === sportNames[session.sport] ||
+function workoutName(name: string) {
+  return name.trim().slice(0, 150) || "Strength"
+}
+
+function defaultTitle(session: PlanSession, attachedName?: string) {
+  return (session.sport === "strength" && session.templateId != null && attachedName != null &&
+      session.title === workoutName(attachedName)) ||
+    session.title === sportNames[session.sport] ||
     session.title === activityLabel(session.sport, session) ||
     (session.sport === "run" && session.runType && session.title === runTitle(session.runType))
 }
@@ -159,9 +165,20 @@ export function changeRunType(session: PlanSession, runType: NonNullable<PlanSes
   return { ...session, runType, title }
 }
 
-export function changeSessionSport(session: PlanSession, sport: Sport, nameEdited = false) {
-  const title = !nameEdited && defaultTitle(session) ? sportNames[sport] : session.title
+export function chooseWorkout(session: PlanSession, template: { id: number; name: string } | null,
+  nameEdited = false, attachedName?: string): PlanSession {
+  if (session.sport !== "strength") return session
+  const next = { ...session }
+  if (!nameEdited && defaultTitle(session, attachedName)) next.title = workoutName(template?.name ?? "")
+  if (template) next.templateId = template.id
+  else delete next.templateId
+  return next
+}
+
+export function changeSessionSport(session: PlanSession, sport: Sport, nameEdited = false, attachedName?: string) {
+  const title = !nameEdited && defaultTitle(session, attachedName) ? sportNames[sport] : session.title
   const next = { ...session, sport, title }
+  if (sport !== "strength") delete next.templateId
   if (sport !== session.sport) delete next.activityDetail
   if (sport === "run") next.runType ??= "Easy"
   else {

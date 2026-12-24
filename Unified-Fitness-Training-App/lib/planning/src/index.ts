@@ -136,11 +136,14 @@ export function sportsLabel({ sportType, sportName, sportSession }: SportsDetail
   return sportSession ? name + " " + sportSession : name
 }
 
+export const workoutTemplateUnavailable = "A workout template you picked is no longer available. Choose another."
+
 export const sessionFields = z.object({
   id: z.string().uuid(),
   date: dateSchema,
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   sport: z.enum(workoutTypes),
+  templateId: z.number().int().positive().max(2147483647).optional(),
   activityDetail: activityDetailSchema.optional(),
   sportType: sportTypeSchema.optional(),
   sportName: z.string().trim().min(1).max(40).optional(),
@@ -173,6 +176,7 @@ export const sessionSchema = sessionFields
     message: "This activity does not track distance.", path: ["distanceMiles"],
   })
   .transform((session): PlanSession => {
+    if (session.sport !== "strength") delete session.templateId
     if (session.sport !== "run") {
       // Zod has already cloned the input. Keep stale run settings out of stored plans.
       delete session.runType

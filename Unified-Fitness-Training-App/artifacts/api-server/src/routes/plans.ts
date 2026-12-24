@@ -1,11 +1,11 @@
 import { Router, type IRouter } from "express";
 import { and, eq, desc, asc, inArray } from "drizzle-orm";
 import { withOutcomes } from "./plan-links";
-import { db, trainingPlansTable, trainingPlanPhasesTable, planSessionLinksTable as links } from "@workspace/db";
+import { db, trainingPlansTable, trainingPlanPhasesTable, planSessionLinksTable as links, workoutTemplatesTable } from "@workspace/db";
 import { isDeepStrictEqual } from "node:util";
 import {
   addDays, compareSessions, dateSchema, legacyFromTargets, outlineError, programmingSchema,
-  programmingWindow, targetsFromLegacy, volumeTargetsSchema, weeksBetween, type VolumeTarget,
+  programmingWindow, targetsFromLegacy, volumeTargetsSchema, weeksBetween, workoutTemplateUnavailable, type VolumeTarget,
 } from "@workspace/planning";
 import { z } from "zod";
 
@@ -319,6 +319,9 @@ async function savePlan(userId: number, body: unknown, id?: number) {
         schedule.restDays = [...next].sort();
       }
       const before = new Map(existing?.programming.sessions.map(s => [s.id.toLowerCase(), s]));
+      // Once attached, a template can be deleted without blocking saves or copies within this plan.
+      const attached = new Set(existing?.programming.sessions.map(s => s.templateId));
+      const newTemplateIds = new Set<number>();
       const changedSports: string[] = [];
       for (const session of schedule.sessions) {
         const previous = before.get(session.id.toLowerCase());
@@ -330,10 +333,17 @@ async function savePlan(userId: number, body: unknown, id?: number) {
           return { error: "Only sessions in the selected programming window can change.", status: 400 };
         }
         if (previous && previous.sport !== session.sport) changedSports.push(session.id);
+        if (session.templateId !== undefined && !attached.has(session.templateId)) newTemplateIds.add(session.templateId);
         before.delete(session.id.toLowerCase());
       }
       if ([...before.values()].some(s => !window.contains(s.date))) {
         return { error: "Keep previously saved sessions outside this window.", status: 400 };
+      }
+      if (newTemplateIds.size) {
+        const owned = await tx.select({ id: workoutTemplatesTable.id }).from(workoutTemplatesTable).where(and(
+          eq(workoutTemplatesTable.userId, userId), inArray(workoutTemplatesTable.id, [...newTemplateIds]),
+        )).for("key share");
+        if (owned.length !== newTemplateIds.size) return { error: workoutTemplateUnavailable, status: 400 };
       }
       if (existing && changedSports.length) {
         const [linked] = await tx.select({ id: links.id }).from(links).where(and(

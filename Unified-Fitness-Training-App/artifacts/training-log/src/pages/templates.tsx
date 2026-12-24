@@ -7,31 +7,12 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Plus, ClipboardList, Pencil, Trash2, Dumbbell, ArrowLeft, Play } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-
-
-export interface TemplateExercise {
-  id: number
-  templateId: number
-  exerciseName: string
-  orderIndex: number
-  defaultSets: number
-  defaultReps: number
-  defaultWeightLbs: number | null
-}
-
-export interface WorkoutTemplate {
-  id: number
-  name: string
-  exercises: TemplateExercise[]
-  createdAt: string
-  updatedAt: string
-}
-
-export async function fetchTemplates(): Promise<WorkoutTemplate[]> {
-  const r = await sessionFetch(`/api/templates`)
-  if (!r.ok) throw new Error("Failed to fetch templates")
-  return r.json()
-}
+import { fetchPlans } from "@/lib/plans"
+import { localDateInput } from "@/lib/training"
+import {
+  exerciseTargets, templateDeleteWarning, templateExercises, templateQuery, upcomingTemplateDays,
+  type WorkoutTemplate,
+} from "@/lib/workout-templates"
 
 async function deleteTemplate(id: number): Promise<void> {
   const r = await sessionFetch(`/api/templates/${id}`, { method: "DELETE" })
@@ -43,16 +24,23 @@ export default function Templates() {
   const queryClient = useQueryClient()
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
 
-  const { data: templates, isLoading } = useQuery({
-    queryKey: ["templates"],
-    queryFn: fetchTemplates,
+  const templatesQuery = useQuery(templateQuery)
+  const { data: templates, isPending } = templatesQuery
+  const plans = useQuery({
+    queryKey: ["plans"], queryFn: fetchPlans, retry: false, networkMode: "always",
+    enabled: confirmDeleteId != null,
   })
+  const upcoming = confirmDeleteId != null && plans.isSuccess && !plans.isFetching
+    ? upcomingTemplateDays(plans.data, confirmDeleteId, localDateInput()) : 0
 
   const deleteMutation = useMutation({
     mutationFn: deleteTemplate,
-    onSuccess: () => {
+    onSuccess: async (_, id) => {
+      await queryClient.cancelQueries({ queryKey: templateQuery.queryKey })
+      queryClient.setQueryData<WorkoutTemplate[]>(templateQuery.queryKey, list => list?.filter(item => item.id !== id))
+      queryClient.removeQueries({ queryKey: ["template", id] })
       toast({ title: "Template deleted" })
-      queryClient.invalidateQueries({ queryKey: ["templates"] })
+      void queryClient.invalidateQueries({ queryKey: templateQuery.queryKey })
       setConfirmDeleteId(null)
     },
     onError: () => {
@@ -76,9 +64,14 @@ export default function Templates() {
           <Link href="/templates/new"><Plus className="size-4" />New template</Link>
         </Button>
       </div>
-      {isLoading ? (
+      {isPending ? (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => <Skeleton key={i} className="h-36" />)}
+        </div>
+      ) : templatesQuery.isError ? (
+        <div role="alert" className="space-y-2">
+          <p>Couldn’t load your workout templates.</p>
+          <Button variant="outline" className="h-11" onClick={() => templatesQuery.refetch()}>Retry</Button>
         </div>
       ) : !templates?.length ? (
         <Card className="border-dashed border-border/50">
@@ -110,24 +103,26 @@ export default function Templates() {
                 </div>
                 <div className="flex w-full sm:w-auto items-center gap-1">
                   {confirmDeleteId === template.id ? (
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">Delete template?</span>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => deleteMutation.mutate(template.id)}
-                        disabled={deleteMutation.isPending}
-                      >Delete</Button>
-                      <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
+                    <div className="min-w-0 max-w-md space-y-2 text-sm">
+                      <p className="font-semibold">Delete template?</p>
+                      <div aria-live="polite" className="break-words text-muted-foreground">
+                        {plans.isFetching ? "Checking your schedule…" : templateDeleteWarning(template.name, upcoming)}
+                      </div>
+                      <div className="flex gap-2">
+                        <Button variant="destructive" className="h-11" onClick={() => deleteMutation.mutate(template.id)}
+                          disabled={deleteMutation.isPending || plans.isFetching}>Delete</Button>
+                        <Button variant="ghost" className="h-11" disabled={deleteMutation.isPending}
+                          onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
+                      </div>
                     </div>
                   ) : (
                     <>
-                      <Button asChild className="mr-1 flex-1 gap-2 font-semibold">
+                      <Button asChild className="mr-1 h-11 flex-1 gap-2 font-semibold">
                         <Link href={`/workout?template=${template.id}`} aria-label={`Start ${template.name}`} data-testid={`start-template-${template.id}`}>
                           <Play className="size-4 fill-current" />Start
                         </Link>
                       </Button>
-                      <Button asChild variant="ghost" size="icon" className="text-muted-foreground">
+                      <Button asChild variant="ghost" size="icon" className="size-11 text-muted-foreground">
                         <Link href={`/templates/${template.id}`} aria-label={`Edit ${template.name}`}>
                           <Pencil className="size-4" />
                         </Link>
@@ -136,7 +131,7 @@ export default function Templates() {
                         variant="ghost"
                         size="icon"
                         aria-label={`Delete ${template.name}`}
-                        className="text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+                        className="size-11 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                         onClick={() => setConfirmDeleteId(template.id)}
                       >
                         <Trash2 className="size-4" />
@@ -147,9 +142,7 @@ export default function Templates() {
               </CardHeader>
               <CardContent className="px-4 pb-4 sm:px-6 sm:pb-5">
                 <div className="flex flex-wrap gap-2">
-                  {[...template.exercises]
-                    .sort((a, b) => a.orderIndex - b.orderIndex)
-                    .map((ex) => (
+                  {templateExercises(template).map((ex) => (
                     <div
                       key={ex.id}
                       className="inline-flex max-w-full flex-wrap items-center gap-2 bg-muted/40 border border-border/40 rounded-md px-3 py-1.5"
@@ -157,8 +150,7 @@ export default function Templates() {
                       <Dumbbell className="size-3 text-muted-foreground shrink-0" />
                       <span className="min-w-0 break-words text-sm font-medium">{ex.exerciseName}</span>
                       <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                        {ex.defaultSets}×{ex.defaultReps}
-                        {ex.defaultWeightLbs ? ` @ ${ex.defaultWeightLbs}lbs` : ""}
+                        {exerciseTargets(ex)}
                       </span>
                     </div>
                   ))}

@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "wouter"
-import { CalendarClock, CheckCircle2, ExternalLink, Link2, Play, SkipForward, Trophy, Undo2 } from "lucide-react"
+import { exerciseTargets, templateExercises, templateQuery } from "@/lib/workout-templates"
+import { ChevronDown, Dumbbell, CalendarClock, CheckCircle2, ExternalLink, Link2, Play, SkipForward, Trophy, Undo2 } from "lucide-react"
 import { listLiftSessions, listRuns, listTrainingActivities } from "@workspace/api-client-react"
 import { activityLabel, type ScheduledWorkout } from "@workspace/planning"
 import { Button } from "@/components/ui/button"
@@ -54,6 +55,29 @@ function MatchList({ session, pending, submit }: {
   </div>
 }
 
+function PlannedExercises({ id, title }: { id: number; title: string }) {
+  const query = useQuery(templateQuery)
+  const template = query.data?.find(t => t.id === id)
+  if (query.isError && !template) return <button type="button" className="min-h-11 text-xs text-action-selected"
+    onClick={() => query.refetch()}>Couldn’t load exercises · Retry</button>
+  if (!template) return <p className="text-xs text-muted-foreground">{query.isSuccess ? "Template deleted" : "Loading exercises…"}</p>
+  const exercises = templateExercises(template)
+  return <details className="group min-w-0 rounded-lg border bg-background/60">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+      <Dumbbell className="size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 break-words">{template.name !== title && template.name + " · "}
+        {exercises.length} {exercises.length === 1 ? "exercise" : "exercises"}</span>
+      <ChevronDown className="ml-auto size-4 shrink-0 group-open:rotate-180" aria-hidden />
+    </summary>
+    <ul className="mx-3 divide-y border-t text-xs">
+      {exercises.map(ex => <li key={ex.id} className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 py-2.5">
+        <span className="min-w-0 break-words font-medium">{ex.exerciseName}</span>
+        <span className="font-mono tabular-nums text-muted-foreground">{exerciseTargets(ex)}</span>
+      </li>)}
+    </ul>
+  </details>
+}
+
 type Props = { planId: number; session: ScheduledWorkout; planName?: string; readOnly?: boolean; today?: boolean }
 
 export function ScheduledWorkoutCard({ planId, session, planName, readOnly = false, today = false }: Props) {
@@ -82,6 +106,8 @@ export function ScheduledWorkoutCard({ planId, session, planName, readOnly = fal
     </div>
     <p className={cn("break-words font-semibold", today && "text-lg tracking-tight", skipped && "text-muted-foreground line-through")}>{session.title}</p>
     {session.notes && <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{session.notes}</p>}
+    {status === "planned" && session.sport === "strength" && session.templateId != null &&
+      <PlannedExercises id={session.templateId} title={session.title} />}
     {skipped && session.skipReason && <p className="break-words text-xs">{session.skipReason}</p>}
     {workout && <p className="font-mono font-medium tabular-nums">{planComparison(session.durationMinutes, workout, session.distanceMiles)}</p>}
     {readOnly && workout && workout.date !== session.date && <p className="text-xs text-muted-foreground">Logged <span className="font-mono tabular-nums">{shortDate(workout.date)}</span></p>}

@@ -2,10 +2,25 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   addDays, allowedMetrics, defaultMetric, legacyFromTargets, outlineError, programmingWindow,
-  programmingSchema, quickFill, sessionSchema, targetsFromLegacy, validDate, volumeTargetsSchema, weeksBetween,
+  programmingSchema, quickFill, sessionSchema, targetsFromLegacy, validDate, volumeTargetsSchema, weeksBetween, workoutTypes,
 } from "../../../lib/planning/src/index.ts"
 
 const session = { id: crypto.randomUUID(), sport: "run", title: "Run", date: "2026-03-08" }
+
+test("only strength sessions keep optional positive 32-bit workout template IDs", () => {
+  const strength = { ...session, sport: "strength", title: "Legs" }
+  const legacy = { interval: "weeks", weeks: 1, sessions: [strength] }
+  assert.deepEqual(programmingSchema.parse(legacy), legacy)
+  for (const templateId of [1, 2147483647]) {
+    assert.deepEqual(sessionSchema.parse({ ...strength, templateId }), { ...strength, templateId })
+  }
+  for (const templateId of [0, -1, 1.5, 2147483648, "1", null]) {
+    assert.equal(sessionSchema.safeParse({ ...strength, templateId }).success, false)
+  }
+  for (const sport of workoutTypes.filter(s => s !== "strength")) {
+    assert.deepEqual(sessionSchema.parse({ ...session, sport, templateId: 1 }), { ...session, sport })
+  }
+})
 
 test("competition is optional for every sport and older schedules round trip unchanged", () => {
   const oldPlan = { interval: "weeks", weeks: 1, sessions: [session] }

@@ -60,17 +60,32 @@ test("draft round trip keeps both plan IDs and the workout ID, without turning a
   assert.ok(draftSchema.safeParse(startWorkout({ sport: "run" })).success)
 })
 
-test("planned strength keeps the plan title when attaching sets from a template", () => {
+test("planned strength snapshots the chosen template and retains the plan title and link", () => {
   const source = { ...plan, title: "Lower body" }
   const empty = startWorkout({ sport: "strength", plan: source })
   assert.equal(empty.name, source.title)
   assert.equal(empty.exercises.length, 0)
-  const withTemplate = startWorkout({ plan: source, template: {
-    name: "My template", exercises: [{ exerciseName: "Squat", defaultSets: 3, defaultReps: 5, defaultWeightLbs: 100 }],
-  } })
-  assert.equal(withTemplate.name, source.title)
-  assert.equal(withTemplate.exercises[0].sets.length, 3)
-  assert.equal(withTemplate.sessionId, source.sessionId)
+  const template = { id: 43, name: "Legs", exercises: [
+    { orderIndex: 1, exerciseName: "RDL", defaultSets: 1, defaultReps: 8, defaultWeightLbs: 75 },
+    { orderIndex: 0, exerciseName: "Squat", defaultSets: 2, defaultReps: 5, defaultWeightLbs: 100 },
+  ] }
+  const scheduled = { ...source, templateId: template.id }
+  const started = startWorkout({ plan: scheduled, template })
+  template.exercises[1].defaultWeightLbs = 120
+  template.exercises.pop()
+  const restored = draftSchema.parse(started)
+  assert.equal(restored.name, source.title)
+  assert.equal(restored.planId, source.planId)
+  assert.equal(restored.sessionId, source.sessionId)
+  assert.deepEqual(restored.exercises.map(ex => [ex.name, ex.sets.map(s => [s.weight, s.reps, s.done])]), [
+    ["Squat", [["100", "5", false], ["100", "5", false]]],
+    ["RDL", [["75", "8", false]]],
+  ])
+  restored.exercises[0].sets[0].done = true
+  assert.equal(finishPayload(restored).body.name, source.title)
+  assert.equal(startWorkout({ plan: scheduled, sport: "strength" }).exercises.length, 0)
+  assert.equal(startWorkout({ plan: scheduled, template: { ...template, id: 44 } }).exercises[0].name, "RDL")
+  assert.equal(scheduled.templateId, 43)
 })
 
 test("session IDs cannot differ only by case and outcomes never persist in the JSON schedule", () => {

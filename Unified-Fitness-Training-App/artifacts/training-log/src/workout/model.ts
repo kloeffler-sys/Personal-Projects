@@ -10,7 +10,7 @@ import {
   sportsPayload, stairIssue, stairPayload, stairValues,
 } from "../lib/edit-session.ts"
 import type { LiftSessionDetail, PreviousLiftExercise, Run, TrainingActivity, TrainingProfile } from "@workspace/api-client-react"
-import type { WorkoutTemplate } from "../pages/templates"
+import { templateExercises, type WorkoutTemplate } from "../lib/workout-templates.ts"
 import { localDateInput } from "../lib/training.ts"
 import { randomUuid } from "../lib/uuid.ts"
 
@@ -98,7 +98,7 @@ export function startWorkout(source: Start, now = Date.now()): Workout {
 
   if ("template" in source) {
     result.name = source.template.name.slice(0, 120)
-    result.exercises = [...source.template.exercises].sort((a, b) => a.orderIndex - b.orderIndex)
+    result.exercises = templateExercises(source.template)
       .map(ex => newExercise(ex.exerciseName, Array.from({ length: ex.defaultSets },
         () => newSet(ex.defaultWeightLbs, ex.defaultReps))))
   } else if ("lift" in source) {

@@ -413,3 +413,23 @@ New, recognizable workouts sync about every 15 minutes. Foreground checks and **
 | Reconnect | ![Reconnect in dark mode](docs/screenshots/device-sync/reconnect-dark.png) | ![Reconnect in light mode](docs/screenshots/device-sync/reconnect-light.png) |
 | Needs review | ![Needs review in dark mode](docs/screenshots/device-sync/review-dark.png) | ![Needs review in light mode](docs/screenshots/device-sync/review-light.png) |
 | Dashboard | ![Dashboard in dark mode](docs/screenshots/device-sync/dashboard-dark.png) | ![Dashboard in light mode](docs/screenshots/device-sync/dashboard-light.png) |
+
+## December 23, 2026 · Schedule strength workouts from templates
+
+Choosing Strength opens the workout picker. Search by template or exercise, create a workout without leaving the draft, or continue without one. Scheduled strength stores an optional `templateId` in the existing plan JSON. No migration is needed. New references are checked against the plan owner's templates.
+
+Today, Calendar and Plans can expand a workout to show sets, reps and weights. Start workout and Log as done use the latest template, while started or saved workouts keep their sets. Renaming or deleting a template keeps the scheduled title and date. Deleting a template shows the number of upcoming days that use it.
+
+### Verification
+
+- Frozen install, type checks and production build passed. All 196 tests passed in America/Chicago, UTC and Pacific/Auckland. All 106 API tests passed, including rejected references from other accounts and deleted templates on copied and out-of-window sessions.
+- Ran the Today browser check against disposable PostgreSQL data at 390 and 375 px. Checked the builder in Chrome at 390 and 1280 px and WebKit at 390 px in both themes. Verified template creation with another unsaved session, search, dismissal, name preservation, copying, refresh, switching to Run and the expandable exercise list.
+- Checked editing and deleting templates across tabs, draft recovery after a rejected save, a short mobile viewport and discarding a partially completed template. Delaying the plan request reproduced a loading issue when the template list arrived first. Verified the corrected preview in Chrome and WebKit, including Retry and explicit empty starts after a failed request.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Workout picker | ![Workout picker in dark mode](docs/screenshots/schedule-templates/prompt-dark.png) | ![Workout picker in light mode](docs/screenshots/schedule-templates/prompt-light.png) |
+| No templates | ![No templates in dark mode](docs/screenshots/schedule-templates/empty-dark.png) | ![No templates in light mode](docs/screenshots/schedule-templates/empty-light.png) |
+| Scheduled day | ![Scheduled day in dark mode](docs/screenshots/schedule-templates/day-dark.png) | ![Scheduled day in light mode](docs/screenshots/schedule-templates/day-light.png) |
+| Today | ![Today in dark mode](docs/screenshots/schedule-templates/today-dark.png) | ![Today in light mode](docs/screenshots/schedule-templates/today-light.png) |
+| Start preview | ![Start preview in dark mode](docs/screenshots/schedule-templates/preview-dark.png) | ![Start preview in light mode](docs/screenshots/schedule-templates/preview-light.png) |

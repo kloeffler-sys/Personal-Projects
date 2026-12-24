@@ -1,6 +1,6 @@
 import { sessionFetch } from "@workspace/api-client-react"
 import { liftingVolume, localDateInput } from "@/lib/training"
-import { useEffect, useState, useRef } from "react"
+import { useCallback, useEffect, useState, useRef } from "react"
 import { useLocation } from "wouter"
 import { useForm, useFieldArray, type UseFormReturn } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -19,7 +19,7 @@ import { liftPayload, liftValues, type LiftPayload, type EditMode } from "@/lib/
 import { ArrowDown, ArrowUp, Plus, Trash2, Dumbbell, ClipboardList, CheckCircle2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { formatTonnage } from "@/lib/utils"
-import { fetchTemplates } from "./templates"
+import { deletedTemplateMessage, templateExercises, templateQuery, type WorkoutTemplate } from "@/lib/workout-templates"
 
 
 // ─── Form schema ──────────────────────────────────────────────────────────────
@@ -72,12 +72,12 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
   const [savedSessionId, setSavedSessionId] = useState<number | null>(null)
   const submittedValuesRef = useRef<FormValues | null>(null)
 
-  const { data: templates } = useQuery({
-    queryKey: ["templates"],
-    queryFn: fetchTemplates,
-    enabled: !edit,
-    staleTime: 30_000,
-  })
+  const templateList = useQuery({ ...templateQuery, enabled: !edit })
+  const templates = templateList.data
+  const scheduledId = planned?.templateId
+  const autoLoadHandled = useRef(false)
+  const waiting = !!scheduledId && (templateList.isPending || (!templateList.isFetchedAfterMount && templateList.isFetching))
+  const scheduled = templates?.find(t => t.id === scheduledId)
 
   const form = useForm<FormValues>({
     resolver: zodResolver(edit ? formSchema : newWorkoutSchema),
@@ -107,13 +107,12 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
 
   // ─── Load template ─────────────────────────────────────────────────────────
 
-  function handleLoadTemplate() {
-    const tmpl = templates?.find((t) => String(t.id) === selectedTemplateId)
-    if (!tmpl) return
+  const loadTemplate = useCallback((tmpl: WorkoutTemplate) => {
+    autoLoadHandled.current = true
+    setSelectedTemplateId(String(tmpl.id))
     setLoadedTemplate({ id: tmpl.id, name: tmpl.name })
 
-    const newExercises = [...tmpl.exercises]
-      .sort((a, b) => a.orderIndex - b.orderIndex)
+    const newExercises = templateExercises(tmpl)
       .map((ex) => ({
         exerciseName: ex.exerciseName,
         sets: Array.from({ length: ex.defaultSets }, () => ({
@@ -125,7 +124,17 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
 
     if (!planned) form.setValue("name", tmpl.name.slice(0, 120))
     replaceExercises(newExercises)
-  }
+  }, [form, planned, replaceExercises])
+
+  // A late response or background refresh must never replace an athlete's edits.
+  useEffect(() => {
+    if (!scheduledId || edit || autoLoadHandled.current) return
+    if (isDirty) autoLoadHandled.current = true
+    else if (!waiting && templateList.isSuccess) {
+      autoLoadHandled.current = true
+      if (scheduled) loadTemplate(scheduled)
+    }
+  }, [scheduledId, edit, isDirty, waiting, templateList.isSuccess, scheduled, loadTemplate])
 
   // ─── Submit ────────────────────────────────────────────────────────────────
 
@@ -196,6 +205,9 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
     <>
       <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in duration-300">
         {/* Template loader */}
+        {scheduledId && !loadedTemplate && (waiting ? <p role="status">Loading workout…</p>
+          : templateList.isError ? <p role="alert">Couldn’t load templates. <Button type="button" variant="outline" onClick={() => templateList.refetch()}>Retry</Button></p>
+          : !scheduled && <p role="status">{deletedTemplateMessage}</p>)}
         {!edit && templates && templates.length > 0 && (
           <Card className="border-border/50 bg-muted/20">
             <CardContent className="p-4">
@@ -208,7 +220,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
                   <select
                     aria-label="Load template"
                     value={selectedTemplateId}
-                    onChange={(e) => setSelectedTemplateId(e.target.value)}
+                    onChange={(e) => { autoLoadHandled.current = true; setSelectedTemplateId(e.target.value) }}
                     className="min-w-0 flex-1 h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   >
                     <option value="">Select a template…</option>
@@ -221,16 +233,19 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
                     variant="outline"
                     size="sm"
                     disabled={!selectedTemplateId}
-                    onClick={handleLoadTemplate}
+                    onClick={() => {
+                      const selected = templates.find(t => String(t.id) === selectedTemplateId)
+                      if (selected) loadTemplate(selected)
+                    }}
                     className="shrink-0"
                   >
                     Load
                   </Button>
                 </div>
                 {loadedTemplate && (
-                  <div role="status" className="flex items-center gap-1.5 text-xs rounded-md bg-success/15 px-2 py-1 text-success-foreground shrink-0">
-                    <CheckCircle2 className="size-3.5" />
-                    Using "{loadedTemplate.name}"
+                  <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs rounded-md bg-success/15 px-2 py-1 text-success-foreground">
+                    <CheckCircle2 className="size-3.5 shrink-0" />
+                    <span className="break-words min-w-0">Using "{loadedTemplate.name}"</span>
                   </div>
                 )}
               </div>
@@ -239,7 +254,7 @@ export default function LogLiftForm({ planned, edit }: { planned?: PlannedStart;
         )}
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+          <form onChangeCapture={() => { autoLoadHandled.current = true }} onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
             {/* Session metadata */}
             <Card className="rounded-2xl border-border bg-card">
               <CardContent className="space-y-4 p-4 sm:p-6">
