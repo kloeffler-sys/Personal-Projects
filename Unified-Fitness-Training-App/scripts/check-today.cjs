@@ -202,6 +202,26 @@ async function check(browser, width, height) {
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
   await today.getByText("Today isn't scheduled yet").waitFor()
   assert.equal(await done.count(), 0)
+
+  // A unit select taking the whole row can cover a focused numeric input
+  // without overflowing the page. Check the controls themselves.
+  await page.goto("/prs")
+  for (const action of ["Add a result", "Add goal"]) {
+    await button(action).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.getByLabel("Measure", { exact: true }).selectOption("distance")
+    const unit = dialog.getByLabel("Distance unit")
+    const number = dialog.getByRole("spinbutton")
+    await number.fill("18.75")
+    await unit.selectOption("mi")
+    await number.focus()
+    const field = await number.boundingBox()
+    const picker = await unit.boundingBox()
+    assert(field.width >= 120 && picker.width >= 60, action + " distance controls must be readable")
+    assert(field.x + field.width + 8 <= picker.x, action + " unit overlaps distance")
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "hidden" })
+  }
   assert.deepEqual(errors, [])
   console.log(width + "×" + height + " passed")
   await page.close()
