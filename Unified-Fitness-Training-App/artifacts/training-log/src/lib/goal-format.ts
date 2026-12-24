@@ -18,7 +18,12 @@ export function naturalUnit(m: Measure) {
   if (m.sport === "swimming" && m.metric === "time" && benchmarkLabel(m).endsWith(" yd")) return "yd"
   return m.sport === "swimming" || m.sport === "rowing" || m.activityDetail === "ski-erg" ? "m" : "mi"
 }
-export const unitMeters = { mi: mileMeters, yd: 0.9144, m: 1 }
+export const unitMeters = { mi: mileMeters, km: 1000, yd: 0.9144, m: 1 }
+
+export function clockInputs(seconds?: number | null) {
+  return seconds == null ? ["", "", ""] :
+    [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Number((seconds % 60).toFixed(2))].map(String)
+}
 
 export function formatValue(m: Measure, value: number, targetValue?: number) {
   if (m.sport === "track") return formatTrack(trackEvent(m.activityDetail)!.key,value)
@@ -55,11 +60,11 @@ export function goalTitle(goal: Measure & {targetValue: number}) {
   return name + join + target + reps
 }
 
-export function paceLabel(m: Measure, value: number) {
+export function paceLabel(m: Measure, value: number, poolUnit?: "yd" | "m") {
   if (m.sport === "track" || m.metric !== "time" || !m.distanceMeters || !(value > 0)) return ""
   const speed = m.distanceMeters / value
   if (m.sport === "cycling") return (speed * 3600 / mileMeters).toFixed(1) + " mph"
-  const unit = naturalUnit(m)
+  const unit = m.sport === "swimming" && poolUnit ? poolUnit : naturalUnit(m)
   const length = m.sport === "swimming" ? 100 : unit === "m" ? 500 : 1
   return formatClock(Math.round(length * unitMeters[unit] / speed)) + " /" + (length === 1 ? "" : length + " ") + unit
 }

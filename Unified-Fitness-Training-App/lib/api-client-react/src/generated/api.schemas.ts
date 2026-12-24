@@ -25,6 +25,22 @@ export const EventSport = {
   sauna: 'sauna',
 } as const;
 
+/**
+ * Display unit for distanceMeters. Supply or clear both distance fields together.
+ */
+export type EventDistanceUnit = typeof EventDistanceUnit[keyof typeof EventDistanceUnit];
+
+
+export const EventDistanceUnit = {
+  mi: 'mi',
+  km: 'km',
+  m: 'm',
+  yd: 'yd',
+} as const;
+
+/**
+ * Runs, bikes, swims, rowing, skiing and hikes accept distance and goal time. Multi-sport and conditioning accept time only. Every sport accepts a written goal.
+ */
 export interface EventInput {
   /**
      * @minLength 1
@@ -40,6 +56,24 @@ export interface EventInput {
   startTime?: string | null;
   sport?: EventSport | null;
   /**
+     * @minimum 0.01
+     * @maximum 99999999.99
+     * @nullable
+     */
+  distanceMeters?: number | null;
+  distanceUnit?: EventDistanceUnit | null;
+  /**
+     * @minimum 1
+     * @maximum 359999
+     * @nullable
+     */
+  goalTimeSeconds?: number | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  goal?: string | null;
+  /**
      * @maxLength 150
      * @nullable
      */
@@ -51,6 +85,9 @@ export interface EventInput {
   notes?: string | null;
 }
 
+/**
+ * Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time.
+ */
 export interface EventPatch {
   /**
      * @minLength 1
@@ -65,6 +102,24 @@ export interface EventPatch {
      */
   startTime?: string | null;
   sport?: EventSport | null;
+  /**
+     * @minimum 0.01
+     * @maximum 99999999.99
+     * @nullable
+     */
+  distanceMeters?: number | null;
+  distanceUnit?: EventDistanceUnit | null;
+  /**
+     * @minimum 1
+     * @maximum 359999
+     * @nullable
+     */
+  goalTimeSeconds?: number | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  goal?: string | null;
   /**
      * @maxLength 150
      * @nullable
@@ -93,6 +148,24 @@ export interface RaceEvent {
      */
   startTime: string | null;
   sport: EventSport | null;
+  /**
+     * @minimum 0.01
+     * @maximum 99999999.99
+     * @nullable
+     */
+  distanceMeters: number | null;
+  distanceUnit: EventDistanceUnit | null;
+  /**
+     * @minimum 1
+     * @maximum 359999
+     * @nullable
+     */
+  goalTimeSeconds: number | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  goal: string | null;
   /**
      * @maxLength 150
      * @nullable

@@ -15,7 +15,7 @@ import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, 
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { detailOptions, formatActivityDistance, stairStats, trackSummary, validDate } from "@workspace/planning"
+import { countdown, detailOptions, formatActivityDistance, stairStats, trackSummary, validDate } from "@workspace/planning"
 import { useToday } from "@/hooks/use-today"
 import { calendarSessions, type TodaySession as ScheduledSession } from "@/lib/today"
 import { TrackAttempts } from "@/components/track-attempts"
@@ -117,7 +117,7 @@ export default function CalendarPage() {
     interactive: true,
     // Positive values sort before missing ones in FullCalendar. Keep the
     // API's start-time order when there are several events on one day.
-    extendedProps: { kind: "event", date: race.date, raceOrder: index + 1 },
+    extendedProps: { kind: "event", date: race.date, raceOrder: index + 1, remaining: countdown(race.date, today) },
   }))
   for (const [date, day] of Object.entries(data?.days ?? {})) {
     for (const entry of [...day.runs, ...day.lifts, ...day.activities]) {
@@ -275,14 +275,21 @@ export default function CalendarPage() {
 // ─── Event content renderer ───────────────────────────────────────────────────
 
 function renderEventContent(arg: EventContentArg) {
-  if (arg.event.extendedProps.kind === "event") return (
-    <div className="flex items-center gap-1 px-1 py-1 text-[11px] font-semibold leading-tight max-sm:min-h-11 max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:px-px max-sm:text-center max-sm:text-[10px] max-sm:tracking-tight"
+  if (arg.event.extendedProps.kind === "event") {
+    const remaining: string | null = arg.event.extendedProps.remaining
+    return <div className="flex items-start gap-1 whitespace-normal px-1 py-1 text-[11px] leading-tight [overflow-wrap:anywhere] max-sm:min-h-11 max-sm:flex-col max-sm:items-center max-sm:justify-center max-sm:gap-0.5 max-sm:px-px max-sm:text-center max-sm:text-[10px] max-sm:tracking-tight"
       title={arg.event.title}>
       <Flag className="size-3 shrink-0" fill="currentColor" aria-hidden />
-      <span className="sr-only">Event </span>
-      <span className="line-clamp-2 min-w-0 max-w-full whitespace-normal break-words">{arg.event.title}</span>
+      <span className="min-w-0 max-w-full">
+        <span className="sr-only">Event </span>
+        <span className="line-clamp-2 font-semibold">{arg.event.title}</span>
+        {remaining && <span className="mt-0.5 block font-medium tabular-nums">
+          <span className="max-sm:sr-only">{remaining}</span>
+          <span aria-hidden className="sm:hidden">{remaining === "Tomorrow" ? "1 day left" : remaining.replace("weeks", "wk")}</span>
+        </span>}
+      </span>
     </div>
-  )
+  }
   if (arg.event.extendedProps.kind === "planned") {
     const { status, comparison, details, time } = arg.event.extendedProps
     const completed = status === "completed"

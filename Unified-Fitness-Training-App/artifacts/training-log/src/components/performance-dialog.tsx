@@ -6,13 +6,14 @@ import {
   benchmarks, bestPerformance, defaultMeasure, goalInputSchema, goalProgress, goalSports, measureSchema, metricInfo,
   metricsFor, resultInputSchema, sportNames, type Measure, type Metric, type WorkoutType,
 } from "@workspace/planning"
+import { ClockFields, CustomDistance, distanceRow } from "@/components/goal-fields"
 import { TimingChoice, TrackInput } from "@/components/track-input"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { checkReached } from "@/lib/goal-notice"
-import { formatValue, measureTitle, naturalUnit, paceLabel, sameMeasure, unitMeters,
+import { clockInputs, formatValue, measureTitle, naturalUnit, paceLabel, sameMeasure, unitMeters,
   type Editor, type Goal, type PerformanceData, type PerformanceResult } from "@/lib/goals"
 import { invalidateRecords } from "@/lib/invalidate-training"
 import { localDateInput, trainingDate } from "@/lib/training"
@@ -21,7 +22,6 @@ import { dialogStyle } from "@/workout/shared"
 const select = "block h-11 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base disabled:opacity-70"
 const input = "h-11 min-w-0 text-base"
 const label = "grid min-w-0 gap-1.5 text-sm font-medium"
-const distanceRow = "grid min-w-0 grid-cols-[minmax(0,1fr)_5.5rem] items-end gap-3"
 const units = ["mi","m","yd"] as const
 type Unit = typeof units[number]
 const decimal = (n: number) => String(Number(n.toFixed(5)))
@@ -125,21 +125,12 @@ export function PerformanceDialog({ editor, data, onClose }: Props) {
               <option value="">Custom</option>
             </select>
           </label>}
-          {(custom || !choices.length) && <div className={distanceRow}>
-            <label className={label}>Custom distance
-              <Input className={input} inputMode="decimal" disabled={fixed} value={distance} onChange={e => {
-                setDistance(e.target.value)
-                setMeasure({...m, distanceMeters:Number((Number(e.target.value) * unitMeters[unit]).toFixed(2))})
-              }} />
-            </label>
-            <label className={label}>Unit
-              <select className={select} disabled={fixed} value={unit} onChange={e => {
-                const next = e.target.value as Unit
-                setUnit(next)
-                setMeasure({...m, distanceMeters:Number((Number(distance) * unitMeters[next]).toFixed(2))})
-              }}>{units.map(u => <option key={u}>{u}</option>)}</select>
-            </label>
-          </div>}
+          {(custom || !choices.length) && <CustomDistance distance={distance} unit={unit} units={units} disabled={fixed}
+            onChange={(value, next) => {
+              setDistance(value)
+              setUnit(next)
+              setMeasure({ ...m, distanceMeters: Number((Number(value) * unitMeters[next]).toFixed(2)) })
+            }} />}
         </>}
       </fieldset>
       <Target key={[m.sport,m.metric,m.activityDetail,open?.id,result?.id].join("/")} measure={m} goal={goal}
@@ -166,8 +157,7 @@ function Target({ measure: m, goal, existing, result, onClose, data, setBusy }: 
   const timed = !event && info.unit === "sec"
   const [unit,setUnit] = useState<Unit>(naturalUnit(m))
   const [amount,setAmount] = useState(initial == null ? "" : m.metric === "distance" ? decimal(initial / unitMeters[unit]) : String(initial))
-  const [clock,setClock] = useState(initial == null ? ["","",""] :
-    [Math.floor(initial / 3600),Math.floor(initial / 60) % 60,Number((initial % 60).toFixed(2))].map(String))
+  const [clock, setClock] = useState(() => clockInputs(initial))
   const [date,setDate] = useState(goal ? existing?.targetDate ?? "" : result?.date ?? today)
   const [notes,setNotes] = useState(result?.notes ?? "")
   const [hr,min,sec] = clock.map(Number)
@@ -214,14 +204,7 @@ function Target({ measure: m, goal, existing, result, onClose, data, setBusy }: 
           <span className="text-sm">Timing (optional)</span>
           <TimingChoice value={timing} onChange={setTiming} />
         </div>}
-      </div> : timed ? <fieldset className="grid grid-cols-3 gap-2">
-        <legend className="mb-1.5 text-sm font-medium">{goal ? "Target time" : "Time"}</legend>
-        {["Hours","Minutes","Seconds"].map((name,i) => <label key={name} className="relative">
-          <Input className={input + " pr-9 tabular-nums"} placeholder="0" aria-label={name} inputMode={i === 2 ? "decimal" : "numeric"}
-            value={clock[i]} onChange={e=>setClock(clock.map((v,j)=>j===i?e.target.value:v))}/>
-          <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-xs text-muted-foreground">{["hr","min","sec"][i]}</span>
-        </label>)}
-      </fieldset> : <div className={m.metric === "distance" ? distanceRow : "min-w-0"}>
+      </div> : timed ? <ClockFields title={goal ? "Target time" : "Time"} clock={clock} onChange={setClock} fractionalSeconds /> : <div className={m.metric === "distance" ? distanceRow : "min-w-0"}>
         <label className={label}>{goal ? "Target" : "Result"}{m.metric !== "distance" && " (" + info.unit + ")"}
           <Input className={input} type="number" step="any" inputMode="decimal" value={amount} min={0}
             onChange={e=>setAmount(e.target.value)} />

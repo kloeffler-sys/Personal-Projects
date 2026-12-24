@@ -1,6 +1,6 @@
 import { trackEvents, trackEvent, trackKeys, trackMeasure, validTrackValue, type TrackTiming } from "./track.ts"
 import { z } from "zod"
-import { validDate, type workoutTypes } from "./index.ts"
+import { validDate, type EventDistanceUnit, type workoutTypes } from "./index.ts"
 
 export type WorkoutType = typeof workoutTypes[number]
 export const metricInfo = {
@@ -69,27 +69,30 @@ export const goalInputSchema = z.object({ ...fields, targetValue: valueSchema, t
 export const resultInputSchema = z.object({ ...fields, value: valueSchema, date, timing: z.enum(["hand","gates"]).nullish(), notes: z.string().trim().max(2000).nullish() })
   .refine(m => validValue(m, m.value) && (m.timing == null || (m.sport === "track" && m.metric === "time")))
 
-type DistanceBenchmark = { sport: Exclude<WorkoutType,"track">; activityDetail?: Measure["activityDetail"]; label: string; meters: number }
+type DistanceBenchmark = {
+  sport: Exclude<WorkoutType, "track">; activityDetail?: Measure["activityDetail"]
+  label: string; meters: number; unit: EventDistanceUnit
+}
 export const mileMeters = 1609.344
 const rounded = (n: number) => Number(n.toFixed(2))
 const num = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 })
 export type Benchmark = DistanceBenchmark | typeof trackEvents[number]
 function distances(sport: DistanceBenchmark["sport"], unit: "m" | "yd" | "mi", values: number[], activityDetail?: Measure["activityDetail"]): Benchmark[] {
-  return values.map(n => ({sport, activityDetail, label: num(n) + " " + unit,
+  return values.map(n => ({sport, activityDetail, unit, label: num(n) + " " + unit,
     meters: rounded(n * (unit === "m" ? 1 : unit === "mi" ? mileMeters : 0.9144))}))
 }
 export const benchmarks: Benchmark[] = [
-  { sport: "run", label: "1 Mile", meters: rounded(mileMeters) },
-  { sport: "run", label: "2 Mile", meters: rounded(2 * mileMeters) },
-  { sport: "run", label: "5K", meters: 5000 }, { sport: "run", label: "10K", meters: 10000 },
-  { sport: "run", label: "Half Marathon", meters: 21097.5 }, { sport: "run", label: "Marathon", meters: 42195 },
+  { sport: "run", label: "1 Mile", unit: "mi", meters: rounded(mileMeters) },
+  { sport: "run", label: "2 Mile", unit: "mi", meters: rounded(2 * mileMeters) },
+  { sport: "run", label: "5K", unit: "km", meters: 5000 }, { sport: "run", label: "10K", unit: "km", meters: 10000 },
+  { sport: "run", label: "Half Marathon", unit: "km", meters: 21097.5 }, { sport: "run", label: "Marathon", unit: "km", meters: 42195 },
   ...trackEvents,
   ...distances("swimming", "m", [50,100,200,400,800,1500]),
   ...distances("swimming", "yd", [50,100,200,500,1000,1650]),
   ...distances("rowing", "m", [500,1000,2000,5000,6000,10000]),
-  { sport: "rowing", label: "Half Marathon", meters: 21097 },
+  { sport: "rowing", label: "Half Marathon", unit: "m", meters: 21097 },
   ...distances("skiing", "m", [500,1000,2000,5000], "ski-erg"),
-  ...distances("cycling", "mi", [10]), { sport: "cycling", label: "40K", meters: 40000 },
+  ...distances("cycling", "mi", [10]), { sport: "cycling", label: "40K", unit: "km", meters: 40000 },
   ...distances("cycling", "mi", [50,100]), ...distances("hiking", "mi", [6,12], "ruck"),
 ]
 export function benchmarkLabel(m: Measure) {

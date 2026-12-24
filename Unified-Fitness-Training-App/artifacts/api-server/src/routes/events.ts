@@ -2,14 +2,12 @@ import { Router, type IRouter } from "express";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, eventsTable as events } from "@workspace/db";
-import { eventInputSchema } from "@workspace/planning";
+import { eventFields, eventInputSchema, eventPatchSchema, validEventGoal } from "@workspace/planning";
 import { performanceDay } from "../lib/performances";
 import { nextRevision } from "../lib/session-edit";
 
 const router: IRouter = Router();
 const idSchema = z.coerce.number().int().positive().max(2147483647);
-const eventPatch = eventInputSchema.partial().extend({ planPromptHidden: z.boolean().optional() })
-  .refine(patch => Object.keys(patch).length > 0);
 const invalidToday = { error: "Use a valid local day for today." };
 const invalidEvent = { error: "Check the event name, date, activity and details." };
 const pastDate = { error: "Choose today or a later date." };
@@ -50,8 +48,18 @@ router.patch("/events/:id", async (req, res) => {
   const result = await db.transaction(async tx => {
     const [current] = await tx.select().from(events).where(where).for("update");
     if (!current) return { status: 404, body: missing };
-    const patch = eventPatch.safeParse(req.body);
+    const patch = eventPatchSchema.safeParse(req.body);
     if (!patch.success) return { status: 400, body: invalidEvent };
+    const { sport } = patch.data;
+    if (sport !== undefined && sport !== current.sport) {
+      const allowed = eventFields(sport);
+      if (!allowed.distance) {
+        patch.data.distanceMeters = null;
+        patch.data.distanceUnit = null;
+      }
+      if (!allowed.time) patch.data.goalTimeSeconds = null;
+    }
+    if (!validEventGoal({ ...current, ...patch.data })) return { status: 400, body: invalidEvent };
     // Past events stay editable until the athlete picks a different date.
     const { date } = patch.data;
     if (date !== undefined && date !== current.date) {

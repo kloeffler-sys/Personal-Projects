@@ -23,6 +23,7 @@ export * from './dashboardModalities';
 export * from './dashboardModality';
 export * from './dashboardSettingsInput';
 export * from './errorResponse';
+export * from './eventDistanceUnit';
 export * from './eventInput';
 export * from './eventPatch';
 export * from './eventSport';

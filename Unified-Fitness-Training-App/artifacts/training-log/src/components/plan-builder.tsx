@@ -39,9 +39,9 @@ function phaseValues(phase: Phase, sports: Sport[]) {
   return { weekStart, weekEnd, phaseName, notes, volumeTargets }
 }
 
-export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreated, initialStep, events, initialEvent, fromId }: {
+export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreated, initialStep, events, eventsError, initialEvent, fromId }: {
   plan?: TrainingPlan; plans: TrainingPlan[]; initialStep?: string | null; templates: PrebuiltTemplate[]; onClose: (saved?: TrainingPlan) => void
-  events: RaceEvent[]; initialEvent?: RaceEvent; fromId?: number
+  events: RaceEvent[]; eventsError: boolean; initialEvent?: RaceEvent; fromId?: number
   onCreated: (id: number) => void
 }) {
   const { toast } = useToast()
@@ -386,6 +386,7 @@ export function PlanBuilder({ plan: initial, plans, templates, onClose, onCreate
           <Button size="sm" variant="outline" onClick={restoreResolvedSessions}>Keep saved session details</Button>
         </div>}
         <PlanSchedule validationAttempt={validationAttempt} volumePlan={volumePlan} today={today} cadence={cadence} sessions={sessions}
+          events={events} eventsError={eventsError} forGroup={forGroup}
           savedPlan={latest} editedNames={editedNames} onTemplateDirty={setTemplateDirty}
           saving={save.isPending} saveBlocked={changingOutcome || conflicts.length > 0}
           onSaveDay={afterSave => advance(3, afterSave)}

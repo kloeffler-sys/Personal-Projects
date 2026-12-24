@@ -229,6 +229,30 @@ export async function testUpgrade(t, pool) {
     await pool.query("DELETE FROM users WHERE id=$1", [id]);
     assert.deepEqual(await rows("events"), []);
   });
+
+  await t.test("0018 preserves events, goals and reminders on both applications", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0018_event_goals.sql", import.meta.url), "utf8");
+    const [{ id }] = (await pool.query("INSERT INTO users(email) VALUES ('event-goal@example.test') RETURNING id")).rows;
+    const read = async () => (await pool.query("SELECT * FROM events ORDER BY id")).rows;
+    await pool.query(`INSERT INTO events(user_id, name, date, sport, start_time, location, notes, plan_prompt_hidden)
+      VALUES ($1, 'City race', current_date, 'run', '07:00', 'Park', 'Early start', TRUE),
+             ($1, 'Old meet', current_date - 7, NULL, NULL, NULL, NULL, FALSE)`, [id]);
+    const before = await read();
+    await pool.query(sql);
+    assert.deepEqual(await read(), before.map(row => ({ ...row,
+      distance_meters: null, distance_unit: null, goal_time_seconds: null, goal: null })));
+    await pool.query(`UPDATE events SET distance_meters=15000, distance_unit='km',
+      goal_time_seconds=4500, goal='Negative split' WHERE sport='run'`);
+    const saved = await read();
+    await pool.query(sql);
+    assert.deepEqual(await read(), saved);
+    for (const invalid of ["distance_meters=0", "distance_unit='ft'", "distance_unit=NULL",
+      "distance_meters=NULL", "goal_time_seconds=0", "goal_time_seconds=360000", "goal=repeat('a',101)"]) {
+      await assert.rejects(pool.query("UPDATE events SET " + invalid + " WHERE sport='run'"), { code: "23514" });
+    }
+    await pool.query("DELETE FROM users WHERE id=$1", [id]);
+    assert.deepEqual(await read(), []);
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {

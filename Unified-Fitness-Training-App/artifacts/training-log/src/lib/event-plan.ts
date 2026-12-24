@@ -4,6 +4,12 @@ import { plansByView } from "./plan-views.ts"
 import type { TrainingPlan } from "./plans.ts"
 import { trainingDate } from "./training.ts"
 
+// Today's races stay visible even if the plan request fails. Upcoming
+// cards start tomorrow so we never show the same race in both sections.
+export function dashboardEvents(events: RaceEvent[], today: string) {
+  return { today: events.filter(e => e.date === today), future: events.filter(e => e.date > today) }
+}
+
 function coversEvent(plan: TrainingPlan, date: string) {
   return !plan.endedOn && startOfPlan(plan) <= date && endOfPlan(plan) >= addDays(date, -7)
 }

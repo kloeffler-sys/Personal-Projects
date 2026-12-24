@@ -3,6 +3,7 @@ import { getListEventsQueryKey, updateEvent, type RaceEvent } from "@workspace/a
 import { countdown } from "@workspace/planning"
 import { ChevronRight, Flag } from "lucide-react"
 import { Link } from "wouter"
+import { EventGoal } from "@/components/event-goal"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { categoryStyle } from "@/lib/calendar-categories"
@@ -22,7 +23,7 @@ export function NextEvent({ events, today, offer }: {
       void client.invalidateQueries({ queryKey: getListEventsQueryKey() })
     },
   })
-  const [next, ...others] = events.filter(e => e.date >= today)
+  const [next, ...others] = events
   if (!next) return null
   return <Card aria-label="Next event" className="min-w-0 overflow-hidden [overflow-wrap:anywhere]">
     <Link href={"/calendar?date=" + next.date}
@@ -38,6 +39,7 @@ export function NextEvent({ events, today, offer }: {
         <span className="min-w-0 basis-full sm:flex-1">
           <span className="block text-lg font-bold leading-tight tracking-tight">{next.name}</span>
           <time dateTime={next.date} className="mt-1 block text-sm text-muted-foreground">{eventDate(next.date)}</time>
+          <EventGoal event={next} />
         </span>
         <span className="font-mono text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{countdown(next.date, today)}</span>
       </span>

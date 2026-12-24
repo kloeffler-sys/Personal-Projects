@@ -1,13 +1,117 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { programmingWindow, sessionSchema } from "../../../lib/planning/src/index.ts"
+import { eventFields, programmingWindow, sessionSchema, workoutTypes } from "../../../lib/planning/src/index.ts"
 import {
   addSessionToDay, changeRunType, changeSessionSport, copyWeek, duplicateSession, firstInvalidSession, plannedDetails,
-  nextUnscheduledDay, scheduleCells, selectedDay, sessionErrors, sessionsForDay,
+  canAddEvent, eventSession, nextUnscheduledDay, scheduleCells, scheduleEvents, selectedDay, sessionErrors, sessionsForDay, toggleRestDay,
 } from "../src/lib/plan-days.ts"
+import { weekTotals } from "../src/lib/plan-volume.ts"
 
 const windowFor = (today, interval = "weeks", weeks = 1) =>
   programmingWindow("2026-03-04", "2026-05-31", today, { interval, weeks })
+
+const marathon = Object.freeze({
+  id: 42, date: "2026-03-08", name: "Spring Marathon", sport: "run", startTime: "07:15",
+  distanceMeters: 42195, distanceUnit: "km", goalTimeSeconds: 12601, goal: "Finish strong",
+  location: "City park", notes: "Private notes",
+})
+
+test("the event grid follows both window edges, the local day, cadence and calendar edits", () => {
+  const date = "2026-03-04"
+  const range = windowFor(date)
+  const races = ["2026-03-03", date, range.to, "2026-03-11", "2026-03-29"].map((date, id) => ({ ...marathon, date, id }))
+  const days = window => [...scheduleEvents(window, races).keys()]
+  assert.deepEqual(days(range), [date, "2026-03-10"])
+  assert.deepEqual(days(windowFor("2026-03-05")), ["2026-03-10", "2026-03-11"])
+  assert.deepEqual(days(windowFor(date, "weeks", 2)), [date, "2026-03-10", "2026-03-11"])
+  assert.deepEqual(days(windowFor(date, "month")), [date, "2026-03-10", "2026-03-11", "2026-03-29"])
+  const moved = { ...marathon, date: range.to }
+  assert.deepEqual([...scheduleEvents(range, [moved])], [[range.to, [moved]]])
+  assert.equal(scheduleEvents(range, []).size, 0)
+})
+
+test("Save day skips races without creating a session or disturbing a saved rest day", () => {
+  const range = windowFor("2026-03-04")
+  const sessions = Object.freeze([])
+  const rest = Object.freeze(["2026-03-09"])
+  const events = scheduleEvents(range, [marathon, { ...marathon, date: rest[0] }])
+  assert.equal(nextUnscheduledDay(range, sessions, "2026-03-07", rest, events.keys()), range.to)
+  assert.equal(nextUnscheduledDay(range, sessions, "2026-03-07", [], events.keys()), range.to)
+  assert.equal(nextUnscheduledDay(range, sessions, "2026-03-07", rest), marathon.date)
+  assert.deepEqual(toggleRestDay(rest, rest[0], sessions), [])
+  assert.deepEqual(rest, ["2026-03-09"])
+  assert.deepEqual(sessions, [])
+})
+
+test("two events on one day match race sessions by name, a single event accepts a renamed race", () => {
+  const second = { ...marathon, id: 43, name: "Relay" }
+  const events = scheduleEvents(windowFor("2026-03-04"), [marathon, second]).get(marathon.date)
+  assert.deepEqual(events, [marathon, second])
+  const session = eventSession(marathon, false).session
+  assert.equal(canAddEvent(marathon, events, [{ ...session, competition: false }]), true)
+  assert.equal(canAddEvent(marathon, events, [{ ...session, date: "2026-03-10" }]), true)
+  assert.equal(canAddEvent(marathon, events, [session]), false)
+  assert.equal(canAddEvent(second, events, [session]), true)
+  assert.equal(canAddEvent(second, [second], [session]), false)
+})
+
+test("only adding a race includes its distance and rounded-up minutes in the week's plan", () => {
+  const totals = sessions => ["miles", "minutes", "sessions"].map(m =>
+    weekTotals(sessions, "run", m, "2026-03-02").total)
+  const draft = []
+  const { session } = eventSession(marathon, false)
+  assert.deepEqual(totals(draft), [0, 0, 0])
+  assert.deepEqual(session, {
+    title: marathon.name, date: marathon.date, sport: "run", competition: true,
+    time: "07:15", distanceMiles: 26.22, durationMinutes: 211,
+  })
+  draft.push({ ...session, id: crypto.randomUUID() })
+  assert.deepEqual(totals(draft), [26.22, 211, 1])
+  for (const [group, followers] of [[true, 0], [false, 3], [true, 2]]) {
+    const race = eventSession(marathon, group, followers)
+    assert.equal(race.shared, true)
+    assert.deepEqual(Object.keys(race.session).sort(), ["competition", "date", "distanceMiles", "sport", "time", "title"])
+    assert.deepEqual(totals([race.session]), [26.22, 0, 1])
+  }
+})
+
+test("event activities become editable competition sessions with supported fields only", () => {
+  for (const sport of [...workoutTypes, null]) {
+    const fields = eventFields(sport)
+    const race = { ...marathon, sport, distanceMeters: fields.distance ? 5000 : null, goalTimeSeconds: fields.time ? 61 : null }
+    const { session } = eventSession(race, false)
+    assert.equal(session.sport, sport ?? "sports")
+    assert.equal(session.competition, true)
+    assert.equal(session.durationMinutes, fields.time ? 2 : undefined)
+    assert.equal(session.distanceMiles, ["run", "cycling", "swimming", "hiking", "skiing"].includes(sport) ? 3.11 : undefined)
+    if (!sport) assert.deepEqual([session.sportType, session.sportName], ["other", "Multi-sport"])
+    const draft = { ...session, id: crypto.randomUUID() }
+    assert.deepEqual(sessionSchema.parse(draft), draft)
+  }
+  const empty = { name: marathon.name, date: marathon.date, sport: "run" }
+  assert.deepEqual(eventSession(empty, false).session, {
+    title: marathon.name, date: marathon.date, sport: "run", competition: true,
+  })
+})
+
+test("multi-day race goals fit on competition sessions without changing ordinary limits", () => {
+  const { session } = eventSession({ ...marathon, distanceMeters: 99999999.99, goalTimeSeconds: 359999 }, false)
+  const race = { ...session, id: crypto.randomUUID() }
+  assert.deepEqual([race.distanceMiles, race.durationMinutes], [62137.12, 6000])
+  assert.deepEqual(sessionSchema.parse(race), race)
+  assert.equal(firstInvalidSession([race]), undefined)
+  for (const invalid of [
+    { ...race, durationMinutes: 6001 }, { ...race, distanceMiles: 62137.13 },
+    { ...race, durationMinutes: 1441, distanceMiles: 1, competition: false },
+    { ...race, durationMinutes: 1, distanceMiles: 1000, competition: false },
+  ]) {
+    assert.equal(sessionSchema.safeParse(invalid).success, false)
+    assert.ok(firstInvalidSession([invalid]))
+  }
+  const tiny = eventSession({ ...marathon, distanceMeters: 1 }, false)
+  assert.equal(tiny.session.distanceMiles, undefined)
+  assert.match(tiny.notice, /rounds to 0/)
+})
 
 test("Schedule opens on the later of the start and today, retaining the choice only while in range", () => {
   const future = windowFor("2026-02-15")

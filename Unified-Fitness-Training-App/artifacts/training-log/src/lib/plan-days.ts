@@ -1,4 +1,8 @@
-import { activityLabel, addDays, allowsDistance, sessionFields, type ActivityDetail, type PlanSession, type ScheduledWorkout, type SportsDetails } from "@workspace/planning"
+import type { RaceEvent } from "@workspace/api-client-react"
+import {
+  activityLabel, addDays, allowsDistance, mileMeters, sessionFields, sessionLimits,
+  type ActivityDetail, type PlanSession, type ScheduledWorkout, type SportsDetails,
+} from "@workspace/planning"
 import { plannedTargets } from "./plan-links.ts"
 import { sportNames, type Sport } from "../workout/model.ts"
 
@@ -27,15 +31,54 @@ export function toggleRestDay(restDays: string[], day: string, sessions: readonl
 }
 
 export function nextUnscheduledDay({ from, to }: WindowDates, sessions: readonly PlanSession[], day: string,
-  restDays: readonly string[] = []): string | undefined {
+  restDays: readonly string[] = [], eventDates: Iterable<string> = []): string | undefined {
   if (from > to || day >= to) return undefined
-  const scheduled = new Set([...restDays, ...sessions.map(session => session.date)])
+  const scheduled = new Set([...restDays, ...eventDates, ...sessions.map(session => session.date)])
   let date = day < from ? from : addDays(day, 1)
   while (scheduled.has(date)) {
     if (date === to) return undefined
     date = addDays(date, 1)
   }
   return date
+}
+
+// Rebuild from the current calendar and window. Events never become draft
+// sessions or change rest marks just because a date is now visible.
+export function scheduleEvents({ from, to }: WindowDates, events: readonly RaceEvent[]) {
+  const byDay = new Map<string, RaceEvent[]>()
+  for (const event of events) {
+    if (event.date < from || event.date > to) continue
+    const entries = byDay.get(event.date) ?? []
+    entries.push(event)
+    byDay.set(event.date, entries)
+  }
+  return byDay
+}
+
+export function canAddEvent(event: RaceEvent, eventsOnDay: readonly RaceEvent[], sessions: readonly PlanSession[]) {
+  return !sessions.some(s => s.date === event.date && s.competition &&
+    (eventsOnDay.length === 1 || s.title.trim() === event.name))
+}
+
+// Only these fields cross from the private calendar into an ordinary session.
+export function eventSession(event: RaceEvent, forGroup: boolean, followerCount = 0) {
+  const shared = forGroup || followerCount > 0
+  const session: Omit<PlanSession, "id"> = {
+    date: event.date, title: event.name, sport: event.sport ?? "sports", competition: true,
+  }
+  if (!event.sport) {
+    session.sportType = "other"
+    session.sportName = "Multi-sport"
+  }
+  if (event.startTime) session.time = event.startTime
+  if (!shared && event.goalTimeSeconds) session.durationMinutes = Math.ceil(event.goalTimeSeconds / 60)
+  let notice = ""
+  if (event.distanceMeters && allowsDistance(session.sport)) {
+    const miles = Math.round(event.distanceMeters / mileMeters * 100) / 100
+    if (miles > 0) session.distanceMiles = miles
+    else notice = "This distance rounds to 0 miles and stays on the event."
+  }
+  return { session, shared, notice }
 }
 
 // Date-only arithmetic keeps weekday columns aligned across DST changes.
@@ -196,12 +239,15 @@ export function changeSessionSport(session: PlanSession, sport: Sport, nameEdite
 }
 
 export function sessionErrors(session: PlanSession) {
+  const limits = sessionLimits(session.competition)
   return {
     title: sessionFields.shape.title.safeParse(session.title).success ? "" : "Enter a session name of 1–150 characters.",
     durationMinutes: sessionFields.shape.durationMinutes.safeParse(session.durationMinutes).success
-      ? "" : "Use 1–1,440 whole minutes or leave blank.",
+      && (session.durationMinutes ?? 0) <= limits.minutes
+      ? "" : "Use 1–" + limits.minutes.toLocaleString("en-US") + " whole minutes or leave blank.",
     distanceMiles: sessionFields.shape.distanceMiles.safeParse(session.distanceMiles).success
-      ? "" : "Enter 0.01–999.99 miles with up to two decimal places.",
+      && (session.distanceMiles ?? 0) <= limits.miles
+      ? "" : "Enter 0.01–" + limits.miles.toLocaleString("en-US") + " miles with up to two decimal places.",
     inclinePercent: sessionFields.shape.inclinePercent.safeParse(session.inclinePercent).success
       ? "" : "Use 0–30% with up to one decimal place.",
   }

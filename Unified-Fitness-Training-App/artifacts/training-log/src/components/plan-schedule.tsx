@@ -1,9 +1,13 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "wouter"
+import type { RaceEvent } from "@workspace/api-client-react"
+import { EventGoal } from "@/components/event-goal"
+import { categoryColor } from "@/lib/calendar-categories"
 import { ChooseWorkout } from "@/components/choose-workout"
 import { deletedTemplateMessage, templateQuery, templateSummary, type WorkoutTemplate } from "@/lib/workout-templates"
-import { CalendarDays, ChevronRight, Copy, Dumbbell, Moon, Plus, Trash2 } from "lucide-react"
-import { activityLabel, addDays, allowsDistance, plannedRunTypes, programmingWindow, type Cadence, type PlanSession } from "@workspace/planning"
+import { CalendarDays, ChevronRight, Copy, Dumbbell, Flag, Moon, Plus, Trash2 } from "lucide-react"
+import { activityLabel, addDays, allowsDistance, countdown, plannedRunTypes, programmingWindow, sessionLimits, type Cadence, type PlanSession } from "@workspace/planning"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { SportsFields } from "@/components/sports-fields"
 import { Button } from "@/components/ui/button"
@@ -19,7 +23,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { sportNames, types, type Sport } from "@/workout/model"
 import {
   addSessionToDay, changeActivityDetail, changeRunType, chooseWorkout, changeSessionSport, changeSportsDetails, duplicateSession, firstInvalidSession, scheduleCells,
-  nextUnscheduledDay, selectedDay, sessionErrors, sessionsForDay, toggleRestDay,
+  canAddEvent, eventSession, nextUnscheduledDay, scheduleEvents, selectedDay, sessionErrors, sessionsForDay, toggleRestDay,
 } from "@/lib/plan-days"
 import { trainingDate } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -32,10 +36,11 @@ const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const sessionCount = (count: number) => count + (count === 1 ? " session" : " sessions")
 
 export function PlanSchedule({
-  volumePlan, today, cadence, sessions, restDays, defaultSport, onCadence, onChange, validationAttempt = 0,
+  volumePlan, today, cadence, sessions, restDays, events, eventsError, forGroup, defaultSport, onCadence, onChange, validationAttempt = 0,
   savedPlan, actionHint, editedNames, onNameEdit, onTemplateDirty, onSaveDay, saving, saveBlocked,
 }: {
   savedPlan?: TrainingPlan; actionHint?: string
+  events: RaceEvent[]; eventsError: boolean; forGroup: boolean
   onSaveDay: (afterSave: () => void) => void; saving: boolean; saveBlocked: boolean
   onTemplateDirty: (dirty: boolean) => void
   editedNames: ReadonlySet<string>; onNameEdit: (id: string) => void
@@ -53,6 +58,8 @@ export function PlanSchedule({
   const visible = sessions.filter(s => contains(s.date))
   const outside = sessions.filter(s => !contains(s.date))
   const onDay = sessionsForDay(visible, day)
+  const eventsByDay = scheduleEvents(range, events)
+  const dayEvents = eventsByDay.get(day) ?? []
   const saved = useMemo(() => new Map(savedPlan?.programming.sessions.map(session => [session.id, session])), [savedPlan])
   const hasLaterWorkouts = outside.some(s => s.date > to && saved.has(s.id))
   const monday = mondayOf(day)
@@ -136,6 +143,14 @@ export function PlanSchedule({
     onChange(addSessionToDay(sessions, day, defaultSport, id))
   }
 
+  function addRace({ session, notice }: ReturnType<typeof eventSession>) {
+    const id = randomUuid()
+    onNameEdit(id)
+    focusRequest.current = "session-" + id + "-title"
+    setNotice(notice ? { sessionId: id, message: notice } : null)
+    onChange([...sessions, { ...session, id }])
+  }
+
   function closeChooser() {
     if (choosing) focusRequest.current = "session-" + choosing.id + "-workout"
     setChoosingId(undefined)
@@ -144,7 +159,7 @@ export function PlanSchedule({
   function saveDay() {
     setNotice(null)
     onSaveDay(() => {
-      const next = nextUnscheduledDay(range, sessions, day, restDays)
+      const next = nextUnscheduledDay(range, sessions, day, restDays, eventsByDay.keys())
       focusRequest.current = "selected-day-heading"
       if (next) setSelectedDate(next)
       setNotice({ message: "Saved " + dayHeading(day) + ". " + (next
@@ -208,6 +223,7 @@ export function PlanSchedule({
         {shortDay(from)}{to !== from && " – " + shortDay(to)} · {sessionCount(visible.length)}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">Select a day to view or schedule training.</p>
+      {eventsError && <p role="status" className="mt-1 text-xs text-muted-foreground">Couldn't load your events.</p>}
       <div role="group" aria-label="Select a training day" className="mt-3 grid grid-cols-7 gap-1 sm:gap-1.5 lg:grid-cols-[repeat(7,minmax(0,1fr))_6rem]">
         {weekdays.map(label => <span key={label} aria-hidden className="pb-1 text-center text-[11px] font-medium text-muted-foreground">{label}</span>)}
         <span className="hidden text-right text-xs text-muted-foreground lg:block">{sportNames[primary]}</span>
@@ -219,9 +235,11 @@ export function PlanSchedule({
               if (!date) return <span key={index} aria-hidden />
               const count = counts.get(date) ?? 0
               const rest = restDays.includes(date)
+              const races = eventsByDay.get(date)
               const selected = date === day && !readOnlyDay
               return <button key={date} type="button" id={"plan-day-" + date} data-testid={"plan-day-" + date}
-                aria-label={dayHeading(date) + ", " + (rest ? "rest day" : sessionCount(count))} aria-pressed={selected}
+                aria-label={[dayHeading(date), rest ? "rest day" : sessionCount(count), ...(races ?? []).map(r => r.name)].join(", ")}
+                aria-pressed={selected}
                 aria-current={date === today ? "date" : undefined} aria-controls="selected-day-sessions" tabIndex={date === day ? 0 : -1}
                 onClick={() => selectDay(date)} onKeyDown={event => navigateDay(event, date)}
                 className={cn("flex h-11 min-w-0 flex-col items-center justify-center rounded-lg border text-sm tabular-nums hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
@@ -229,6 +247,8 @@ export function PlanSchedule({
                   selected && "border-primary bg-primary-button font-bold text-primary-foreground")}>
                 {Number(date.slice(-2))}
                 <span aria-hidden className="flex h-3 items-center gap-0.5 text-[10px] font-semibold leading-none">
+                  {races && <Flag className={cn("size-3.5 shrink-0", selected && "rounded-sm bg-background p-px")}
+                    style={{ color: categoryColor("competition") }} fill="currentColor" />}
                   {rest && <Moon className="size-3" />}
                   {count > 0 && <span className="size-1 rounded-full bg-current" />}{count > 1 && count}
                 </span>
@@ -269,7 +289,31 @@ export function PlanSchedule({
           {copyWeekButton(monday)}
         </div>
         {notice && !notice.sessionId && <p role="status" className="text-sm text-muted-foreground">{notice.message}</p>}
-        {!onDay.length && <p className="text-sm text-muted-foreground" aria-live="polite">
+        {dayEvents.map(event => {
+          const race = eventSession(event, forGroup, savedPlan?.followerCount)
+          const canAdd = canAddEvent(event, dayEvents, onDay)
+          return <article key={event.id} className="space-y-2 rounded-lg border bg-muted/30 p-3 text-sm [overflow-wrap:anywhere]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+              <span className="flex items-center gap-2">
+                <Flag aria-hidden className="size-4" style={{ color: categoryColor("competition") }} fill="currentColor" />
+                {event.sport ? sportNames[event.sport] : "Multi-sport or other"}
+                {event.startTime && <time className="font-mono">{event.startTime}</time>}
+              </span>
+              <span className="tabular-nums">{countdown(event.date, today)}</span>
+            </div>
+            <h4 className="text-base font-semibold leading-tight">{event.name}</h4>
+            <EventGoal event={event} />
+            {canAdd && race.shared && <p className="text-xs text-muted-foreground">People following this plan will see this session.</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link href={"/calendar?date=" + event.date}
+                className="inline-flex min-h-11 items-center font-medium text-action-selected hover:underline">View event</Link>
+              {canAdd && <Button type="button" variant="outline" className="h-11 gap-1.5 px-3" onClick={() => addRace(race)}>
+                <Plus aria-hidden className="size-4" /> Add to plan
+              </Button>}
+            </div>
+          </article>
+        })}
+        {!onDay.length && (!dayEvents.length || resting) && <p className="text-sm text-muted-foreground" aria-live="polite">
           {resting ? "Rest day" : "Nothing planned yet."}
         </p>}
         {actionHint && day <= today && onDay.some(s => !saved.has(s.id) || saved.get(s.id)?.status === "planned") &&
@@ -302,7 +346,7 @@ export function PlanSchedule({
           className="h-11 w-full gap-1.5" onClick={addSession}>
           <Plus aria-hidden className="size-4" /> Add session
         </Button>
-        {!onDay.length && <Button type="button" variant="outline" className="h-11 w-full gap-1.5"
+        {!onDay.length && (!dayEvents.length || resting) && <Button type="button" variant="outline" className="h-11 w-full gap-1.5"
           onClick={() => {
             setNotice(null)
             onChange(sessions, toggleRestDay(restDays, day, sessions))
@@ -333,6 +377,7 @@ function SessionEditor({ session, onChoose, template, loaded, number, from, to, 
 }) {
   const [dateError, setDateError] = useState("")
   const errors = sessionErrors(session)
+  const limits = sessionLimits(session.competition)
   const prefix = "session-" + session.id
   return <fieldset className="min-w-0 space-y-3 border-t pt-2">
     <legend className="pr-2 text-xs font-semibold text-foreground">Session {number}</legend>
@@ -407,12 +452,12 @@ function SessionEditor({ session, onChoose, template, loaded, number, from, to, 
         <Input type="time" className="min-w-0 px-2 text-sm" value={session.time ?? ""} onChange={e => onChange({ ...session, time: e.target.value || undefined })} />
       </label>
       <label className="min-w-0 space-y-1 text-xs">Minutes
-        <Input id={prefix + "-durationMinutes"} type="number" min={1} max={1440} placeholder="Optional" value={session.durationMinutes ?? ""}
+        <Input id={prefix + "-durationMinutes"} type="number" min={1} max={limits.minutes} placeholder="Optional" value={session.durationMinutes ?? ""}
           aria-invalid={!!errors.durationMinutes} aria-describedby={errors.durationMinutes ? prefix + "-minutes-error" : undefined}
           onChange={e => onChange({ ...session, durationMinutes: e.target.value ? Number(e.target.value) : undefined })} />
       </label>
       {allowsDistance(session.sport, session.activityDetail) && <label className="min-w-0 space-y-1 text-xs">Distance (mi)
-        <Input id={prefix + "-distanceMiles"} type="number" inputMode="decimal" min="0.01" max="999.99" step="0.01"
+        <Input id={prefix + "-distanceMiles"} type="number" inputMode="decimal" min="0.01" max={limits.miles} step="0.01"
           placeholder="Optional" value={session.distanceMiles ?? ""} aria-invalid={!!errors.distanceMiles}
           aria-describedby={errors.distanceMiles ? prefix + "-distance-error" : undefined}
           onChange={e => onChange({ ...session, distanceMiles: e.target.value ? Number(e.target.value) : undefined })} />

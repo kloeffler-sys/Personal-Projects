@@ -632,3 +632,25 @@ A transaction copies the full written schedule and phase targets with fresh plan
 | My plans | ![My plans in dark mode](docs/screenshots/repeat-plan/form-dark.png) | ![My plans in light mode](docs/screenshots/repeat-plan/form-light.png) |
 | Weekday change | ![Weekday change in dark mode](docs/screenshots/repeat-plan/weekday-dark.png) | ![Weekday change in light mode](docs/screenshots/repeat-plan/weekday-light.png) |
 | New plan | ![New plan in dark mode](docs/screenshots/repeat-plan/created-dark.png) | ![New plan in light mode](docs/screenshots/repeat-plan/created-light.png) |
+
+## December 24, 2026 · Race goals, countdowns and events in Schedule
+
+**Apply [0018_event_goals.sql](lib/db/migrations/0018_event_goals.sql) before running the new version.** The [upgrade instructions](README.md#upgrading-an-existing-log) include the command. Choose a distance and goal time when supported or write a short goal for any event. Calendar shows a countdown on each upcoming race, Today shows race-day details, and the next future event appears below At a glance.
+
+Schedule shows private events automatically as the editing window advances. **Add to plan** creates an independent competition session. Only added sessions count toward weekly totals. Notes, location and written goals stay private. Group plans and plans with followers omit the goal time. Competition sessions can cover the full event time and distance range. Distances that round to zero miles stay on the event.
+
+### Verification
+
+- The frozen install and production build passed. All 317 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 159 isolated PostgreSQL tests passed. Migration 0018 ran twice against existing test events without changing their prior fields.
+- Tested the dialog, pace, calendar list and grid, dashboard ordering, race day with and without workouts, plan loading failures, calendar edits, two-week and monthly scheduling, unsaved changes, saved rest days and session totals in Chrome and WebKit at 390 and 1360 px in both themes using synthetic data.
+- Checked field limits, units, partial updates, sport changes, past events, privacy in invitation previews and follower copies, multiple events on one day and the moving programming window.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Event dialog | ![Event dialog in dark mode](docs/screenshots/event-goals/dialog-dark.png) | ![Event dialog in light mode](docs/screenshots/event-goals/dialog-light.png) |
+| Month | ![Month in dark mode](docs/screenshots/event-goals/month-dark.png) | ![Month in light mode](docs/screenshots/event-goals/month-light.png) |
+| Upcoming event | ![Upcoming event in dark mode](docs/screenshots/event-goals/closed-dark.png) | ![Upcoming event in light mode](docs/screenshots/event-goals/closed-light.png) |
+| Expanded events | ![Expanded events in dark mode](docs/screenshots/event-goals/open-dark.png) | ![Expanded events in light mode](docs/screenshots/event-goals/open-light.png) |
+| Race day in Schedule | ![Race day in Schedule in dark mode](docs/screenshots/event-goals/schedule-dark.png) | ![Race day in Schedule in light mode](docs/screenshots/event-goals/schedule-light.png) |
+| Next event | ![Next event in dark mode](docs/screenshots/event-goals/dashboard-dark.png) | ![Next event in light mode](docs/screenshots/event-goals/dashboard-light.png) |
+| Race day on Today | ![Race day on Today in dark mode](docs/screenshots/event-goals/today-dark.png) | ![Race day on Today in light mode](docs/screenshots/event-goals/today-light.png) |

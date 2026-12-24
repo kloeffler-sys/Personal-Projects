@@ -5,8 +5,12 @@
  * Training Log API
  * OpenAPI spec version: 0.1.0
  */
+import type { EventDistanceUnit } from './eventDistanceUnit';
 import type { EventSport } from './eventSport';
 
+/**
+ * Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time.
+ */
 export interface EventPatch {
   /**
      * @minLength 1
@@ -21,6 +25,24 @@ export interface EventPatch {
      */
   startTime?: string | null;
   sport?: EventSport | null;
+  /**
+     * @minimum 0.01
+     * @maximum 99999999.99
+     * @nullable
+     */
+  distanceMeters?: number | null;
+  distanceUnit?: EventDistanceUnit | null;
+  /**
+     * @minimum 1
+     * @maximum 359999
+     * @nullable
+     */
+  goalTimeSeconds?: number | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  goal?: string | null;
   /**
      * @maxLength 150
      * @nullable
