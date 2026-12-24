@@ -1,3 +1,4 @@
+import { activityHref } from "@/workout/history"
 import { useEffect, useRef, useState } from "react"
 import { useLocation, useSearch } from "wouter"
 import { useQueryClient } from "@tanstack/react-query"
@@ -151,8 +152,7 @@ export function ActiveSession({ workout }: { workout: Workout }) {
       const payload = finishPayload(workout)
       const saved = payload.kind === "strength" ? await createLiftSession(payload.body)
         : payload.kind === "run" ? await createRun(payload.body) : await createTrainingActivity(payload.body)
-      const path = payload.kind === "strength" ? `/lifts/${saved.id}`
-        : `/workout?tab=history&${payload.kind}=${saved.id}`
+      const path = activityHref(payload.kind === "strength" ? "lift" : payload.kind, saved.id)
       const target = workout.planId && workout.sessionId ? { planId: workout.planId, sessionId: workout.sessionId } : undefined
       const linkWarning = await linkAfterSave(target, payload.kind === "strength" ? "lift" : payload.kind, saved.id)
       invalidateTraining(client)

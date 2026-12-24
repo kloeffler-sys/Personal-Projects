@@ -1,2 +1,5 @@
 export * from "./sessions.ts"
 export * from "./review.ts"
+export type { RecordingLap, RecordingReadings, RecordingStats, WorkoutRecording } from "./recording.ts"
+export * from "./fit.ts"
+export * from "./tcx.ts"

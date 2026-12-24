@@ -10,7 +10,8 @@ import WorkoutPage from '@/pages/workout';
 import { AuthGate } from '@/components/auth-gate';
 import NotFound from '@/pages/not-found';
 import Dashboard from '@/pages/dashboard';
-import LiftDetail from '@/pages/lifts-detail';
+import WorkoutDetail from '@/pages/workout-detail';
+import { useWorkoutLocation } from '@/workout/navigation';
 import Progress from '@/pages/progress';
 import CalendarPage from '@/pages/calendar';
 import Templates from '@/pages/templates';
@@ -44,7 +45,9 @@ function Router() {
         
         <Route path="/lifts"><Redirect replace to="/workout?tab=history&sport=strength" /></Route>
         <Route path="/lifts/new"><Redirect replace to="/activities/new?type=strength" /></Route>
-        <Route path="/lifts/:id" component={LiftDetail} />
+        <Route path="/lifts/:id"><WorkoutDetail kind="lift" /></Route>
+        <Route path="/workouts/run/:id"><WorkoutDetail kind="run" /></Route>
+        <Route path="/workouts/activity/:id"><WorkoutDetail kind="activity" /></Route>
         
         <Route path="/progress" component={Progress} />
 
@@ -69,7 +72,7 @@ function App() {
     <ThemeProvider attribute="class" storageKey="uft.theme" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+          <WouterRouter hook={useWorkoutLocation} base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
             <AuthGate>
               <DeviceSyncProvider>
                 <Router />

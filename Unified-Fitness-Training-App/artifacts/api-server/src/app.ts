@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type ErrorRequestHandler } from "express";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
@@ -33,6 +33,12 @@ app.use("/api", (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+// Parse only normalized recording uploads with the larger limit. Never echo
+// a malformed payload or send the readings to an error handler that logs it.
+const uploadError: ErrorRequestHandler = (error, _req, res, _next) => {
+  res.status(error.status === 413 ? 413 : 400).json({ error: "Check the activity recording and its size." });
+};
+app.post("/api/devices/recordings/:kind/:id/file", express.json({ limit: "1mb" }), uploadError);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

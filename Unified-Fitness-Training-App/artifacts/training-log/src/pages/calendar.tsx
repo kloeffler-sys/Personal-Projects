@@ -1,3 +1,4 @@
+import { activityHref } from "@/workout/history"
 import { EditSessionLink } from "@/components/edit-session-link"
 import { getCalendar, type CalendarDay, type CalendarRun, type CalendarActivity, type CalendarLift, type RaceEvent } from "@workspace/api-client-react"
 import {
@@ -494,7 +495,7 @@ function DayDetailPanel({ date, today, day, planned, events, allEvents, plan, re
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CategoryChip entry={run} />
                   <EditSessionLink kind="run" id={run.id} from="calendar" />
-                  <Link href={`/workout?tab=history&run=${run.id}`}>
+                  <Link href={activityHref("run", run.id)}>
                     <span className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-0.5">
                       View <ArrowRight className="size-3" />
                     </span>
@@ -536,7 +537,7 @@ function DayDetailPanel({ date, today, day, planned, events, allEvents, plan, re
                     {lift.tonnage >= 1000 ? `${(lift.tonnage / 1000).toFixed(1)}k` : lift.tonnage} lbs volume
                   </span>
                   <EditSessionLink kind="lift" id={lift.id} from="calendar" />
-                  <Link href={`/lifts/${lift.id}`}>
+                  <Link href={activityHref("lift", lift.id)}>
                     <span className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-0.5">
                       View <ArrowRight className="size-3" />
                     </span>
@@ -582,7 +583,7 @@ function DayDetailPanel({ date, today, day, planned, events, allEvents, plan, re
                   {activity.carriedWeightLbs != null && <span className="font-mono tabular-nums">{activity.carriedWeightLbs} lb</span>}
                   {activity.rpe != null && <span className="font-mono tabular-nums">RPE {activity.rpe}</span>}
                   <EditSessionLink kind="activity" id={activity.id} from="calendar" />
-                  <Link href={`/workout?tab=history&activity=${activity.id}`} className="ml-auto flex items-center gap-0.5 hover:text-primary">
+                  <Link href={activityHref("activity", activity.id)} className="ml-auto flex items-center gap-0.5 hover:text-primary">
                     View <ArrowRight className="size-3" />
                   </Link>
                 </div>

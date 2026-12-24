@@ -16,6 +16,10 @@ export async function testDeviceLog(t, { pool, api }) {
   });
   const save = (session, provider = "garmin", user = me, manual = false) =>
     api.db.transaction(tx => saveDeviceActivity(tx, user, provider, session, undefined, manual));
+  const record = (id, source) => api.db.transaction(tx => api.recordings.saveRecording(tx, me, { kind: "run", id }, source, {
+    version: 1, splitType: "laps", stats: { averageHeartRate: 131 }, laps: [],
+    readings: { time: [0], heartRate: [131], distance: [0], power: [null], speed: [0], cadence: [null], elevation: [null], breaks: [] },
+  }));
   const resolve = (id, action, provider = "garmin", user = me) =>
     api.db.transaction(tx => resolveDeviceReview(tx, user, provider, id, action));
   const recheck = since => api.db.transaction(tx => recheckWatchCopies(tx, me, "garmin", new Date(since)));
@@ -177,6 +181,7 @@ export async function testDeviceLog(t, { pool, api }) {
       assert.equal(first.type, "Race");
       assert.equal((await link(target)).run_id, first.id);
       const appId = await addRun(20);
+      await record(first.id, "garmin");
       assert.equal(await recheck(date(20)), 1);
       await query("UPDATE runs SET updated_at=updated_at+interval '1 second' WHERE id=$1", first.id);
       const [pair] = await listDeviceReviews(me, "garmin");
@@ -186,6 +191,9 @@ export async function testDeviceLog(t, { pool, api }) {
       assert.equal((await runs(20)).length, 2);
       assert.equal(await resolve(pair.id, { action: "remove_watch", editedAcknowledged: true }), undefined);
       assert.equal((await link(target)).run_id, appId);
+      const moved = await api.recordings.recordingStatus(me, { kind: "run", id: appId });
+      assert.equal(moved.provider, "garmin");
+      assert.deepEqual(moved.recording.readings.heartRate, [131]);
       assert.equal(await save(watch), "existing");
       assert.deepEqual((await runs(20)).map(row => row.id), [appId]);
     });
@@ -196,6 +204,8 @@ export async function testDeviceLog(t, { pool, api }) {
       assert.equal((await link(target)).run_id, (await runs(23))[0].id);
       const secondTarget = await plan(23);
       const appId = await addRun(23);
+      await record((await runs(23))[0].id, "garmin");
+      await record(appId, "file");
       await query("INSERT INTO plan_session_links(plan_id,session_id,status,run_id) VALUES($1,$2,'completed',$3)",
         secondTarget.planId, secondTarget.sessionId, appId);
       assert.equal(await recheck(date(23)), 1);
@@ -203,6 +213,7 @@ export async function testDeviceLog(t, { pool, api }) {
       assert.equal(await resolve(pair.id, { action: "remove_watch" }), undefined);
       assert.equal(await link(target), undefined);
       assert.equal((await link(secondTarget)).run_id, appId);
+      assert.equal((await api.recordings.recordingStatus(me, { kind: "run", id: appId })).provider, "file");
     });
 
     await t.test("removing either side outside a review retires the pair without deleting the survivor", async () => {

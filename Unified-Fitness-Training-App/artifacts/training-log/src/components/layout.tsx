@@ -25,7 +25,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const isActive = (href: string) =>
     location === href || (href !== "/" && location.startsWith(href + "/")) ||
-    (href === "/workout" && (location.startsWith("/lifts/") || location.startsWith("/templates")))
+    (href === "/workout" && (location.startsWith("/workouts/") || location.startsWith("/lifts/") || location.startsWith("/templates")))
 
   return (
     // Keep the scroll container and its sticky workout timer below the status bar.

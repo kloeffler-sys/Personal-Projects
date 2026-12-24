@@ -14,6 +14,7 @@ async function previewCoros(credentials, options = {}) {
   const rows = [];
   await fetchWorkouts("coros", credentials, {
     since: new Date(2026, 11, 9), until: new Date(2026, 11, 15, 12), manual: true,
+    reserveDownloads: async () => true,
     seen: async () => false, saveCredentials: async () => {}, onWorkout: async row => rows.push(row),
     ...options,
   });

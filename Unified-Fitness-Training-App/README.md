@@ -230,6 +230,17 @@ Use one workout per line, for example `2027-03-01 07:30 Easy run 30 min`. For a 
 
 Plan checks compare detected activities and the busiest seven days with your profile. These are transparent rules and prompts for review. There is no model training, medical assessment or automatic load adjustment.
 
+### Workout pages and graphs
+
+Tap a workout from Dashboard, Calendar, History, Progress or PRs. Back returns to your previous screen. From a direct link, Back takes you to History. The main stats always use your logged numbers, even after edits. More stats shows additional readings when available.
+
+Drag across heart rate or pace to read both at once. Use the left and right arrow keys for individual readings. Switch between time and distance, open More graphs for cadence, elevation and power, or select a lap to highlight it. Pauses leave gaps. The dashed average and smoothed pace line use the recording, which can differ from an edited log. Single-lap activities can show calculated splits by mile, five miles for cycling or 500 m for rowing.
+
+- After Garmin sync, UFT tries up to five missing recordings from the last seven days, newest first, with up to three automatic attempts per workout. Open an older or missed workout to request its file.
+- Opening a COROS workout downloads the file if needed. When sync already read a FIT file, it keeps the recording. Page requests can bring the running total to 40 files per 24 hours. Automatic sync stops at 20.
+- Saved recordings remain available after disconnect or key expiry. A workout logged by hand can use **Add activity file**. If an imported workout has a start marker, choose a file that starts within five seconds. Otherwise match the date and sport, with duration within two minutes or 10%, whichever is greater. Strava runs use their existing summary only.
+- The athlete's account stores stats, laps or splits and up to 2,000 chart points for elapsed time, distance, heart rate, speed, cadence, elevation and power. The app discards GPS positions and the original file. Shared plans never include recordings. Deleting the workout removes its recording.
+
 ### Import from Garmin or COROS
 
 Open [Settings → Connected apps](http://localhost:5173/settings/connected-apps) on the Mac. A connection belongs to your account and still works after signing out, switching browsers or restarting the API.
@@ -246,7 +257,7 @@ Recognized workouts save automatically. **Needs review** holds unknown sports, r
 
 **Server configuration.** The server encrypts credentials with AES-256-GCM and binds them to the account and provider. In local development it creates a private `0600` key file at `~/.config/unified-fitness/credential-key` when needed. In production set `UFT_CREDENTIAL_KEY` to 32 random bytes encoded as base64, generated once with `openssl rand -base64 32`. Keep that key private, stable and separate from database backups. Losing it requires reconnecting devices. Workouts are unaffected.
 
-- **Files** require only your training log account. Choose up to 25 unzipped FIT, TCX or GPX files at a time, each up to 16 MB and 100 activities. The browser reads files locally and sends selected summaries to the log. GPX distance is estimated from track points. GPS tracks are not saved.
+- **Files** require only your training log account. Choose up to 25 unzipped FIT, TCX or GPX files at a time, each up to 16 MB and 100 activities. The browser reads files locally and saves selected workouts. FIT and TCX can include graphs. If adding graphs fails, the workout stays in the log. GPX provides only a summary with distance estimated from track points.
 
 The default local origins are `http://127.0.0.1:5173` and `http://localhost:5173`. Set `UFT_APP_ORIGIN` to one exact trusted origin without a trailing slash for another port or an HTTPS deployment. The COROS callback path is `/api/devices/coros/callback`.
 
@@ -361,6 +372,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0018_event_goals.sq
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0019_event_results.sql
 ```
 
+- At 0019, **apply [0020_workout_recordings.sql](lib/db/migrations/0020_workout_recordings.sql) before starting the new version**. It adds private workout recordings, automatic download attempt counts and a separate cooldown for watch files. It is safe to run twice.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0020_workout_recordings.sql
+```
+
 For older logs, follow the account upgrade below.
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
@@ -392,6 +409,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0017_events.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0018_event_goals.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0019_event_results.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0020_workout_recordings.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

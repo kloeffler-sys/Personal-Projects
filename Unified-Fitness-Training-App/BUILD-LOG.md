@@ -721,3 +721,23 @@ When a linked race has a time goal but no recorded finish time, PRs now shows **
 ### Verification
 
 Reproduced the conflicting label with synthetic track and strength results. Checked the corrected results and goal count in Chrome and WebKit at 390 and 1360 px across both themes. The production build, 344 tests in each of America/Chicago, UTC and Pacific/Auckland, and 174 isolated PostgreSQL tests passed.
+
+## December 24, 2026 · Workout pages and watch recordings
+
+Every workout opens its own page with the original logged stats and actions. Heart rate, smoothed pace or cycling speed share a cursor and switch between time and distance. Select laps or calculated splits to highlight them. Additional measurements and graphs are shown when available.
+
+Recent Garmin syncs start up to five downloads in the background. Older Garmin workouts and COROS workouts load when opened. COROS sync reuses any files it already downloaded. Saved graphs survive disconnects. An athlete can attach a matching FIT or TCX file when no recording can be loaded. GPX and Strava stay summary-only. The database stores private numeric readings, never the original file or GPS coordinates.
+
+### Verification
+
+- Frozen install and production build passed. 357 tests passed in each of America/Chicago, UTC and Pacific/Auckland, plus 196 isolated PostgreSQL and API tests. Migration 0020 ran twice against existing test data.
+- Checked synthetic workouts in Chrome and WebKit at 390 and 1360 px, dark and light. Tested navigation from all five sections, old links, edit and repeat, the provider status messages, FIT import, attaching a file, wrong dates and failed graph uploads. Covered a run with a five-minute pause, a treadmill, ride, swim, row without HR, watch strength and a manual run.
+- Tested 2,000 points, arrow keys, distance mode, lap selection and simulated touch dragging and vertical scrolling. Heart rate has 8.15:1 contrast on the light card and 6.95:1 on the dark card.
+- Used generated FIT data and simulated Garmin and COROS responses. No live Garmin, COROS or Strava account or physical phone was tested.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Run with a pause | ![Run with a pause in dark mode](docs/screenshots/workout-graphs/run-390-dark.png) | ![Run with a pause in light mode](docs/screenshots/workout-graphs/run-390-light.png) |
+| Bike ride | ![Bike ride in dark mode](docs/screenshots/workout-graphs/ride-390-dark.png) | ![Bike ride in light mode](docs/screenshots/workout-graphs/ride-390-light.png) |
+| Watch strength session | ![Watch strength session in dark mode](docs/screenshots/workout-graphs/lift-390-dark.png) | ![Watch strength session in light mode](docs/screenshots/workout-graphs/lift-390-light.png) |
+| Run logged by hand | ![Run logged by hand in dark mode](docs/screenshots/workout-graphs/manual-390-dark.png) | ![Run logged by hand in light mode](docs/screenshots/workout-graphs/manual-390-light.png) |

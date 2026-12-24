@@ -112,6 +112,7 @@ export function DeviceSync({ provider, onPreview }: {
     : <p className="text-muted-foreground">Checking connection…</p>
 
   return <div className="space-y-3">
+    {provider === "coros" && <p className="text-muted-foreground">When you open a workout, UFT downloads its activity file to draw your graphs.</p>}
     {reconnect && <p className="flex items-center gap-2 font-semibold">
       <AlertCircle aria-hidden className="size-4 shrink-0" />{reconnectLabel(provider)}
     </p>}

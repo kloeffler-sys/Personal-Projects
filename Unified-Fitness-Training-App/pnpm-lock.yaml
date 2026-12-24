@@ -134,6 +134,9 @@ importers:
       express:
         specifier: ^5.2.1
         version: 5.2.1
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       pino:
         specifier: ^9.14.0
         version: 9.14.0
@@ -641,6 +644,9 @@ importers:
 
   lib/devices:
     dependencies:
+      '@garmin/fitsdk':
+        specifier: ^21.223.0
+        version: 21.223.0
       '@workspace/planning':
         specifier: workspace:*
         version: link:../planning
@@ -2739,6 +2745,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   figures@6.1.0:
     resolution: {integrity: sha512-d+l3qxjSesT4V7v2fh+QnmFnUWv9lSpjarhShNTgBOfA0ttejbQUAlHLitbjkoRiDulW0OPoQPYIGhIC8ohejg==}
@@ -5785,6 +5794,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.5):
     optionalDependencies:
       picomatch: 4.0.5
+
+  fflate@0.8.4: {}
 
   figures@6.1.0:
     dependencies:
