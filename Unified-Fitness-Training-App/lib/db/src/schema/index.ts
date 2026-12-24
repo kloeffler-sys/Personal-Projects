@@ -11,3 +11,4 @@ export * from "./training-plan-phases";
 export * from "./training-activities";
 export * from "./training-profile";
 export * from "./plan-session-links";
+export * from "./devices";

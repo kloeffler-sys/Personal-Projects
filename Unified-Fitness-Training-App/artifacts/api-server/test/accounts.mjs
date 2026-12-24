@@ -15,7 +15,7 @@ export async function testUpgrade(t, pool) {
       const sql = await readFile(migration, "utf8");
       for (const table of parents) await db.query("ALTER TABLE " + table + " DROP COLUMN user_id");
       await db.query(`
-        DROP TABLE user_sessions, users;
+        DROP TABLE device_downloads, device_activities, device_connections, user_sessions, users;
         ALTER TABLE training_profile ADD COLUMN id integer PRIMARY KEY DEFAULT 1;
         ALTER TABLE strava_tokens ADD CONSTRAINT strava_tokens_athlete_id_unique UNIQUE(athlete_id);
         ALTER TABLE runs ADD CONSTRAINT runs_strava_id_unique UNIQUE(strava_id);
@@ -111,6 +111,14 @@ export async function testUpgrade(t, pool) {
       await pool.query(sql);
       assert.deepEqual(await read(), expected);
     }
+  });
+  await t.test("0012 installs twice without changing accounts or existing workouts", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0012_device_sync.sql", import.meta.url), "utf8");
+    const snapshot = async () => (await pool.query("SELECT * FROM training_activities ORDER BY id")).rows;
+    const original = await snapshot();
+    await pool.query(sql);
+    await pool.query(sql);
+    assert.deepEqual(await snapshot(), original);
   });
 }
 

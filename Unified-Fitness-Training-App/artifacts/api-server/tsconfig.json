@@ -2,6 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "incremental": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
     "tsBuildInfoFile": ".tsbuildinfo",
     "outDir": "dist",
     "rootDir": "src",
@@ -9,6 +11,9 @@
   },
   "include": ["src"],
   "references": [
+    {
+      "path": "../../lib/devices"
+    },
     {
       "path": "../../lib/planning"
     },

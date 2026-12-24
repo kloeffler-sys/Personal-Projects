@@ -16,6 +16,9 @@
   },
   "references": [
     {
+      "path": "../../lib/devices"
+    },
+    {
       "path": "../../lib/planning"
     },
     {

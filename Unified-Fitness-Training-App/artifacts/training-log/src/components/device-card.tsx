@@ -1,25 +1,23 @@
 import { useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, ArrowUpRight, FileUp, Loader2 } from "lucide-react"
+import { ArrowUpRight, FileUp, Loader2 } from "lucide-react"
 import {
   createLiftSession, createRun, createTrainingActivity, listLiftSessions, listRuns, listTrainingActivities,
 } from "@workspace/api-client-react"
 import { DeviceSync } from "@/components/device-sync"
-import { ActivityTypePicker } from "@/components/activity-type-picker"
-import { SportsFields } from "@/components/sports-fields"
-import { activityLabel, detailOptions, formatActivityDistance } from "@workspace/planning"
+import { DeviceReviewRow } from "@/components/device-review-row"
+import { useDeviceSync } from "@/components/device-sync-provider"
+import { importWatch } from "@/lib/device-api"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
+import { readDeviceFile } from "@/lib/device-import"
 import {
-  deviceNames, readDeviceFile, validSession,
-  type DeviceProvider, type DeviceSession, type DeviceSport,
-} from "@/lib/device-import"
-import { canImport, logEntry, possibleMatch, reviewSessions, storedMiles, type ReviewRow } from "@/lib/device-review"
+  deviceNames, validSession, canImport, logEntry, possibleMatch, reviewSessions, storedMiles,
+  type DeviceProvider, type DeviceSession, type ReviewRow,
+} from "@workspace/devices"
 import { invalidateTraining } from "@/lib/invalidate-training"
-import { formatWorkoutDuration } from "@/lib/workout-duration"
-import { sportNames, types } from "@/workout/model"
 
 const guides = {
   garmin: {
@@ -44,7 +42,7 @@ async function getHistory() {
   ]
 }
 
-type Review = { rows: ReviewRow[]; history: Awaited<ReturnType<typeof getHistory>>; errors: string[] }
+type Review = { fromWatch: boolean; rows: ReviewRow[]; history: Awaited<ReturnType<typeof getHistory>>; errors: string[] }
 
 export function DeviceCard({ provider }: { provider: DeviceProvider }) {
   const input = useRef<HTMLInputElement>(null)
@@ -54,10 +52,11 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
   const [problem, setProblem] = useState("")
   const client = useQueryClient()
   const { toast } = useToast()
+  const { refresh } = useDeviceSync()
   const label = deviceNames[provider]
   const selected = review?.rows.filter(row => row.selected && canImport(row)) ?? []
 
-  async function preview(sessions: DeviceSession[], errors: string[] = []) {
+  async function preview(sessions: DeviceSession[], errors: string[] = [], fromWatch = false) {
     setReading(true)
     setProblem("")
     try {
@@ -66,7 +65,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
       if (!valid.length && !errors.length) errors.push("No activities to review.")
       const history = valid.length ? await getHistory() : []
       const rows = await reviewSessions(provider, valid, history)
-      setReview({ rows, history, errors })
+      setReview({ rows, history, errors, fromWatch })
     } catch {
       setProblem("Couldn’t check existing workouts. Check your connection and try again.")
     } finally {
@@ -111,25 +110,37 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
     if (!review || !selected.length || saving) return
     setSaving(true)
     const saved = new Set<ReviewRow>()
+    const skipped = new Set<ReviewRow>()
     for (const row of selected) {
       try {
-        const entry = logEntry(provider, row)
-        if (entry.kind === "run") await createRun(entry.body)
-        else if (entry.kind === "strength") await createLiftSession(entry.body)
-        else await createTrainingActivity(entry.body)
-        saved.add(row)
+        if (review.fromWatch) {
+          if (await importWatch(provider, row)) saved.add(row)
+          else skipped.add(row)
+        } else {
+          const entry = logEntry(provider, row)
+          if (entry.kind === "run") await createRun(entry.body)
+          else if (entry.kind === "strength") await createLiftSession(entry.body)
+          else await createTrainingActivity(entry.body)
+          saved.add(row)
+        }
       } catch {
         // A retry uses the same ID even if the server saved before a connection failed.
         break
       }
     }
-    if (saved.size) invalidateTraining(client)
-    if (saved.size === selected.length) {
+    if (review.fromWatch) await refresh()
+    else if (saved.size) invalidateTraining(client)
+    if (saved.size + skipped.size === selected.length) {
       setReview(null)
-      toast({ title: label + " import complete", description: saved.size + (saved.size === 1 ? " activity" : " activities") + " saved to your log." })
+      toast({
+        title: label + " import complete",
+        description: saved.size + (saved.size === 1 ? " activity" : " activities") + " saved to your log." +
+          (skipped.size ? " " + skipped.size + " already handled or disconnected." : ""),
+      })
     } else {
       setReview({
-        ...review, rows: review.rows.map(row => saved.has(row) ? { ...row, selected: false, saved: true } : row),
+        ...review, rows: review.rows.map(row => saved.has(row) ? { ...row, selected: false, saved: true }
+          : skipped.has(row) ? { ...row, selected: false, duplicate: "Already handled or disconnected" } : row),
         errors: [saved.size + " saved. Couldn’t finish the import. Retry the remaining activities."],
       })
     }
@@ -142,7 +153,7 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
       <CardTitle className="text-lg">{provider === "garmin" ? "Garmin Connect" : label}</CardTitle>
     </CardHeader>
     <CardContent className="space-y-4 px-4 pb-4 text-sm sm:px-5 sm:pb-5">
-      <DeviceSync provider={provider} onPreview={preview} />
+      <DeviceSync provider={provider} onPreview={sessions => preview(sessions, [], true)} />
       <div className="space-y-3 border-t pt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -156,16 +167,16 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
               event.currentTarget.value = ""
               void readFiles(files)
             }} />
-          <Button type="button" variant="outline" className="w-full gap-2 rounded-lg sm:w-auto"
+          <Button type="button" variant="outline" className="h-11 w-full gap-2 rounded-lg sm:w-auto"
             disabled={reading || saving} onClick={() => input.current?.click()}>
             {reading ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}
             {reading ? "Checking activities…" : "Choose " + label + " files"}
           </Button>
         </div>
         <details className="text-xs leading-relaxed">
-          <summary className="cursor-pointer font-semibold">How to export from {label}</summary>
+          <summary className="min-h-11 cursor-pointer py-3 font-semibold">How to export from {label}</summary>
           <p className="mt-1 text-muted-foreground">{guides[provider].instructions} Files are read on this device. Only the summaries you select go into your log. GPX uses elapsed time and estimates distance from GPS points.</p>
-          <a className="mt-1 inline-flex items-center gap-1 font-medium text-primary underline underline-offset-2"
+          <a className="mt-1 inline-flex min-h-11 items-center gap-1 font-medium text-primary underline underline-offset-2"
             href={guides[provider].url} target="_blank" rel="noopener noreferrer">
             {label} export guide <ArrowUpRight aria-hidden className="size-3" />
           </a>
@@ -174,58 +185,19 @@ export function DeviceCard({ provider }: { provider: DeviceProvider }) {
       </div>
     </CardContent>
     <Dialog open={!!review} onOpenChange={open => { if (!open && !saving) setReview(null) }}>
-      {review && <DialogContent className="w-[calc(100%-1.5rem)] max-w-xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-2xl p-4 sm:p-6">
+      {review && <DialogContent className="w-[calc(100%-1.5rem)] max-w-xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-2xl p-4 sm:p-6 [&>button.absolute]:min-h-11 [&>button.absolute]:min-w-11">
         <DialogHeader className="pr-6 text-left">
           <DialogTitle>Review {label} activities</DialogTitle>
           <DialogDescription>Only checked activities will be added to your log.</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 space-y-3 overflow-y-auto">
           {review.errors.map((message, index) => <p key={index} role="alert" className="break-words rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{message}</p>)}
-          {review.rows.map((row, index) => {
-            const disabled = saving || !!row.duplicate || row.saved
-            const miles = storedMiles(row)
-            const needsDistance = row.sport === "run" && !miles
-            const hasTypes = row.sport && detailOptions(row.sport).length > 0
-            const title = row.name || (row.sport && (row.sportType || hasTypes) ? activityLabel(row.sport, row) : row.sportLabel)
-            return <div key={index} className="space-y-2 rounded-xl border p-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex min-h-11 min-w-0 flex-1 basis-48 items-center gap-3">
-                  <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={row.selected}
-                    disabled={saving || !canImport(row)} onChange={event => update(index, { selected: event.target.checked })} />
-                  <span className="min-w-0">
-                    <span className="block break-words font-semibold">{title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {row.date} · {formatWorkoutDuration(row.durationSeconds)}
-                      {miles ? " · " + formatActivityDistance(miles, row.sport ?? "", row.activityDetail, String(miles)) : ""}
-                    </span>
-                  </span>
-                </label>
-                <select value={row.sport ?? ""} aria-label={"Activity type for " + title} disabled={disabled}
-                  className="h-11 min-w-0 rounded-lg border border-input bg-background px-2 text-sm text-foreground"
-                  onChange={event => update(index, { sport: event.target.value as DeviceSport || null,
-                    activityDetail: null, sportType: null, sportName: null, sportSession: null })}>
-                  <option value="">Choose activity</option>
-                  {types.filter(type => type !== "sauna").map(type => <option key={type} value={type}>{sportNames[type]}</option>)}
-                </select>
-              </div>
-              {row.saved || row.duplicate ? <p className="text-xs text-muted-foreground">{row.saved ? "Saved" : row.duplicate}</p> :
-                <>
-                  {!row.sport && <p className="text-xs text-muted-foreground">Choose the correct activity to include this workout.</p>}
-                  {row.sport && hasTypes && <fieldset disabled={saving} className="min-w-0" aria-label={"Type for " + title}>
-                    <ActivityTypePicker sport={row.sport} value={row.activityDetail}
-                      onChange={activityDetail => update(index, { activityDetail })} />
-                  </fieldset>}
-                  {row.sport === "sports" && <fieldset disabled={saving} className="min-w-0" aria-label={"Sport details for " + title}>
-                    <SportsFields value={row} onChange={details => update(index, details)} />
-                  </fieldset>}
-                  {row.sport === "strength" && <p className="text-xs text-muted-foreground">Strength imports include duration only. Sets and weights stay blank.</p>}
-                  {needsDistance && <p className="text-xs text-muted-foreground">A run needs a recorded distance that rounds to at least 0.01 mi.</p>}
-                  {possibleMatch(row, review.history) && <p className="rounded-lg border p-2 text-xs text-foreground"><AlertTriangle aria-hidden className="mr-1.5 inline size-4" />A matching workout is already logged. Check this box only if it’s a separate activity.</p>}
-                </>}
-            </div>
-          })}
+          {review.rows.map((row, index) => <div key={index} className="rounded-xl border p-3">
+            <DeviceReviewRow row={row} disabled={saving} onChange={changes => update(index, changes)}
+              batch={{ item: row, possible: possibleMatch(row, review.history), select: selected => update(index, { selected }) }} />
+          </div>)}
         </div>
-        <DialogFooter className="gap-2 sm:space-x-0">
+        <DialogFooter className="gap-2 sm:space-x-0 [&>button]:h-11">
           <Button type="button" variant="outline" disabled={saving} onClick={() => setReview(null)}>Close</Button>
           <Button type="button" disabled={!selected.length || saving} onClick={save}>
             {saving ? "Importing…" : "Import selected (" + selected.length + ")"}

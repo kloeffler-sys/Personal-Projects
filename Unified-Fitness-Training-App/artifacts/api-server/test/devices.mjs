@@ -1,13 +1,7 @@
 // The real Express router and provider clients run against mock HTTP responses.
-// Only the loopback test server is reachable. No DB or provider accounts are needed.
+// Only the loopback test server is reachable. Use only the isolated database and fake providers.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import test from "node:test";
-import { build } from "esbuild";
 import express from "express";
 import { Encoder, Profile, Utils } from "@garmin/fitsdk";
 
@@ -53,6 +47,7 @@ function providers(t) {
     if (method === "initialize") return rpc({
       protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "mock", version: "1" },
     });
+    if (method === "tools/list") return rpc({ tools: [] });
     assert.equal(method, "tools/call");
     if (params.name === "querySportRecords") {
       return rpc({ content: [{ type: "text", text: "1. Multisport — 2026-12-14" }] });
@@ -70,31 +65,26 @@ function providers(t) {
   return Object.assign(calls, { count: () => mocked.mock.callCount() });
 }
 
-test("device connection routes", async t => {
-  const previous = { NODE_ENV: process.env.NODE_ENV, UFT_APP_ORIGIN: process.env.UFT_APP_ORIGIN };
-  process.env.NODE_ENV = "production";
+export async function testDevices(parent, pool, router) {
+ await parent.test("device connection routes", async t => {
+  const oldOrigin = process.env.UFT_APP_ORIGIN;
+  const oldKey = process.env.UFT_CREDENTIAL_KEY;
   process.env.UFT_APP_ORIGIN = origin;
-  const dir = await mkdtemp(join(tmpdir(), "uft-devices-"));
-  const outfile = join(dir, "router.cjs");
+  process.env.UFT_CREDENTIAL_KEY = Buffer.alloc(32, 6).toString("base64");
+  const {rows} = await pool.query("SELECT id FROM users ORDER BY id LIMIT 2");
   let server;
   t.after(async () => {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    process.env.UFT_APP_ORIGIN = oldOrigin;
+    if (oldKey) process.env.UFT_CREDENTIAL_KEY = oldKey;
+    else delete process.env.UFT_CREDENTIAL_KEY;
     if (server) await new Promise(resolve => server.close(resolve));
-    await rm(dir, { recursive: true, force: true });
+    await pool.query("DELETE FROM device_connections WHERE user_id=ANY($1)", [rows.map(r => r.id)]);
   });
   const loopbackFetch = globalThis.fetch;
   const calls = providers(t);
-  await build({
-    entryPoints: [join(import.meta.dirname, "../src/routes/devices.ts")],
-    platform: "node", bundle: true, format: "cjs", outfile,
-  });
-  const router = createRequire(import.meta.url)(outfile).default;
   server = express().use(express.json()).use((req, _res, next) => {
     // Stand-in for the authenticated user in this provider-only suite.
-    req.userId = req.get("X-Test-Athlete") === "B" ? 2 : 1;
+    req.userId = rows[req.get("X-Test-Athlete") === "B" ? 1 : 0].id;
     req.sessionHash = "test-session-" + req.userId;
     next();
   }).use("/api", router).listen(0, "127.0.0.1");
@@ -159,25 +149,25 @@ test("device connection routes", async t => {
     assert.equal(calls.count(), 0);
   });
 
-  await t.test("Garmin connects only in its browser, limits exposed fields, and forgets revoked credentials", async () => {
+  await t.test("Garmin connects across browsers, limits exposed fields and retries unauthorized tokens", async () => {
     const res = await request("garmin/connect", "uft_devices=chosen-by-client", { key: "privateKey" });
     assert.deepEqual(res.data, { connected: true });
-    assert.notEqual(res.cookie, "uft_devices=chosen-by-client");
+    assert.equal(res.cookie, "uft_devices=chosen-by-client");
     assert.deepEqual(await status("garmin", res.cookie), { connected: true });
     const other = { "X-Test-Athlete": "B" };
     assert.equal((await request("garmin/status", res.cookie, null, other)).data.connected, false);
     assert.equal((await request("garmin/preview", res.cookie, {}, other)).status, 409);
     await request("garmin/disconnect", res.cookie, {}, other);
     assert.deepEqual(await status("garmin", res.cookie), { connected: true });
-    assert.deepEqual(await status("garmin"), { connected: false });
-    assert.equal((await request("garmin/preview", undefined, {})).status, 409);
+    assert.deepEqual(await status("garmin"), { connected: true });
+    assert.equal((await request("garmin/preview", undefined, {})).status, 200);
     assert.equal((await request("garmin/disconnect", res.cookie, {}, { Origin: "https://other.example" })).status, 403);
     const preview = await request("garmin/preview", res.cookie, {});
     assert.equal(preview.status, 200);
     assert.equal(preview.data.activities[0].sportLabel, "cycling");
     calls.revokedGarmin = true;
     assert.equal((await request("garmin/preview", res.cookie, {})).status, 409);
-    assert.deepEqual(await status("garmin", res.cookie), { connected: false });
+    assert.deepEqual(await status("garmin", res.cookie), { connected: true });
     calls.revokedGarmin = false;
   });
 
@@ -195,8 +185,8 @@ test("device connection routes", async t => {
     assert.equal(await callback(owner.path, owner.cookie), returnPath + "failed");
     assert.deepEqual(calls.codes, ["privateCode"]);
     assert.deepEqual(await status("coros", owner.cookie), { connected: true });
-    assert.deepEqual(await status("coros", other.cookie), { connected: false });
-    assert.equal((await request("coros/preview", other.cookie, {})).status, 409);
+    assert.deepEqual(await status("coros", other.cookie), { connected: true });
+    assert.equal((await request("coros/preview", other.cookie, {})).status, 200);
     const preview = await request("coros/preview", owner.cookie, {});
     assert.equal(preview.status, 200);
     assert.deepEqual(preview.data.activities.map(row => row.sportLabel), ["trailRunning", "cycling", "running"]);
@@ -257,3 +247,4 @@ test("device connection routes", async t => {
     });
   }
 });
+}

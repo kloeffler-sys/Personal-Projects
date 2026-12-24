@@ -120,6 +120,15 @@ export type SportsDetails = {
   sportSession?: SportSession | null
 }
 
+// PATCH keeps omitted fields, so explicitly clear an empty name or toggle.
+export function sportsPayload({ sportType, sportName, sportSession }: SportsDetails = {}) {
+  return {
+    sportType: sportType ?? null,
+    sportName: sportType === "other" ? sportName?.trim() || null : null,
+    sportSession: sportSession ?? null,
+  }
+}
+
 export function sportsLabel({ sportType, sportName, sportSession }: SportsDetails) {
   const name = sportType === "other" ? sportName?.trim() || "Other sport"
     : sportTypes.find(s => s.value === sportType)?.label
@@ -147,6 +156,10 @@ export const sessionFields = z.object({
   notes: z.string().max(2000).optional(),
 })
 export type PlanSession = z.infer<typeof sessionFields>
+
+export function plannedRunType(plan?: { competition?: boolean; runType?: string }) {
+  return plan?.competition ? "Race" : plan?.runType ?? "Easy"
+}
 
 export function allowsDistance(sport: PlanSession["sport"], detail?: ActivityDetail) {
   return allowedMetrics(sport).includes("miles") && !usesMeters(sport, detail)

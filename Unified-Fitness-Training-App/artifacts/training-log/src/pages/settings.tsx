@@ -6,6 +6,7 @@ import { DashboardPreferences } from "@/components/dashboard-settings"
 import { NotificationSettings } from "@/components/notification-settings"
 import { StravaCard } from "@/components/strava-card"
 import { DeviceCard } from "@/components/device-card"
+import { WatchReview } from "@/components/watch-review"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
@@ -22,10 +23,11 @@ function ConnectedApps() {
       <h2 id="connected-apps" className="text-xl font-bold tracking-tight">Connected apps</h2>
       <p className="text-sm text-muted-foreground">Manage which apps can import activities into your training log.</p>
     </div>
+    <WatchReview />
     <div className="grid gap-4">
-      <StravaCard />
       <DeviceCard provider="garmin" />
       <DeviceCard provider="coros" />
+      <StravaCard />
     </div>
   </section>
 }

@@ -1,3 +1,4 @@
+import { startDeviceTimer } from "./lib/device-sync";
 import app from "./app";
 import { logger } from "./lib/logger";
 
@@ -7,11 +8,18 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 const host = process.env.REPL_ID || process.env.REPLIT_DEPLOYMENT ? "0.0.0.0" : "127.0.0.1";
-app.listen(port, host, (err) => {
+const server = app.listen(port, host, (err) => {
   if (err) {
     logger.error({ err }, "Error listening on port");
     process.exit(1);
   }
 
+  const stop = startDeviceTimer();
+  const shutdown = () => {
+    stop();
+    server.close(() => process.exit(0));
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
   logger.info({ port }, "Server listening");
 });

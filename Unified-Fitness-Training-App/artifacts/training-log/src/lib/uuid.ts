@@ -1,7 +1,4 @@
-export function formatUuid(bytes: Uint8Array) {
-  const hex = Array.from(bytes.subarray(0, 16), n => n.toString(16).padStart(2, "0")).join("")
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-")
-}
+import { formatUuid } from "@workspace/devices"
 
 export function randomUuid() {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID()
