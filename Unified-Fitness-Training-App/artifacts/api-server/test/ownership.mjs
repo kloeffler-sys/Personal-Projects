@@ -873,6 +873,31 @@ export async function testOwnership(t, { a, b, c, pool, server, api }) {
 
     await testEvents(t, { a, b, date, request, post, invite, preview, join, del, month, addresses });
 
+    await t.test("adding a race session shares the scheduled details but never the private event goal", async () => {
+      const event = await post(a, "events", { date, sport: "run", name: "Club 5K", startTime: "07:15",
+        distanceMeters: 5000, distanceUnit: "km", goalTimeSeconds: 1349,
+        goal: "Win my age group", location: "Private meeting point", notes: "Private equipment list" });
+      const details = { id: randomUUID(), date, sport: event.sport, title: event.name, time: event.startTime, distanceMiles: 3.11 };
+      const session = { ...details, competition: true };
+      const plan = await post(a, "plans", { ...draft, forGroup: true,
+        phases: [{ phaseName: "Club races", weekStart: 1, weekEnd: 2 }],
+        programming: { interval: "weeks", weeks: 1, sessions: [session] } });
+      const { token } = await invite(plan);
+      const info = await preview(b, token);
+      assert.deepEqual(info.sessions, [details]);
+      const { copyPlanId } = await join(b, token, false);
+      const copy = await request(b, "plans/" + copyPlanId);
+      assert.deepEqual(copy.programming.sessions, [{ ...session, status: "planned", skipReason: null, workout: null }]);
+      assert.doesNotMatch(JSON.stringify([info, copy]), /Private meeting point|Private equipment list|Win my age group|goalTimeSeconds|distanceMeters/);
+      assert.deepEqual(await request(b, "events"), []);
+      await denied("events/" + event.id, "PATCH", { goal: "Replace" });
+      assert.deepEqual(await request(a, "events"), [event]);
+      await del(a, "events/" + event.id);
+      assert.deepEqual(await request(b, "plans/" + copyPlanId), copy);
+      await del(b, "plans/" + copyPlanId + "/follow", { keepCopy: false });
+      await del(a, share(plan));
+    });
+
     await t.test("only the consenting follower's session statuses cross accounts and hiding takes effect immediately", async t => {
       const privateStrings = /@example\.test|creator only|friend only|47\.891|83\.752|958\.5/;
       const template = await post(a, "templates", {

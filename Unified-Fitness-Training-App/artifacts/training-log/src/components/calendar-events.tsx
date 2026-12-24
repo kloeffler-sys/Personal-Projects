@@ -1,8 +1,9 @@
 import { useState } from "react"
-import { ChevronRight, Clock, Flag, MapPin, Pencil } from "lucide-react"
+import { ChevronDown, ChevronRight, Clock, Flag, MapPin, Pencil } from "lucide-react"
 import { Link } from "wouter"
 import type { RaceEvent } from "@workspace/api-client-react"
 import { countdown, sportNames } from "@workspace/planning"
+import { EventGoal } from "@/components/event-goal"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { categoryColor } from "@/lib/calendar-categories"
@@ -22,25 +23,32 @@ export function UpcomingEvents({ events, today, open }: {
   return <Card className="px-3 sm:px-4">
     <div className="flex min-h-11 items-center justify-between">
       <h2 className="text-sm font-semibold">Upcoming events</h2>
-      {upcoming.length > 3 && <button type="button" className="min-h-11 text-sm font-medium text-action-selected hover:underline"
-        aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all"}</button>}
     </div>
-    <ul className="divide-y border-t">
-      {(all ? upcoming : upcoming.slice(0, 3)).map(event => (
+    <ul id="upcoming-events" className="divide-y border-t">
+      {(all ? upcoming : upcoming.slice(0, 1)).map(event => (
         <li key={event.id}>
           <button type="button" onClick={() => open(event.date)}
             className="flex min-h-11 w-full items-center gap-2 rounded-md py-2 text-left hover:bg-muted/50 sm:gap-3">
             <EventFlag />
-            <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
-              <span className="block min-w-0 flex-1 truncate text-sm font-semibold" title={event.name}>{event.name}</span>
+            <span className="min-w-0 flex-1 space-y-1 text-sm [overflow-wrap:anywhere]">
+              <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span className="font-semibold">{event.name}</span>
+                <span className="font-mono text-xs font-medium tabular-nums sm:text-sm">{countdown(event.date, today)}</span>
+              </span>
               <time className="block text-xs text-muted-foreground sm:text-sm" dateTime={event.date}>{eventDate(event.date)}</time>
+              <EventGoal event={event} />
             </span>
-            <span className="shrink-0 font-mono text-xs font-medium tabular-nums sm:w-32 sm:text-right sm:text-sm">{countdown(event.date, today)}</span>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         </li>
       ))}
     </ul>
+    {upcoming.length > 1 && <button type="button"
+      className="flex min-h-11 w-full items-center justify-center gap-1.5 border-t text-sm font-medium text-action-selected hover:underline"
+      aria-controls="upcoming-events" aria-expanded={all} onClick={() => setAll(!all)}>
+      {all ? "Show less" : (upcoming.length - 1) + (upcoming.length === 2 ? " more event" : " more events")}
+      <ChevronDown aria-hidden className={all ? "size-4 rotate-180" : "size-4"} />
+    </button>}
   </Card>
 }
 
@@ -61,6 +69,9 @@ export function CalendarEventDetails({ event, today, plan, edit }: {
       </Button>
     </div>
     {remaining && <p className="font-mono text-sm font-medium tabular-nums">{remaining}</p>}
+    <EventGoal event={event} showPace />
+    {event.date >= today && !event.distanceMeters && !event.goalTimeSeconds && !event.goal &&
+      <button type="button" className="min-h-11 text-sm font-medium text-action-selected hover:underline" onClick={edit}>Add a goal</button>}
     {(event.startTime || event.location) && <div className="space-y-1 text-muted-foreground">
       {event.startTime && <p className="flex items-center gap-1.5">
         <Clock className="size-3.5 shrink-0" aria-hidden /><time className="font-mono">{event.startTime}</time>

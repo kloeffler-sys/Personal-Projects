@@ -1,15 +1,18 @@
 import { useRef, useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createEvent, deleteEvent, getListEventsQueryKey, updateEvent } from "@workspace/api-client-react"
-import { eventInputSchema, sportNames, workoutTypes } from "@workspace/planning"
+import { eventDistanceUnits, eventFields, eventInputSchema, sportNames, workoutTypes, type WorkoutType } from "@workspace/planning"
 import { ChevronDown, Flag } from "lucide-react"
 import { useLocation } from "wouter"
+import { ClockFields, CustomDistance } from "@/components/goal-fields"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useToday } from "@/hooks/use-today"
 import { categoryStyle } from "@/lib/calendar-categories"
+import { distanceDraft, eventDistances, eventGoal, eventGoalValues, type DistanceDraft } from "@/lib/event-goal"
+import { clockInputs } from "@/lib/goal-format"
 import type { EventDraft } from "@/lib/events"
 import { dialogStyle, selectStyle } from "@/workout/shared"
 
@@ -23,7 +26,19 @@ export function EventDialog({ draft, close }: { draft: EventDraft; close: () => 
   const client = useQueryClient()
   const [name, setName] = useState(event?.name ?? draft.name ?? "")
   const [date, setDate] = useState(event?.date ?? draft.date ?? today)
-  const [sport, setSport] = useState<string>(event?.sport ?? "")
+  const [sport, setSport] = useState<WorkoutType | null>(event?.sport ?? null)
+  // Keep the previous sport's distance in the draft until the dialog closes.
+  const [distances, setDistances] = useState<Partial<Record<WorkoutType, DistanceDraft>>>({})
+  const [clock, setClock] = useState(() => clockInputs(event?.goalTimeSeconds))
+  const [goal, setGoal] = useState(event?.goal ?? "")
+  const fields = eventFields(sport)
+  const choices = eventDistances(sport)
+  const distance = (sport && distances[sport]) || distanceDraft(sport, event)
+  function updateDistance(change: Partial<DistanceDraft>) {
+    if (sport) setDistances({ ...distances, [sport]: { ...distance, ...change } })
+  }
+  const race = eventGoalValues(sport, distance, clock, goal)
+  const pace = race.error ? "" : eventGoal(race.values).pace
   const [time, setTime] = useState(event?.startTime ?? "")
   const [location, setLocation] = useState(event?.location ?? "")
   const [notes, setNotes] = useState(event?.notes ?? "")
@@ -38,8 +53,9 @@ export function EventDialog({ draft, close }: { draft: EventDraft; close: () => 
         await deleteEvent(event.id)
         return
       }
+      if (race.error) throw new RangeError(race.error)
       const input = eventInputSchema.safeParse({
-        name, date, sport: sport || null, startTime: time || null,
+        name, date, ...race.values, startTime: time || null,
         location: location.trim() || null, notes: notes.trim() || null,
       })
       if (!input.success) throw new RangeError(input.error.issues[0].message)
@@ -90,10 +106,26 @@ export function EventDialog({ draft, close }: { draft: EventDraft; close: () => 
               value={date} onChange={e => setDate(e.target.value)} />
           </label>
           <label className={label}>Activity
-            <select className={selectStyle + " w-full min-w-0 text-base font-normal"} value={sport} onChange={e => setSport(e.target.value)}>
+            <select className={selectStyle + " w-full min-w-0 text-base font-normal"} value={sport ?? ""} onChange={e => setSport(e.target.value as WorkoutType || null)}>
               <option value="">Multi-sport or other</option>
               {workoutTypes.map(s => <option key={s} value={s}>{sportNames[s]}</option>)}
             </select>
+          </label>
+          {fields.distance && <>
+            {choices.length > 0 && <label className={label}>Distance
+              <select className={selectStyle + " w-full min-w-0 text-base font-normal"} value={distance.choice}
+                onChange={e => updateDistance({ choice: e.target.value })}>
+                <option value="">Not set</option>
+                {choices.map(p => <option key={p.meters} value={p.meters}>{p.label}</option>)}
+                <option value="custom">Custom</option>
+              </select>
+            </label>}
+            {distance.choice === "custom" && <CustomDistance distance={distance.distance} unit={distance.unit} units={eventDistanceUnits}
+              onChange={(value, unit) => updateDistance({ distance: value, unit })} />}
+          </>}
+          {fields.time && <ClockFields title="Goal time" clock={clock} onChange={setClock} pace={pace} />}
+          <label className={label}>Goal
+            <Input className={field} placeholder="Finish strong" maxLength={100} value={goal} onChange={e => setGoal(e.target.value)} />
           </label>
           <button type="button" aria-expanded={details} onClick={() => setDetails(!details)}
             className="flex min-h-11 w-full items-center justify-between border-t text-sm font-semibold">

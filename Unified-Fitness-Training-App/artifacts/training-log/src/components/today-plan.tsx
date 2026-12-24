@@ -1,6 +1,9 @@
 import { useState } from "react"
-import { ArrowRight, CalendarPlus, Moon, X } from "lucide-react"
+import { ArrowRight, CalendarPlus, ChevronRight, Flag, Moon, X } from "lucide-react"
 import { Link } from "wouter"
+import type { RaceEvent } from "@workspace/api-client-react"
+import { EventGoal } from "@/components/event-goal"
+import { categoryStyle } from "@/lib/calendar-categories"
 import { startOfPlan } from "@workspace/planning"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import { Button } from "@/components/ui/button"
@@ -16,6 +19,7 @@ const linkStyle = "inline-flex min-h-11 items-center gap-1 text-sm font-medium t
 
 type Props = {
   day: string
+  events: RaceEvent[]
   plan: TodaysPlan
   upcoming?: TrainingPlan
   loading: boolean
@@ -24,7 +28,7 @@ type Props = {
   showPlanNames: boolean
 }
 
-export function TodayPlan({ day, plan, upcoming, loading, failed, retry, showPlanNames }: Props) {
+export function TodayPlan({ day, events, plan, upcoming, loading, failed, retry, showPlanNames }: Props) {
   const [hidden, setHidden] = useState(() => {
     try { return localStorage.getItem(hideNoPlan) === "true" } catch { return false }
   })
@@ -33,7 +37,7 @@ export function TodayPlan({ day, plan, upcoming, loading, failed, retry, showPla
     try { localStorage.setItem(hideNoPlan, "true") } catch { /* Keep it hidden for this visit. */ }
   }
 
-  if (!loading && !failed && plan.kind === "none" && hidden && !upcoming) return null
+  if (!events.length && !loading && !failed && plan.kind === "none" && hidden && !upcoming) return null
   const sessions = plan.kind === "sessions" ? plan.sessions : []
   const date = trainingDate(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
   return <section aria-labelledby="today-heading" className="space-y-2.5">
@@ -45,6 +49,20 @@ export function TodayPlan({ day, plan, upcoming, loading, failed, retry, showPla
         {sessions.filter(session => session.status === "completed").length} of {sessions.length} done
       </span>}
     </div>
+    {events.map(event => <Link key={event.id} href={"/calendar?date=" + day}
+      className="flex min-h-11 items-center gap-3 rounded-xl border bg-card p-4 text-sm hover:bg-muted/30">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg" style={categoryStyle("competition")}>
+        <Flag aria-hidden className="size-4" fill="currentColor" />
+      </span>
+      <span className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <span className="text-base font-semibold">{event.name}</span>
+          {event.startTime && <time className="font-mono font-medium">{event.startTime}</time>}
+        </span>
+        <EventGoal event={event} />
+      </span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    </Link>)}
     {loading ? <Skeleton className="h-52 sm:h-36" /> : failed ? (
       <Card className="flex items-center justify-between gap-2 px-4 py-3 text-sm" role="alert">
         Couldn't load today's plan
@@ -54,7 +72,7 @@ export function TodayPlan({ day, plan, upcoming, loading, failed, retry, showPla
       sessions.map(session => <ScheduledWorkoutCard key={session.planId + "-" + session.id}
         planId={session.planId} session={session} creatorName={session.creatorName} ended={session.ended}
         planName={showPlanNames || session.creatorName || session.ended ? session.planName : undefined} today />)
-    ) : plan.kind === "waiting" ? (
+    ) : events.length ? null : plan.kind === "waiting" ? (
       <Card className="px-4 py-3 font-medium [overflow-wrap:anywhere]">
         Nothing from {plan.creators.join(", ")} yet for today
       </Card>

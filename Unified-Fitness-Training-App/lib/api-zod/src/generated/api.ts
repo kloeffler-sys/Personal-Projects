@@ -1387,6 +1387,14 @@ export const ListEventsQueryParams = zod.object({
 export const listEventsResponseNameMax = 100;
 
 export const listEventsResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listEventsResponseDistanceMetersMin = 0.01;
+export const listEventsResponseDistanceMetersMax = 99999999.99;
+export const listEventsResponseDistanceMetersMultipleOf = 0.01;
+
+export const listEventsResponseGoalTimeSecondsMax = 359999;
+
+export const listEventsResponseGoalMax = 100;
+
 export const listEventsResponseLocationMax = 150;
 
 export const listEventsResponseNotesMax = 2000;
@@ -1399,6 +1407,10 @@ export const ListEventsResponseItem = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "startTime": zod.string().regex(listEventsResponseStartTimeRegExp).nullable(),
   "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]),
+  "distanceMeters": zod.number().min(listEventsResponseDistanceMetersMin).max(listEventsResponseDistanceMetersMax).multipleOf(listEventsResponseDistanceMetersMultipleOf).nullable(),
+  "distanceUnit": zod.union([zod.enum(['mi', 'km', 'm', 'yd']).describe('Display unit for distanceMeters. Supply or clear both distance fields together.'),zod.null()]),
+  "goalTimeSeconds": zod.number().min(1).max(listEventsResponseGoalTimeSecondsMax).nullable(),
+  "goal": zod.string().max(listEventsResponseGoalMax).nullable(),
   "location": zod.string().max(listEventsResponseLocationMax).nullable(),
   "notes": zod.string().max(listEventsResponseNotesMax).nullable(),
   "planPromptHidden": zod.boolean(),
@@ -1418,6 +1430,14 @@ export const CreateEventQueryParams = zod.object({
 export const createEventBodyNameMax = 100;
 
 export const createEventBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createEventBodyDistanceMetersMin = 0.01;
+export const createEventBodyDistanceMetersMax = 99999999.99;
+export const createEventBodyDistanceMetersMultipleOf = 0.01;
+
+export const createEventBodyGoalTimeSecondsMax = 359999;
+
+export const createEventBodyGoalMax = 100;
+
 export const createEventBodyLocationMax = 150;
 
 export const createEventBodyNotesMax = 2000;
@@ -1429,13 +1449,25 @@ export const CreateEventBody = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "startTime": zod.string().regex(createEventBodyStartTimeRegExp).nullish(),
   "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(createEventBodyDistanceMetersMin).max(createEventBodyDistanceMetersMax).multipleOf(createEventBodyDistanceMetersMultipleOf).nullish(),
+  "distanceUnit": zod.union([zod.enum(['mi', 'km', 'm', 'yd']).describe('Display unit for distanceMeters. Supply or clear both distance fields together.'),zod.null()]).optional(),
+  "goalTimeSeconds": zod.number().min(1).max(createEventBodyGoalTimeSecondsMax).nullish(),
+  "goal": zod.string().max(createEventBodyGoalMax).nullish(),
   "location": zod.string().max(createEventBodyLocationMax).nullish(),
   "notes": zod.string().max(createEventBodyNotesMax).nullish()
-})
+}).describe('Runs, bikes, swims, rowing, skiing and hikes accept distance and goal time. Multi-sport and conditioning accept time only. Every sport accepts a written goal.')
 
 export const createEventResponseNameMax = 100;
 
 export const createEventResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createEventResponseDistanceMetersMin = 0.01;
+export const createEventResponseDistanceMetersMax = 99999999.99;
+export const createEventResponseDistanceMetersMultipleOf = 0.01;
+
+export const createEventResponseGoalTimeSecondsMax = 359999;
+
+export const createEventResponseGoalMax = 100;
+
 export const createEventResponseLocationMax = 150;
 
 export const createEventResponseNotesMax = 2000;
@@ -1448,6 +1480,10 @@ export const CreateEventResponse = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "startTime": zod.string().regex(createEventResponseStartTimeRegExp).nullable(),
   "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]),
+  "distanceMeters": zod.number().min(createEventResponseDistanceMetersMin).max(createEventResponseDistanceMetersMax).multipleOf(createEventResponseDistanceMetersMultipleOf).nullable(),
+  "distanceUnit": zod.union([zod.enum(['mi', 'km', 'm', 'yd']).describe('Display unit for distanceMeters. Supply or clear both distance fields together.'),zod.null()]),
+  "goalTimeSeconds": zod.number().min(1).max(createEventResponseGoalTimeSecondsMax).nullable(),
+  "goal": zod.string().max(createEventResponseGoalMax).nullable(),
   "location": zod.string().max(createEventResponseLocationMax).nullable(),
   "notes": zod.string().max(createEventResponseNotesMax).nullable(),
   "planPromptHidden": zod.boolean(),
@@ -1475,6 +1511,14 @@ export const UpdateEventQueryParams = zod.object({
 export const updateEventBodyNameMax = 100;
 
 export const updateEventBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateEventBodyDistanceMetersMin = 0.01;
+export const updateEventBodyDistanceMetersMax = 99999999.99;
+export const updateEventBodyDistanceMetersMultipleOf = 0.01;
+
+export const updateEventBodyGoalTimeSecondsMax = 359999;
+
+export const updateEventBodyGoalMax = 100;
+
 export const updateEventBodyLocationMax = 150;
 
 export const updateEventBodyNotesMax = 2000;
@@ -1486,14 +1530,26 @@ export const UpdateEventBody = zod.object({
   "date": zod.string().optional().describe('YYYY-MM-DD'),
   "startTime": zod.string().regex(updateEventBodyStartTimeRegExp).nullish(),
   "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]).optional(),
+  "distanceMeters": zod.number().min(updateEventBodyDistanceMetersMin).max(updateEventBodyDistanceMetersMax).multipleOf(updateEventBodyDistanceMetersMultipleOf).nullish(),
+  "distanceUnit": zod.union([zod.enum(['mi', 'km', 'm', 'yd']).describe('Display unit for distanceMeters. Supply or clear both distance fields together.'),zod.null()]).optional(),
+  "goalTimeSeconds": zod.number().min(1).max(updateEventBodyGoalTimeSecondsMax).nullish(),
+  "goal": zod.string().max(updateEventBodyGoalMax).nullish(),
   "location": zod.string().max(updateEventBodyLocationMax).nullish(),
   "notes": zod.string().max(updateEventBodyNotesMax).nullish(),
   "planPromptHidden": zod.boolean().optional()
-})
+}).describe('Omitted fields keep their current values. Changing the sport clears any unsupported distance or goal time.')
 
 export const updateEventResponseNameMax = 100;
 
 export const updateEventResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateEventResponseDistanceMetersMin = 0.01;
+export const updateEventResponseDistanceMetersMax = 99999999.99;
+export const updateEventResponseDistanceMetersMultipleOf = 0.01;
+
+export const updateEventResponseGoalTimeSecondsMax = 359999;
+
+export const updateEventResponseGoalMax = 100;
+
 export const updateEventResponseLocationMax = 150;
 
 export const updateEventResponseNotesMax = 2000;
@@ -1506,6 +1562,10 @@ export const UpdateEventResponse = zod.object({
   "date": zod.string().describe('YYYY-MM-DD'),
   "startTime": zod.string().regex(updateEventResponseStartTimeRegExp).nullable(),
   "sport": zod.union([zod.enum(['strength', 'run', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna']),zod.null()]),
+  "distanceMeters": zod.number().min(updateEventResponseDistanceMetersMin).max(updateEventResponseDistanceMetersMax).multipleOf(updateEventResponseDistanceMetersMultipleOf).nullable(),
+  "distanceUnit": zod.union([zod.enum(['mi', 'km', 'm', 'yd']).describe('Display unit for distanceMeters. Supply or clear both distance fields together.'),zod.null()]),
+  "goalTimeSeconds": zod.number().min(1).max(updateEventResponseGoalTimeSecondsMax).nullable(),
+  "goal": zod.string().max(updateEventResponseGoalMax).nullable(),
   "location": zod.string().max(updateEventResponseLocationMax).nullable(),
   "notes": zod.string().max(updateEventResponseNotesMax).nullable(),
   "planPromptHidden": zod.boolean(),

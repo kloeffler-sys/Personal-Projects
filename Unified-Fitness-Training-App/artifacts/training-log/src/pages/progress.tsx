@@ -349,7 +349,7 @@ function PlansTab({ today }: { today: string }) {
     : historyState?.createdPlan === editId ? historyState.builderKey : editId + "-" + step
   if (editing?.following || editing?.endedOn) return <Redirect replace to={url(planView(editing, today), editing)} />
   if (creating || editing) return <PlanBuilder key={builderKey} fromId={fromId} initialStep={step} plan={editing} plans={plans} templates={prebuiltTemplates}
-    events={upcomingEvents} initialEvent={!editing ? upcomingEvents.find(event => event.id === eventId) : undefined}
+    events={upcomingEvents} eventsError={events.isError} initialEvent={!editing ? upcomingEvents.find(event => event.id === eventId) : undefined}
     onCreated={id => navigate("/progress?tab=plans&edit=" + id, { replace: true, state: { createdPlan: id, builderKey } })}
     onClose={saved => saved ? open(saved, true) : source ? open(source, true) : navigate(url(view), { replace: true })} />
 

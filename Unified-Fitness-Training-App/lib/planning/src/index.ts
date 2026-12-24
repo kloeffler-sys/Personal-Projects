@@ -248,14 +248,48 @@ export const workoutTemplateUnavailable = "A workout template you picked is no l
 
 const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a valid start time.")
 
-export const eventInputSchema = z.object({
+export function eventFields(sport?: string | null) {
+  const distance = !!sport && ["run", "cycling", "swimming", "rowing", "skiing", "hiking"].includes(sport)
+  return { distance, time: distance || !sport || sport === "conditioning" }
+}
+
+export const eventDistanceUnits = ["mi", "km", "m", "yd"] as const
+export type EventDistanceUnit = typeof eventDistanceUnits[number]
+
+const eventProperties = z.object({
   name: z.string().trim().min(1, "Enter an event name.").max(100, "Limit the event name to 100 characters."),
   date: dateSchema,
   startTime: timeOfDay.nullish(),
   sport: z.enum(workoutTypes).nullish(),
+  distanceMeters: z.number().positive().max(99999999.99)
+    .refine(n => Number(n.toFixed(2)) === n, "Use up to two decimal places in meters.").nullish(),
+  distanceUnit: z.enum(eventDistanceUnits).nullish(),
+  goalTimeSeconds: z.number().int().min(1).max(359999).nullish(),
+  goal: z.string().trim().max(100, "Limit the goal to 100 characters.").transform(value => value || null).nullish(),
   location: z.string().trim().max(150, "Limit the location to 150 characters.").nullish(),
   notes: z.string().trim().max(2000, "Limit notes to 2,000 characters.").nullish(),
 }).strict()
+
+// PATCH validates the supplied fields first, then applies this same rule to
+// the complete event, including the sport and unit it already had.
+export function validEventGoal(event: z.infer<typeof eventProperties>) {
+  const allowed = eventFields(event.sport)
+  return (event.distanceMeters == null) === (event.distanceUnit == null)
+    && (allowed.distance || event.distanceMeters == null)
+    && (allowed.time || event.goalTimeSeconds == null)
+}
+
+export const eventInputSchema = eventProperties.refine(validEventGoal, "Check the distance, unit and time for this activity.")
+export const eventPatchSchema = eventProperties.partial().extend({ planPromptHidden: z.boolean().optional() })
+  .refine(patch => Object.keys(patch).length > 0)
+
+// Calendar races can span multiple days. Competition sessions allow the full
+// event range converted to whole minutes and hundredths of a mile.
+const competitionLimits = { minutes: Math.ceil(359999 / 60), miles: Math.round(99999999.99 / metersPerMile * 100) / 100 }
+const trainingLimits = { minutes: 1440, miles: 999.99 }
+export function sessionLimits(competition?: boolean) {
+  return competition ? competitionLimits : trainingLimits
+}
 
 export const sessionFields = z.object({
   id: z.string().uuid(),
@@ -268,12 +302,12 @@ export const sessionFields = z.object({
   sportName: z.string().trim().min(1).max(40).optional(),
   sportSession: z.enum(sportSessions).optional(),
   title: z.string().trim().min(1, "Name each session.").max(150),
-  durationMinutes: z.number().int().min(1).max(1440).optional(),
+  durationMinutes: z.number().int().min(1).max(competitionLimits.minutes).optional(),
   competition: z.boolean().optional(),
   runType: z.enum(plannedRunTypes).optional(),
   treadmill: z.boolean().optional(),
   inclinePercent: z.number().min(0).max(30).multipleOf(0.1).optional(),
-  distanceMiles: z.number().positive().lt(1000).refine(miles => Math.round(miles * 100) / 100 === miles,
+  distanceMiles: z.number().positive().max(competitionLimits.miles).refine(miles => Math.round(miles * 100) / 100 === miles,
     "Use at most two decimal places.").optional(),
   notes: z.string().max(2000).optional(),
 })
@@ -288,6 +322,12 @@ export function allowsDistance(sport: PlanSession["sport"], detail?: ActivityDet
 }
 
 export const sessionSchema = sessionFields
+  .refine(s => s.durationMinutes == null || s.durationMinutes <= sessionLimits(s.competition).minutes, {
+    message: "Training sessions can last up to 1,440 minutes.", path: ["durationMinutes"],
+  })
+  .refine(s => s.distanceMiles == null || s.distanceMiles <= sessionLimits(s.competition).miles, {
+    message: "Training sessions can cover up to 999.99 miles.", path: ["distanceMiles"],
+  })
   .refine(s => s.sport !== "run" || s.inclinePercent == null || s.treadmill, {
     message: "Incline requires a treadmill run.", path: ["inclinePercent"],
   })

@@ -108,6 +108,12 @@ Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorit
 
 Choose **Add event** in [Calendar](http://127.0.0.1:5173/calendar) or open a day to use that date. An event can be months away. Enter a name and date, choose an activity or leave **Multi-sport or other** selected, and use **More details** for start time, location or notes. Open the event to edit or delete it. Past events stay on the calendar.
 
+Add a distance, goal time or short written goal where the activity supports it. Use a preset or enter a custom distance in miles, kilometers, meters or yards. The dialog and day panel show the pace or speed needed for a timed distance. Event goals stay private and separate from PRs. Use **Add a goal** on an upcoming event's day panel to fill in a goal later.
+
+The month grid counts down under each upcoming race. Expand the closest event to see the rest. On race day, **Today** shows the event above scheduled workouts. The card below **At a glance** counts down to the next future event.
+
+In **Schedule**, a red flag appears automatically when an event enters the editing window. Moving or deleting the event updates the flag. **Add to plan** creates a separate race session in your draft and adds it to the week's planned totals. Press **Save day** to keep it. Later event changes leave that session alone. The session includes the name, activity, start time and supported distance. Only personal plans without followers get the goal time as rounded-up minutes. Written goals, event locations and event notes stay private. Sharing a plan shares the sessions you add.
+
 The dashboard shows the next event. Events and goals count down in whole weeks from 14 days out, then in days. The dashboard offers **Create a plan** for the first eligible race at least 14 days away when you have no active personal or shared plan. An upcoming plan in either category covers a race if it starts by race day and ends no more than seven days before the race or any time after. Covered races get no prompt. **Not now** dismisses just that event across devices, until its date changes.
 
 You can still start a plan on the event’s calendar day panel when no personal plan covers it, or choose **Training for an event?** in a new plan. **Add to calendar** on a plan with a named future target lets you confirm the event first. The dates are independent. Moving one leaves the other in place. Events are private, but a name you copy into a plan is visible to anyone you share that plan with.
@@ -318,6 +324,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0016_plan_lifecycle
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0017_events.sql
 ```
 
+- At 0017, **apply [0018_event_goals.sql](lib/db/migrations/0018_event_goals.sql) before starting the new version**. It adds optional distance and goal fields to private events. Existing events keep their details. The migration is safe to run twice.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0018_event_goals.sql
+```
+
 For older logs, follow the account upgrade below.
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
@@ -347,6 +359,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0015_track_results.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0016_plan_lifecycle.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0017_events.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0018_event_goals.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

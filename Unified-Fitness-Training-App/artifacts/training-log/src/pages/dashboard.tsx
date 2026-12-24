@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { TodayPlan } from "@/components/today-plan"
 import { TodayCompleted } from "@/components/today-completed"
 import { NextEvent } from "@/components/next-event"
-import { planOffer, useEvents } from "@/lib/events"
+import { dashboardEvents, planOffer, useEvents } from "@/lib/events"
 import { WatchNotice } from "@/components/device-sync-provider"
 import { fetchPlans } from "@/lib/plans"
 import { todaysPlan } from "@/lib/today"
@@ -34,6 +34,7 @@ export default function Dashboard() {
   const today = todaysPlan(plans.data ?? [], progress.today)
   const { active, upcoming } = plansByView(plans.data ?? [], progress.today)
   const events = useEvents(progress.today)
+  const races = dashboardEvents(events.data ?? [], progress.today)
   const offer = plans.isSuccess && events.isSuccess && !events.isPlaceholderData
     ? planOffer(events.data, plans.data, progress.today) : undefined
   const nextPlan = !active.length ? upNext(upcoming, "personal") : undefined
@@ -105,10 +106,8 @@ export default function Dashboard() {
       </header>
 
       <WatchNotice />
-      {(!offer || today.kind !== "none" || nextPlan) &&
-        <TodayPlan day={progress.today} plan={today} loading={plans.isPending} failed={plans.isError}
-          retry={() => plans.refetch()} showPlanNames={active.length > 1} upcoming={nextPlan} />}
-      <NextEvent events={events.data ?? []} today={progress.today} offer={offer} />
+      <TodayPlan day={progress.today} events={races.today} plan={today} loading={plans.isPending} failed={plans.isError}
+        retry={() => plans.refetch()} showPlanNames={active.length > 1} upcoming={nextPlan} />
       <TodayCompleted progress={progress} sessions={sessions} />
 
       <section aria-label="Training summary" className="space-y-2">
@@ -130,6 +129,7 @@ export default function Dashboard() {
       </section>
 
       <DashboardProgress modalities={modalities} settings={<DashboardSettings />} progress={progress} />
+      <NextEvent events={races.future} today={progress.today} offer={offer} />
 
       <div className="grid grid-cols-1 items-start gap-3">
         <Card className="min-w-0 border-border/70">
