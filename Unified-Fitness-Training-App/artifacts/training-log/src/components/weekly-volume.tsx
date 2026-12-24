@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "wouter"
-import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { Bar, CartesianGrid, ComposedChart, Dot, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type DotProps } from "recharts"
 import {
   getListLiftSessionsQueryKey, getListRunsQueryKey, useListLiftSessions, useListRuns,
 } from "@workspace/api-client-react"
@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { mondayOf } from "@/lib/dashboard-activities"
+import { curveAfterLeadIn, scheduledDrawing } from "@/lib/plan-curve"
 import { fetchPlans } from "@/lib/plans"
 import { activePlanForSport, chartMetrics, hasWeeklyTarget, loggedWeeks, volumeSeries, type WeeklyActual } from "@/lib/plan-volume"
 import { localDateInput, trainingDate } from "@/lib/training"
@@ -75,6 +76,12 @@ function WeekTooltip(props: Breakdown) {
   </div>
 }
 
+function ScheduledDot({ payload, active, ...dot }: DotProps & { payload?: Point; active?: boolean }) {
+  if (payload?.projected == null) return null
+  return active ? <Dot {...dot} /> : <Dot {...dot} className="recharts-line-dot"
+    r={3.5} fill="hsl(var(--card))" strokeDasharray="none" strokeWidth={2} />
+}
+
 function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
   sport: Sport; metric: Metric; points: Point[]; today?: string; showTarget?: boolean
 }) {
@@ -86,7 +93,9 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
   // On touch screens Recharts' hover handler can focus the first week on tap.
   const tap = showScheduled && window.matchMedia("(hover: none)").matches
   const [tappedWeek, setTappedWeek] = useState<string | null>(null)
-  const current = showScheduled && today && points.find(p => p.week === mondayOf(today))
+  const currentWeek = today && mondayOf(today)
+  const current = showScheduled && currentWeek && points.find(p => p.week === currentWeek)
+  const drawing = showScheduled && sport === "run" ? scheduledDrawing(points, currentWeek) : null
   const title = label(metric, sport)
   return <section className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -116,7 +125,7 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
       onBlur={() => setTappedWeek(null)}
       onKeyDown={event => { if (event.key === "Escape") setTappedWeek(null) }}>
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-        <ComposedChart className="font-mono tabular-nums" data={points} margin={{ top: today ? 24 : 6, right: 20, bottom: 6, left: 0 }} accessibilityLayer
+        <ComposedChart className="font-mono tabular-nums" data={drawing?.data ?? points} margin={{ top: today ? 24 : 6, right: 20, bottom: 6, left: 0 }} accessibilityLayer
           onClick={tap ? ({ activeLabel }) => setTappedWeek(last => last === activeLabel ? null : activeLabel ?? null) : undefined}>
           {showScheduled && sport !== "run" && <defs>
             <pattern id={hatch} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -144,11 +153,11 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
               maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false} />}
           {showScheduled && sport !== "run" && <Bar dataKey="scheduled" name="Scheduled" stackId="volume"
             fill={"url(#" + hatch + ")"} maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false} />}
-          {showTarget && <Line type="stepAfter" dataKey="target" name="Plan target" stroke={target} strokeWidth={2.5}
+          {showTarget && <Line type="monotone" dataKey="target" name="Plan target" stroke={target} strokeWidth={2.5}
             strokeDasharray="6 4" dot={{ r: 2.5, fill: target, strokeWidth: 0 }} isAnimationActive={false} />}
-          {showScheduled && sport === "run" && <Line type="linear" dataKey="projected" name="Scheduled"
+          {drawing && <Line type={drawing.hasLeadIn ? curveAfterLeadIn : "monotone"} dataKey="scheduledPlot" name="Scheduled"
             stroke={scheduled} strokeDasharray="1 5" strokeLinecap="round" strokeWidth={2.5}
-            dot={{ r: 3.5, fill: "hsl(var(--card))", strokeDasharray: "none", strokeWidth: 2 }} isAnimationActive={false} />}
+            dot={<ScheduledDot />} activeDot={<ScheduledDot active />} isAnimationActive={false} />}
         </ComposedChart>
       </ResponsiveContainer>
     </div>

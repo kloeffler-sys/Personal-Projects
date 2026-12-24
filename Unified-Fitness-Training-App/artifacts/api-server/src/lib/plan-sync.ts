@@ -6,6 +6,7 @@ import {
 } from "@workspace/db";
 import { addDays, compareSessions, weeksBetween, type PlanSession, type Programming } from "@workspace/planning";
 import type { Tx } from "./plan-links";
+import { insertPlanPhases } from "./plan-phases";
 
 type Follow = typeof follows.$inferSelect;
 export const readonlyPlanError = "Leave this shared plan before changing it.";
@@ -115,9 +116,7 @@ async function applySource(tx: Tx, details: Source, copy: TrainingPlan, follow: 
     prebuiltKey: source.prebuiltKey, programming, updatedAt: revision(copy),
   }).where(copyWhere(follow));
   await tx.delete(phases).where(eq(phases.planId, copy.id));
-  if (outline.length) await tx.insert(phases).values(outline.map(p => ({
-    planId: copy.id, phaseName: p.phaseName, weekStart: p.weekStart, weekEnd: p.weekEnd, notes: p.notes,
-  })));
+  await insertPlanPhases(tx, copy.id, outline);
 }
 
 // The caller has locked the source and checked eligibility, capacity and consent.
@@ -171,7 +170,8 @@ async function makeEditable(tx: Tx, follow: Follow, copy: TrainingPlan) {
     const extra = totalWeeks - copy.totalWeeks;
     if (extra > 0) {
       const before = Math.min(extra, weeksBetween(startDate, addDays(oldStart, -1)));
-      const rows = await tx.select().from(phases).where(eq(phases.planId, copy.id)).orderBy(phases.weekStart);
+      const rows = await tx.select({ id: phases.id, weekStart: phases.weekStart, weekEnd: phases.weekEnd })
+        .from(phases).where(eq(phases.planId, copy.id)).orderBy(phases.weekStart);
       for (const [i, phase] of rows.entries()) {
         await tx.update(phases).set({
           weekStart: i === 0 ? 1 : phase.weekStart + before,

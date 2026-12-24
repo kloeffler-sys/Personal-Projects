@@ -11,6 +11,7 @@ export const trainingPlanPhasesTable = pgTable("training_plan_phases", {
   volumeTargets: jsonb("volume_targets").$type<VolumeTarget[]>().notNull().default([]),
   weeklyMileageTarget: numeric("weekly_mileage_target", { precision: 6, scale: 1 }),
   weeklyStrengthSessions: integer("weekly_strength_sessions"),
+  // Retired. Keep the column so schema pushes preserve existing values.
   weeklySpeedSessions: integer("weekly_speed_sessions"),
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

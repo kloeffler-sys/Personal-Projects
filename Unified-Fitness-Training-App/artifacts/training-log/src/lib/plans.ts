@@ -10,7 +10,7 @@ export interface PlanPhase {
   weekStart: number; weekEnd: number
   volumeTargets: VolumeTarget[]
   weeklyMileageTarget: number | null
-  weeklyStrengthSessions: number | null; weeklySpeedSessions: number | null
+  weeklyStrengthSessions: number | null
   notes: string | null
 }
 export interface TrainingPlan {

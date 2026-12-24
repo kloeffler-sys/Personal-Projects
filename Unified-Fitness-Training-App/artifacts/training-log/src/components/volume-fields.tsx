@@ -47,9 +47,8 @@ function MetricSelect({ sport, value, onChange, label }: {
   </select>
 }
 
-export function VolumeFields({ rows, onChange, speed, onSpeed }: {
+export function VolumeFields({ rows, onChange }: {
   rows: TargetDraft[]; onChange: (target: TargetDraft) => void
-  speed: number | null; onSpeed: (value: number | null) => void
 }) {
   return <div className="space-y-2">
     {rows.length > 0 && <p className="text-xs font-medium text-muted-foreground">Weekly targets</p>}
@@ -66,10 +65,6 @@ export function VolumeFields({ rows, onChange, speed, onSpeed }: {
         {invalid && <p className="col-span-full text-xs text-destructive">Enter a value from 0 to 99,999.9.</p>}
       </div>
     })}
-    <label className="flex items-center justify-between gap-3 pt-1 text-xs text-muted-foreground">Speed / wk
-      <Input className="w-28" type="number" min={0} max={100} step={1} placeholder="Optional" value={speed ?? ""}
-        onChange={e => onSpeed(e.target.value ? Number(e.target.value) : null)} />
-    </label>
   </div>
 }
 

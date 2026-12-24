@@ -12,7 +12,7 @@ export type Phase = Omit<PlanPhase, "id" | "planId" | "volumeTargets"> & { volum
 
 export function newPhase(weekEnd: number, phaseName = "Base"): Phase {
   return { phaseName, weekStart: 1, weekEnd, weeklyMileageTarget: null, weeklyStrengthSessions: null,
-    weeklySpeedSessions: null, notes: null, volumeTargets: [] }
+    notes: null, volumeTargets: [] }
 }
 
 export function alignPhases(phases: Phase[], total: number): Phase[] {
@@ -99,8 +99,7 @@ export function PlanOutline({ phases, weeks, sports, onSports, onChange }: {
             onClick={() => onChange(alignPhases(phases.filter((_, i) => i !== index), weeks))}><Trash2 className="size-4" /></Button>}
         </div>
         <VolumeFields rows={targetRows(sports, phase.volumeTargets)}
-          onChange={row => update(index, { volumeTargets: setTarget(phase.volumeTargets, row) })}
-          speed={phase.weeklySpeedSessions} onSpeed={weeklySpeedSessions => update(index, { weeklySpeedSessions })} />
+          onChange={row => update(index, { volumeTargets: setTarget(phase.volumeTargets, row) })} />
         <Textarea aria-label={"Phase " + (index + 1) + " notes"} placeholder="Phase goals, approximate volume or key sessions…" rows={2}
           value={phase.notes ?? ""} onChange={e => update(index, { notes: e.target.value || null })} />
         {phase.weekEnd > phase.weekStart && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => split(index)}>

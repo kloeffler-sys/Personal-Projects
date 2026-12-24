@@ -11,26 +11,21 @@ export function PhaseEditor({ phase, save, cancel }: {
 }) {
   const [notes, setNotes] = useState(phase.notes ?? "")
   const [rows, setRows] = useState<TargetDraft[]>(phase.volumeTargets)
-  const [speed, setSpeed] = useState(phase.weeklySpeedSessions)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
 
   async function update() {
     const volumeTargets = enteredTargets(rows)
-    if (!volumeTargetsSchema.safeParse(volumeTargets).success) return setError("Check the highlighted weekly targets.")
-    if (speed != null && (!Number.isInteger(speed) || speed < 0 || speed > 100)) {
-      return setError("Use a whole number from 0 to 100 for speed sessions.")
-    }
+    if (!volumeTargetsSchema.safeParse(volumeTargets).success) return setError("Use targets from 0 to 99,999.9.")
     setBusy(true)
-    const saved = await save({ volumeTargets, weeklySpeedSessions: speed, notes: notes.trim() || null })
+    const saved = await save({ volumeTargets, notes: notes.trim() || null })
     if (!saved) {
       setBusy(false)
       setError("Couldn’t update this phase. Check your connection and try again.")
     }
   }
   return <fieldset disabled={busy} className="min-w-0 space-y-3 border-t border-border/50 pt-3">
-    <VolumeFields rows={rows} onChange={row => setRows(rows.map(t => t.sport === row.sport ? row : t))}
-      speed={speed} onSpeed={setSpeed} />
+    <VolumeFields rows={rows} onChange={row => setRows(rows.map(t => t.sport === row.sport ? row : t))} />
     <div className="flex flex-wrap items-center gap-2">
       <AddTargetSport selected={rows.map(t => t.sport)}
         onAdd={sport => setRows(setTarget(rows, { sport, metric: defaultMetric(sport), value: null }))} />
