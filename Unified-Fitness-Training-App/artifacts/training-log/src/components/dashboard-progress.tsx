@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import useEmblaCarousel from "embla-carousel-react"
+import { ChartCarousel } from "@/components/chart-carousel"
 import { milesToMeters, usesMeters } from "@workspace/planning"
 import { Link } from "wouter"
 import {
   getListLiftSessionsQueryKey, getListRunsQueryKey, getListTrainingActivitiesQueryKey,
   useListLiftSessions, useListRuns, useListTrainingActivities,
 } from "@workspace/api-client-react"
-import { ArrowRight, Check, ChevronLeft, ChevronRight } from "lucide-react"
+import { ArrowRight, Check } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { sportColor } from "@/lib/calendar-categories"
 import { chartLabels, glanceStats, statLabels, type DashboardModality, type GlanceStat } from "@/lib/dashboard-settings"
@@ -158,71 +158,6 @@ function ProgressCard({ modality, progress }: { modality: DashboardModality; pro
   )
 }
 
-function ChartCarousel({ modalities, children }: { modalities: DashboardModality[]; children: ReactNode[] }) {
-  const multiple = modalities.length > 1
-  const [viewport, carousel] = useEmblaCarousel({
-    active: multiple, loop: true, align: "start",
-    watchDrag: (_, event) => !(event.target instanceof Element && event.target.closest("button")),
-    breakpoints: { "(prefers-reduced-motion: reduce)": { duration: 0 } },
-  })
-  const [index, setIndex] = useState(0)
-  useEffect(() => {
-    if (!carousel) return
-    const sync = () => setIndex(carousel.selectedScrollSnap())
-    sync()
-    carousel.on("select", sync).on("reInit", sync)
-    return () => { carousel.off("select", sync).off("reInit", sync) }
-  }, [carousel])
-
-  if (!multiple) return <Card className="border-border/70">{children}</Card>
-
-  const arrowStyle = "inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
-  return (
-    <Card role="region" aria-label="At a glance charts" aria-roledescription="carousel" tabIndex={0}
-      className="overflow-hidden border-border/70 focus-visible:ring-2 focus-visible:ring-primary"
-      data-testid="dashboard-chart-carousel"
-      onKeyDown={event => {
-        // Recharts uses arrows to explore the data points within a focused graph.
-        if (event.target !== event.currentTarget && !(event.target as Element).closest("button")) return
-        if (event.key === "ArrowLeft") carousel?.scrollPrev()
-        else if (event.key === "ArrowRight") carousel?.scrollNext()
-        else return
-        event.preventDefault()
-      }}>
-      <div ref={viewport} className="cursor-grab select-none overflow-hidden active:cursor-grabbing">
-        <div className="flex touch-pan-y touch-pinch-zoom">
-          {modalities.map((modality, i) => (
-            <div key={modality} className="min-w-0 shrink-0 grow-0 basis-full" role="group"
-              aria-roledescription="slide" aria-label={`${chartLabels[modality]}, ${i + 1} of ${modalities.length}`}
-              inert={i !== index}>
-              {children[i]}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="flex items-center justify-between gap-1 border-t border-border/60 px-2 py-1">
-        <button type="button" aria-label="Previous chart" className={arrowStyle} onClick={() => carousel?.scrollPrev()}>
-          <ChevronLeft aria-hidden className="size-4" /><span className="hidden sm:inline">Previous</span>
-        </button>
-        <div className="flex min-w-0 items-center justify-center">
-          {modalities.map((modality, i) => (
-            <button key={modality} type="button" aria-label={`Show ${chartLabels[modality]} chart`}
-              title={chartLabels[modality]} aria-current={i === index ? "true" : undefined}
-              className="group grid h-10 w-6 min-w-0 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-primary sm:w-8"
-              onClick={() => carousel?.scrollTo(i)}>
-              <span className={i === index ? "h-2 w-4 max-w-full rounded-full bg-primary" : "size-2 rounded-full bg-muted-foreground/50 group-hover:bg-muted-foreground"} />
-            </button>
-          ))}
-        </div>
-        <button type="button" aria-label="Next chart" className={arrowStyle} onClick={() => carousel?.scrollNext()}>
-          <span className="hidden sm:inline">Next</span><ChevronRight aria-hidden className="size-4" />
-        </button>
-      </div>
-      <span role="status" className="sr-only">{chartLabels[modalities[index]]}, {index + 1} of {modalities.length}</span>
-    </Card>
-  )
-}
-
 export function DashboardProgress({ modalities, settings, progress }: {
   modalities: DashboardModality[]
   settings: ReactNode
@@ -241,9 +176,10 @@ export function DashboardProgress({ modalities, settings, progress }: {
           </Link>
         </div>
       </div>
-      <ChartCarousel key={modalities.join()} modalities={modalities}>
-        {modalities.map(modality => <ProgressCard key={modality} modality={modality} progress={progress} />)}
-      </ChartCarousel>
+      <ChartCarousel key={modalities.join()} label="At a glance charts" testId="dashboard-chart-carousel"
+        slides={modalities.map(modality => ({
+          label: chartLabels[modality], content: <ProgressCard modality={modality} progress={progress} />,
+        }))} />
     </section>
   )
 }

@@ -7,6 +7,20 @@ import { loadTrackResults } from "../lib/track-results";
 
 const router: IRouter = Router();
 
+// Both endpoints return minutes per mile. Combine the unrounded totals so
+// every mile contributes equally, even when the runs differ in length.
+function averagePace(runs: (typeof runsTable.$inferSelect)[]) {
+  let miles = 0;
+  let seconds = 0;
+  for (const run of runs) {
+    const distance = Number(run.distanceMiles);
+    if (distance <= 0) continue;
+    miles += distance;
+    seconds += run.durationSeconds;
+  }
+  return miles > 0 ? seconds / 60 / miles : null;
+}
+
 function recentActivityLabel(activity: typeof trainingActivitiesTable.$inferSelect, attempts: TrackResult[] = []) {
   const { activityType, activityDetail, distanceMiles, carriedWeightLbs } = activity;
   const name = activityLabel(activityType, activity);
@@ -127,11 +141,6 @@ router.get("/dashboard", async (req, res): Promise<void> => {
     ? Math.max(...allRuns.map(r => parseFloat(String(r.distanceMiles))))
     : null;
 
-  const paceRuns = runsThisMonth.filter(r => parseFloat(String(r.distanceMiles)) > 0);
-  const avgPace = paceRuns.length > 0
-    ? paceRuns.reduce((t, r) => t + r.durationSeconds / 60 / parseFloat(String(r.distanceMiles)), 0) / paceRuns.length
-    : null;
-
   // Recent activity feed: last 10 entries interleaved
   const runItems = allRuns.slice(0, 20).map(r => ({
     id: r.id,
@@ -180,7 +189,7 @@ router.get("/dashboard", async (req, res): Promise<void> => {
     workoutsThisWeek: runsThisWeek.length + sessionsThisWeek.length + activitiesThisWeek.length,
     workoutsThisMonth: runsThisMonth.length + sessionsThisMonth.length + activitiesThisMonth.length,
     longestRunEver: longestRun ? Math.round(longestRun * 100) / 100 : null,
-    avgPaceThisMonth: avgPace,
+    avgPaceThisMonth: averagePace(runsThisMonth),
     recentActivity,
   });
 });
@@ -218,10 +227,6 @@ router.get("/stats/runs", async (req, res): Promise<void> => {
   const allRuns = await db.select().from(runsTable).where(eq(runsTable.userId, req.userId));
   const totalMiles = allRuns.reduce((t, r) => t + parseFloat(String(r.distanceMiles)), 0);
   const longestRun = allRuns.length > 0 ? Math.max(...allRuns.map(r => parseFloat(String(r.distanceMiles)))) : null;
-  const paceRuns = allRuns.filter(r => parseFloat(String(r.distanceMiles)) > 0);
-  const avgPace = paceRuns.length > 0
-    ? paceRuns.reduce((t, r) => t + r.durationSeconds / 60 / parseFloat(String(r.distanceMiles)), 0) / paceRuns.length
-    : null;
 
   // Type breakdown
   const typeMap = new Map<string, { count: number; miles: number }>();
@@ -241,7 +246,7 @@ router.get("/stats/runs", async (req, res): Promise<void> => {
     totalRuns: allRuns.length,
     totalMiles: Math.round(totalMiles * 100) / 100,
     longestRun: longestRun ? Math.round(longestRun * 100) / 100 : null,
-    avgPace,
+    avgPace: averagePace(allRuns),
     typeBreakdown: Array.from(typeMap.entries()).map(([type, v]) => ({
       type,
       count: v.count,

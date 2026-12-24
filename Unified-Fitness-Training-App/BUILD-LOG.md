@@ -503,3 +503,21 @@ The full-width unit picker was covering the number field in Add a result and Add
 | Add a result on desktop | Add goal at 390 px |
 | --- | --- |
 | ![Result and miles in separate columns](docs/screenshots/distance-fields/result-1280-dark.png) | ![Goal and unit on a phone](docs/screenshots/distance-fields/goal-390-light.png) |
+
+## December 23, 2026 · Show pace trends by run type in Progress
+
+Swipe from Weekly volume to Pace in **Progress → Trends → Run**. Filter by run type, include or exclude treadmill runs, and select a week to open its runs in History. Higher points show faster weeks. Dashed lines cross gaps. Out-of-range paces have edit links, and the Other notice opens those runs without guessing a type.
+
+Weekly, monthly and all-time pace now use total time divided by total miles. This gives each mile equal weight, so the Avg Pace card can change. The trend compares the first and last halves of the span from the first matching week through today, rounded down and capped at four weeks per side. Each side needs at least two weeks and two runs. No migration or new endpoint.
+
+### Verification
+
+- The frozen install and production build passed. All 249 tests passed in America/Chicago, UTC and Pacific/Auckland, plus 136 isolated PostgreSQL tests. The 3 mi in 27:00 and 10 mi in 1:40:00 example displayed 9:46 /mi.
+- Used synthetic runs in Chrome and WebKit at 390 px and desktop widths in both themes. Checked all four timeframes, a new account, one run, rising and falling trends, a two-week gap, treadmill filtering, custom types, editing Other into Easy and edit links for outliers. Tested keyboard selection, hover, taps, swipes and vertical scrolling.
+- A three-chart plan shrank from 1,176 px to 631 px on Pace at phone width and grew back on return. Simulated a failed run list and verified that mileage remained available and Try again restored the missing charts. Rechecked At a glance controls, swipes, keyboard, reduced motion and hidden slides.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Easy with a trend | ![Easy with a trend in dark mode](docs/screenshots/pace-trends/easy-dark.png) | ![Easy with a trend in light mode](docs/screenshots/pace-trends/easy-light.png) |
+| Tempo with a gap | ![Tempo with a gap in dark mode](docs/screenshots/pace-trends/gap-dark.png) | ![Tempo with a gap in light mode](docs/screenshots/pace-trends/gap-light.png) |
+| Empty timeframe | ![Empty timeframe in dark mode](docs/screenshots/pace-trends/empty-dark.png) | ![Empty timeframe in light mode](docs/screenshots/pace-trends/empty-light.png) |

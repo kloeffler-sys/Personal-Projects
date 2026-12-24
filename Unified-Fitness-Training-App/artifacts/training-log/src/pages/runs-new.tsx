@@ -1,4 +1,4 @@
-import { localDateInput } from "@/lib/training"
+import { localDateInput, runTypes } from "@/lib/training"
 import { useLocation } from "wouter"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -18,7 +18,6 @@ import { Activity } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { formatPace } from "@/lib/utils"
 
-const runTypes = ["Easy", "Tempo", "Interval", "Long Run", "Race", "Trail", "Other"]
 
 const formSchema = z.object({
   date: z.string().min(1, "Date is required"),

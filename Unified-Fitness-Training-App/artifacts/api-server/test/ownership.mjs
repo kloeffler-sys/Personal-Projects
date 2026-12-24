@@ -89,6 +89,30 @@ export async function testOwnership(t, { a, b, c, pool, server }) {
     }
   });
 
+  await t.test("run stats and dashboard weight pace by miles for the signed-in athlete and their reporting period", async () => {
+    // A already has a run today. Neither report for B should include it.
+    const paces = async () => {
+      const stats = await request(b, "stats/runs?weeks=1&userId=" + first.id);
+      const dashboard = await request(b, "dashboard?userId=" + first.id);
+      return [stats.avgPace, dashboard.avgPaceThisMonth];
+    };
+    const saved = [];
+    const run = async (date, distanceMiles, minutes) => {
+      saved.push(await post(b, "runs", { type: "Easy", date, distanceMiles, durationSeconds: minutes * 60 }));
+    };
+    try {
+      assert.deepEqual(await paces(), [null, null]);
+      await run(date, 3, 27);
+      assert.deepEqual(await paces(), [9, 9]);
+      await run(date, 10, 100);
+      assert.deepEqual(await paces(), [127 / 13, 127 / 13]);
+      await run(addDays(date.slice(0, 7) + "-01", -1), 2, 16);
+      assert.deepEqual(await paces(), [143 / 15, 127 / 13]);
+    } finally {
+      for (const row of saved) await request(b, "runs/" + row.id, "DELETE", undefined, 204);
+    }
+  });
+
   await t.test("foreign workout and child ids return 404 without changing an owner's log", async () => {
     const runPath = "runs/" + own.runs.id;
     const liftPath = "lift-sessions/" + lift.id;

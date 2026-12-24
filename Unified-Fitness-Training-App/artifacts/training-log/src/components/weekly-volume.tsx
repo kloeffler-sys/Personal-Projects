@@ -165,7 +165,7 @@ export function WeeklyTonnage({ weeks }: { weeks: { week: string; tonnage: numbe
   </CardContent></Card>
 }
 
-export function WeeklyVolume({ sport, actuals }: { sport: Sport; actuals: WeeklyActual[] }) {
+export function WeeklyVolume({ sport, actuals, embedded = false }: { sport: Sport; actuals: WeeklyActual[]; embedded?: boolean }) {
   const [ahead, setAhead] = useState(true)
   const today = localDateInput()
   const plans = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 60_000 })
@@ -178,20 +178,23 @@ export function WeeklyVolume({ sport, actuals }: { sport: Sport; actuals: Weekly
   const range = { dateFrom: actuals[0]?.week ?? mondayOf(today), dateTo: today }
   const needRuns = sport === "run" && metrics.some(m => m !== "miles")
   const needLifts = sport === "strength" && metrics.includes("minutes")
-  const runs = useListRuns(range, { query: { queryKey: getListRunsQueryKey(range), enabled: needRuns } })
+  const runs = useListRuns(range, { query: { queryKey: getListRunsQueryKey(range), enabled: needRuns, retry: false } })
   const lifts = useListLiftSessions(range, { query: { queryKey: getListLiftSessionsQueryKey(range), enabled: needLifts } })
   const extra = needRuns ? runs : needLifts ? lifts : null
-  if (plans.isPending || extra?.isPending) return <Skeleton className="h-80 w-full" />
-  if (extra?.isError) return <p role="alert" className="text-sm text-muted-foreground">
+  if (plans.isPending || (extra?.isPending && !metrics.includes("miles"))) return <Skeleton className="h-80 w-full" />
+  const error = extra?.isError && <p role="alert" className="text-sm text-muted-foreground">
     Couldn’t load weekly training. <button className="underline" onClick={() => extra.refetch()}>Try again</button>
   </p>
+  if (error && !needRuns) return error
+  // Mileage is already available from stats while the dated runs load or if they fail.
+  const visibleMetrics: VolumeMetric[] = needRuns && !runs.isSuccess ? ["miles"] : metrics
   const totals = loggedWeeks(extra?.data ?? [], today)
   const weeks = extra ? actuals.map(w => {
     const log = totals.get(w.week)
     return { sessions: log?.sessions ?? 0, minutes: (log?.seconds ?? 0) / 60, ...w }
   }) : actuals
 
-  return <Card className="min-w-0">
+  const content = (
     <CardContent className="space-y-5 p-4 sm:p-6">
       {plan && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border pb-3">
         <p className="min-w-0 break-words text-sm font-semibold">{plan.name}</p>
@@ -199,8 +202,9 @@ export function WeeklyVolume({ sport, actuals }: { sport: Sport; actuals: Weekly
           Show plan ahead <Switch checked={ahead} onCheckedChange={setAhead} />
         </label>
       </div>}
-      {metrics.map(metric => <WeeklyPlot key={metric} sport={sport} metric={metric} today={plan ? today : undefined} showTarget={showTarget}
+      {visibleMetrics.map(metric => <WeeklyPlot key={metric} sport={sport} metric={metric} today={plan ? today : undefined} showTarget={showTarget}
         points={volumeSeries(weeks, plan, sport, metric, today, ahead)} />)}
+      {error}
       {plans.isError ? <p role="alert" className="text-sm text-muted-foreground">
         Couldn’t load plan targets. <button className="underline" onClick={() => plans.refetch()}>Try again</button>
       </p> : !showTarget && <p className="text-sm text-muted-foreground">
@@ -210,5 +214,6 @@ export function WeeklyVolume({ sport, actuals }: { sport: Sport; actuals: Weekly
         </Link> to compare your {sportNames[sport].toLowerCase()} training with a goal.
       </p>}
     </CardContent>
-  </Card>
+  )
+  return embedded ? content : <Card className="min-w-0">{content}</Card>
 }
