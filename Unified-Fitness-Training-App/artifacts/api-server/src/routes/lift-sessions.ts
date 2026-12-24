@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { nextRevision, preserveImport, revision, staleEdit } from "../lib/session-edit";
 import { eventIdFor, syncEventResult } from "../lib/event-results";
 import { workoutDate } from "../lib/workout-date";
+import { competitionFilter } from "../lib/workout-filters";
 import { eq, and, gte, lte, desc, sql, inArray, getTableColumns } from "drizzle-orm";
 import { db, liftSessionsTable, exercisesTable, liftSetsTable } from "@workspace/db";
 import {
@@ -28,6 +29,7 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const listQuery = ListLiftSessionsQueryParams.extend({ competition: competitionFilter });
 const workoutFields = { ...getTableColumns(liftSessionsTable), eventId: eventIdFor("liftSessionId") };
 const createBody = CreateLiftSessionBody.extend({ date: workoutDate });
 const replaceBody = ReplaceLiftSessionBody.extend({ updatedAt: revision, date: workoutDate });
@@ -216,14 +218,15 @@ async function changeLift<T>(userId: number, target: Target, write: (tx: Transac
 // ─── Lift Sessions ────────────────────────────────────────────────────────────
 
 router.get("/lift-sessions", async (req, res): Promise<void> => {
-  const parsed = ListLiftSessionsQueryParams.safeParse(req.query);
+  const parsed = listQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const { dateFrom, dateTo, exerciseName, limit } = parsed.data;
+  const { competition, dateFrom, dateTo, exerciseName, limit } = parsed.data;
 
   const conditions = [eq(liftSessionsTable.userId, req.userId)];
+  if (competition !== undefined) conditions.push(eq(liftSessionsTable.competition, competition));
   if (dateFrom) conditions.push(gte(liftSessionsTable.date, dateFrom));
   if (dateTo) conditions.push(lte(liftSessionsTable.date, dateTo));
 

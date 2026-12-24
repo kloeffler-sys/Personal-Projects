@@ -697,3 +697,19 @@ Apply [0019_event_results.sql](lib/db/migrations/0019_event_results.sql) before 
 | Workout history | ![Workout history in dark mode](docs/screenshots/race-results/history-dark.png) | ![Workout history in light mode](docs/screenshots/race-results/history-light.png) |
 | Upcoming events | ![Upcoming events in dark mode](docs/screenshots/race-results/calendar-dark.png) | ![Upcoming events in light mode](docs/screenshots/race-results/calendar-light.png) |
 | Next event | ![Next event in dark mode](docs/screenshots/race-results/upcoming-dark.png) | ![Next event in light mode](docs/screenshots/race-results/upcoming-light.png) |
+
+## December 24, 2026 · Race history in PRs
+
+[Race history](http://127.0.0.1:5173/prs?tab=races) brings together logged races and competitions across activities. The year and activity filters stay selected after edits. Linked events show the goal beside the finish, the time difference, pace or speed where relevant, and any written goal. Only finishes with a time goal count toward the goal tally. The list keeps unlinked workouts available to match and separates past calendar events that still need results.
+
+The activity and lift list endpoints accept an optional competition filter so this view can skip ordinary workouts. No migration is required.
+
+### Verification
+
+- Frozen install and production build passed. All 343 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 174 isolated PostgreSQL tests passed. Checks covered same-numbered workouts across sports, year boundaries, future entries, ownership and filter combinations.
+- Chrome and WebKit at 390 and 1360 px in both themes showed synthetic run, bike, swim, strength and multi-sport results. Checked exact, over and under goal finishes, linking and editing older workouts, a track meet without a session time, 31 results, empty history, error recovery and logging an older event. The filters survived reloads and edits. The default Goals & records view kept its activity selector and loaded independently.
+
+| Race history | Dark | Light |
+| --- | --- | --- |
+| 390 px | ![Race history at 390 px in dark mode](docs/screenshots/race-history/all-390-dark.png) | ![Race history at 390 px in light mode](docs/screenshots/race-history/all-390-light.png) |
+| 1360 px | ![Race history at 1360 px in dark mode](docs/screenshots/race-history/all-1360-dark.png) | ![Race history at 1360 px in light mode](docs/screenshots/race-history/all-1360-light.png) |

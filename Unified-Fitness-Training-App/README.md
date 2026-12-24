@@ -54,6 +54,16 @@ For Rowing, Skiing, Hike/Ruck, Conditioning and Mobility, leave **Type** on **An
 - Distance records use the whole effort. The maximum shortfall is 1% (0.5% for Swim, Rowing and SkiErg) and the maximum overage is 6.5%. An older run more than 1% short may drop off the records list. SkiErg has separate benchmarks and rucks count toward both ruck and general hiking goals.
 - Swim distance can be entered in meters, yards or miles. The app remembers the last swim’s unit and converts the number when you switch. Older swims and unfinished drafts keep miles. Imports use meters. Pace is per 100 m for meter swims and per 100 yd otherwise. Planned distances and combined totals stay in miles.
 
+### Race history
+
+[PRs → Race history](http://127.0.0.1:5173/prs?tab=races) shows runs logged as **Race** and other workouts marked **Race / competition**, newest first. Filter by activity or year. The year follows the logged workout date. If the calendar date differs, both dates appear.
+
+Select the race name to open the workout. **Link event** lets you choose a calendar event for a race you already logged. **Edit result** lets you correct a finish or change the link. Saving or canceling takes you back to the same filters.
+
+The finish and time goal appear side by side with the exact difference. The summary counts only linked races with both times. Finishing on or under the goal counts as meeting it. A written goal stays visible for your own review. Changes to a workout or its event goal update the comparison.
+
+**Past events without results** lists older calendar events separately. Choose **Log race** there if you still need to record the workout. Standalone PRs entered with **Add a result** stay in **Goals & records** because they can also be splits or tests.
+
 ### Track & Jumps
 
 Use **Log Activity → Track & Jumps** or **Workout → More** to record sprints, track times, jumps, reactive strength and peak power. Mark timing as Hand or Gates if known. Tap it again to clear it. Enter minutes and seconds separately from 400 m up. For a 52.30-second 400 m, enter 0 and 52.30. Enter vertical and approach jumps in inches and other jumps in feet and inches.
@@ -111,7 +121,7 @@ Open [Profile](http://127.0.0.1:5173/profile) to add a display name, set favorit
 
 Choose **Add event** in [Calendar](http://127.0.0.1:5173/calendar) or open a day to use that date. An event can be months away. Enter a name and date, choose an activity or leave **Multi-sport or other** selected, and use **More details** for start time, location or notes. Open the event to edit or delete it. Past events stay on the calendar.
 
-Add a distance, goal time or short written goal where the activity supports it. Use a preset or enter a custom distance in miles, kilometers, meters or yards. The dialog and day panel show the pace or speed needed for a timed distance. Event goals stay private and separate from PRs. Use **Add a goal** on an upcoming event's day panel to fill in a goal later.
+Add a distance, goal time or short written goal where the activity supports it. Use a preset or enter a custom distance in miles, kilometers, meters or yards. The dialog and day panel show the pace or speed needed for a timed distance. Event goals stay private and appear with linked results in Race history. They never create a separate PR goal. Use **Add a goal** on an upcoming event's day panel to fill in a goal later.
 
 The month grid counts down under each upcoming race. **Upcoming events** on Calendar and **Next event** below **At a glance** combine private events with planned competitions from personal and shared plans. The earliest date and start time appear first. Expand the list to see more or open a race to jump to its day. The dashboard keeps today's races in **Today** and looks ahead to tomorrow and beyond for **Next event**.
 

@@ -13,7 +13,7 @@ export function raceChoices(events: RaceEvent[], sport: WorkoutType, date: strin
   return matches.sort((a, b) => gap(a) - gap(b) || a.date.localeCompare(b.date))
 }
 
-export function raceComparison(event: RaceEvent, result: RaceTime) {
+export function raceComparison(event: Pick<RaceEvent, "sport" | "distanceUnit" | "goalTimeSeconds">, result: RaceTime) {
   const { goalTimeSeconds: target, distanceUnit, sport } = event
   const seconds = result.durationSeconds
   const finish = seconds != null && seconds > 0 ? formatClock(seconds) : ""

@@ -256,6 +256,7 @@ export const DeleteRunResponse = zod.void()
  * @summary List lift sessions with optional filters
  */
 export const ListLiftSessionsQueryParams = zod.object({
+  "competition": zod.coerce.boolean().optional().describe('True returns competitions only. False returns ordinary workouts only. Omit for both.'),
   "dateFrom": zod.coerce.string().optional(),
   "dateTo": zod.coerce.string().optional(),
   "exerciseName": zod.coerce.string().optional(),
@@ -1011,6 +1012,7 @@ export const UpdateNotificationPreferencesResponse = zod.object({
  * @summary List timed activities including sports
  */
 export const ListTrainingActivitiesQueryParams = zod.object({
+  "competition": zod.coerce.boolean().optional().describe('True returns competitions only. False returns ordinary workouts only. Omit for both.'),
   "dateFrom": zod.coerce.string().optional(),
   "dateTo": zod.coerce.string().optional()
 })

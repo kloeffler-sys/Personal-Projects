@@ -46,6 +46,7 @@ import type {
   InvalidEventResponse,
   InvalidPerformanceResponse,
   InvalidStatsPeriodResponse,
+  InvalidWorkoutFilterResponse,
   InvalidWorkoutResponse,
   LiftPR,
   LiftSession,
@@ -609,7 +610,7 @@ export const getListLiftSessionsQueryKey = (params?: ListLiftSessionsParams,) =>
     }
 
 
-export const getListLiftSessionsQueryOptions = <TData = Awaited<ReturnType<typeof listLiftSessions>>, TError = ErrorType<unknown>>(params?: ListLiftSessionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listLiftSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListLiftSessionsQueryOptions = <TData = Awaited<ReturnType<typeof listLiftSessions>>, TError = ErrorType<InvalidWorkoutFilterResponse>>(params?: ListLiftSessionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listLiftSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -628,14 +629,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListLiftSessionsQueryResult = NonNullable<Awaited<ReturnType<typeof listLiftSessions>>>
-export type ListLiftSessionsQueryError = ErrorType<unknown>
+export type ListLiftSessionsQueryError = ErrorType<InvalidWorkoutFilterResponse>
 
 
 /**
  * @summary List lift sessions with optional filters
  */
 
-export function useListLiftSessions<TData = Awaited<ReturnType<typeof listLiftSessions>>, TError = ErrorType<unknown>>(
+export function useListLiftSessions<TData = Awaited<ReturnType<typeof listLiftSessions>>, TError = ErrorType<InvalidWorkoutFilterResponse>>(
  params?: ListLiftSessionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listLiftSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
@@ -2182,7 +2183,7 @@ export const getListTrainingActivitiesQueryKey = (params?: ListTrainingActivitie
     }
 
 
-export const getListTrainingActivitiesQueryOptions = <TData = Awaited<ReturnType<typeof listTrainingActivities>>, TError = ErrorType<unknown>>(params?: ListTrainingActivitiesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTrainingActivities>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListTrainingActivitiesQueryOptions = <TData = Awaited<ReturnType<typeof listTrainingActivities>>, TError = ErrorType<InvalidWorkoutFilterResponse>>(params?: ListTrainingActivitiesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTrainingActivities>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -2201,14 +2202,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListTrainingActivitiesQueryResult = NonNullable<Awaited<ReturnType<typeof listTrainingActivities>>>
-export type ListTrainingActivitiesQueryError = ErrorType<unknown>
+export type ListTrainingActivitiesQueryError = ErrorType<InvalidWorkoutFilterResponse>
 
 
 /**
  * @summary List timed activities including sports
  */
 
-export function useListTrainingActivities<TData = Awaited<ReturnType<typeof listTrainingActivities>>, TError = ErrorType<unknown>>(
+export function useListTrainingActivities<TData = Awaited<ReturnType<typeof listTrainingActivities>>, TError = ErrorType<InvalidWorkoutFilterResponse>>(
  params?: ListTrainingActivitiesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTrainingActivities>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {

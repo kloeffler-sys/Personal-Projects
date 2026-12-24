@@ -11,6 +11,7 @@ import { importInfo } from "@/lib/edit-session"
 import { confirmWorkout } from "@/lib/goal-notice"
 import { raceEventError } from "@/lib/race-result"
 import { useRaceStart } from "@/lib/events"
+import { raceHistoryUrl, raceFilters } from "@/lib/race-history"
 import { invalidateTraining } from "@/lib/invalidate-training"
 import { sportNames } from "@/workout/model"
 import { ActivityForm } from "./activities-new"
@@ -52,6 +53,7 @@ export default function EditActivity() {
   const entry = query.data
   function destination(date: string) {
     if (from === "calendar") return "/calendar?date=" + date
+    if (from === "races") return raceHistoryUrl(raceFilters(search))
     if (from === "dashboard") return "/"
     if (from === "lift" && kind === "lift") return "/lifts/" + id
     return "/workout?tab=history&" + kind + "=" + id

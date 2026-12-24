@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { nextRevision, preserveImport, revision, staleEdit } from "../lib/session-edit";
 import { eventIdFor, syncEventResult } from "../lib/event-results";
 import { workoutDate } from "../lib/workout-date";
+import { competitionFilter } from "../lib/workout-filters";
 import { loadTrackResults, writeTrackResults, type SavedAttempt } from "../lib/track-results";
 import { and, desc, eq, gte, lte, getTableColumns } from "drizzle-orm";
 import { db, trainingActivitiesTable, planSessionLinksTable, performanceResultsTable as results } from "@workspace/db";
@@ -18,6 +19,7 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const listQuery = ListTrainingActivitiesQueryParams.extend({ competition: competitionFilter });
 const workoutFields = { ...getTableColumns(trainingActivitiesTable), eventId: eventIdFor("trainingActivityId") };
 function ownedActivity(userId: number, id: number) {
   return and(eq(trainingActivitiesTable.userId, userId), eq(trainingActivitiesTable.id, id));
@@ -104,14 +106,16 @@ function serializeActivity(activity: typeof trainingActivitiesTable.$inferSelect
 }
 
 router.get("/training-activities", async (req, res): Promise<void> => {
-  const parsed = ListTrainingActivitiesQueryParams.safeParse(req.query);
+  const parsed = listQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+  const { competition, dateFrom, dateTo } = parsed.data;
   const conditions = [eq(trainingActivitiesTable.userId, req.userId)];
-  if (parsed.data.dateFrom) conditions.push(gte(trainingActivitiesTable.date, parsed.data.dateFrom));
-  if (parsed.data.dateTo) conditions.push(lte(trainingActivitiesTable.date, parsed.data.dateTo));
+  if (competition !== undefined) conditions.push(eq(trainingActivitiesTable.competition, competition));
+  if (dateFrom) conditions.push(gte(trainingActivitiesTable.date, dateFrom));
+  if (dateTo) conditions.push(lte(trainingActivitiesTable.date, dateTo));
 
   const activities = await db
     .select(workoutFields)

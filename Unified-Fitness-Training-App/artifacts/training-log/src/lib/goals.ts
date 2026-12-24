@@ -9,10 +9,10 @@ export type Editor = { kind: "goal" | "result"; measure: Measure; id?: number; n
 export const goalsQuery = (today = localDateInput()) => ({
   queryKey: ["goals", today], queryFn: ({signal}: {signal: AbortSignal}) => listGoals({today}, {signal}),
 })
-export function usePerformances(today: string) {
-  const goals = useQuery(goalsQuery(today))
-  const results = useQuery({ queryKey: ["results", today], queryFn: ({signal}) => listResults({today}, {signal}) })
-  const entries = useQuery({ queryKey: ["performances", today], queryFn: ({signal}) => listPerformances({today}, {signal}) })
+export function usePerformances(today: string, enabled = true) {
+  const goals = useQuery({ ...goalsQuery(today), enabled })
+  const results = useQuery({ enabled, queryKey: ["results", today], queryFn: ({signal}) => listResults({today}, {signal}) })
+  const entries = useQuery({ enabled, queryKey: ["performances", today], queryFn: ({signal}) => listPerformances({today}, {signal}) })
   const queries = [goals, results, entries]
   return {
     goals: goals.data ?? [], results: results.data ?? [], performances: entries.data ?? [],

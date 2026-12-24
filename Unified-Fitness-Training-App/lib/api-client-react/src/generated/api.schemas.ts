@@ -1604,6 +1604,11 @@ export interface LiftStats {
 }
 
 /**
+ * Invalid workout filters. Supply competition as true or false.
+ */
+export type InvalidWorkoutFilterResponse = ErrorResponse;
+
+/**
  * Invalid workout or an event that does not match this competition (event_mismatch).
  */
 export type InvalidWorkoutResponse = ErrorResponse;
@@ -1644,6 +1649,11 @@ export type InvalidPerformanceResponse = ErrorResponse;
 export type MissingPerformanceResponse = ErrorResponse;
 
 /**
+ * True returns competitions only. False returns ordinary workouts only. Omit for both.
+ */
+export type CompetitionParameter = boolean;
+
+/**
  * Start at the first workout's Monday through today. Overrides weeks when true.
  */
 export type AllTimeParameter = boolean;
@@ -1661,6 +1671,10 @@ limit?: number;
 };
 
 export type ListLiftSessionsParams = {
+/**
+ * True returns competitions only. False returns ordinary workouts only. Omit for both.
+ */
+competition?: CompetitionParameter;
 dateFrom?: string;
 dateTo?: string;
 exerciseName?: string;
@@ -1711,6 +1725,10 @@ exerciseName?: string;
 };
 
 export type ListTrainingActivitiesParams = {
+/**
+ * True returns competitions only. False returns ordinary workouts only. Omit for both.
+ */
+competition?: CompetitionParameter;
 dateFrom?: string;
 dateTo?: string;
 };
