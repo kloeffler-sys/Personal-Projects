@@ -30,19 +30,25 @@ function periodPace(weeks: PaceWeek[]) {
   return count >= 2 ? seconds / miles : null
 }
 
-function comparison(weeks: PaceWeek[]): PaceComparison | null {
-  const start = weeks.findIndex(w => w.pace !== null)
+export function comparisonWindows<T>(weeks: T[], hasData: (week: T) => boolean) {
+  const start = weeks.findIndex(hasData)
   if (start < 0) return null
   // Both windows span calendar weeks, including gaps. An odd middle week
   // belongs to neither window. The latest always ends in the current week.
   const width = Math.min(4, Math.floor((weeks.length - start) / 2))
   if (width < 2) return null
-  const first = periodPace(weeks.slice(start, start + width))
-  const latest = periodPace(weeks.slice(-width))
+  return { width, first: weeks.slice(start, start + width), latest: weeks.slice(-width) }
+}
+
+function comparison(weeks: PaceWeek[]): PaceComparison | null {
+  const windows = comparisonWindows(weeks, w => w.pace !== null)
+  if (!windows) return null
+  const first = periodPace(windows.first)
+  const latest = periodPace(windows.latest)
   if (first == null || latest == null) return null
   const difference = Math.abs(latest - first)
   return {
-    first: first / 60, latest: latest / 60, weeks: width,
+    first: first / 60, latest: latest / 60, weeks: windows.width,
     change: difference < 3 - epsilon ? "same" : latest < first ? "faster" : "slower",
     seconds: Math.round(difference),
   }

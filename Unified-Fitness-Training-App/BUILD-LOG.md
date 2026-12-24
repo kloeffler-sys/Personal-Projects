@@ -521,3 +521,17 @@ Weekly, monthly and all-time pace now use total time divided by total miles. Thi
 | Easy with a trend | ![Easy with a trend in dark mode](docs/screenshots/pace-trends/easy-dark.png) | ![Easy with a trend in light mode](docs/screenshots/pace-trends/easy-light.png) |
 | Tempo with a gap | ![Tempo with a gap in dark mode](docs/screenshots/pace-trends/gap-dark.png) | ![Tempo with a gap in light mode](docs/screenshots/pace-trends/gap-light.png) |
 | Empty timeframe | ![Empty timeframe in dark mode](docs/screenshots/pace-trends/empty-dark.png) | ![Empty timeframe in light mode](docs/screenshots/pace-trends/empty-light.png) |
+
+## December 23, 2026 · Show cycling speed and swimming pace in Progress
+
+Added Speed to Bike and Pace to Swim using the Run view’s chart, gestures, week details and History links. Weekly averages use totals. Swim distance converts to one unit for the chart and retains the original unit on each row. No migration.
+
+### Verification
+
+- Tested synthetic rides and mixed pool lengths in Chrome and WebKit on phone and desktop layouts in both themes. Two rides totaling 18 miles in one hour gave 18.0 mph. The same mixed swim week showed 1:34 per 100 m and 1:26 per 100 yd.
+- Checked all timeframes, keyboard selection, swiping, gaps, links to History, unit switching, missing distance, empty states and recovery from a failed request. Checked legacy mile swims and a single swim in each pool unit.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Speed | ![Speed in dark mode](docs/screenshots/bike-swim-trends/cycling-dark.png) | ![Speed in light mode](docs/screenshots/bike-swim-trends/cycling-light.png) |
+| Pace | ![Pace in dark mode](docs/screenshots/bike-swim-trends/swimming-dark.png) | ![Pace in light mode](docs/screenshots/bike-swim-trends/swimming-light.png) |
