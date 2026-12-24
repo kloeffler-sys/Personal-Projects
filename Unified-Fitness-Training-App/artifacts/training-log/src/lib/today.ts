@@ -4,12 +4,13 @@ import { endOfPlan, startOfPlan } from "./plan-volume.ts"
 import type { TrainingPlan } from "./plans.ts"
 import { localDateInput } from "./training.ts"
 
-export type TodaySession = ScheduledWorkout & { planId: number; planName: string }
+export type TodaySession = ScheduledWorkout & { planId: number; planName: string; creatorName?: string }
 
 export type TodaysPlan =
   | { kind: "sessions"; sessions: TodaySession[] }
   | { kind: "rest"; plans: TrainingPlan[] }
   | { kind: "unscheduled"; plans: TrainingPlan[] }
+  | { kind: "waiting"; creators: string[] }
   | { kind: "none" }
 
 export function coversToday(plan: TrainingPlan, today: string) {
@@ -19,7 +20,7 @@ export function coversToday(plan: TrainingPlan, today: string) {
 export function todaysPlan(plans: readonly TrainingPlan[], today: string): TodaysPlan {
   const sessions = plans.flatMap(plan => plan.programming.sessions
     .filter(session => session.date === today)
-    .map(session => ({ ...session, planId: plan.id, planName: plan.name })))
+    .map(session => ({ ...session, planId: plan.id, planName: plan.name, creatorName: plan.following?.creatorName })))
   if (sessions.length) return { kind: "sessions", sessions: sessions.sort(compareSessions) }
 
   const covering = plans.filter(plan => coversToday(plan, today))
@@ -34,7 +35,12 @@ export function todaysPlan(plans: readonly TrainingPlan[], today: string): Today
     const savedOn = plan.programming.savedOn ?? (revision ? localDateInput(new Date(revision)) : start)
     return !programmingWindow(start, endOfPlan(plan), savedOn, plan.programming).contains(today)
   })
-  return unscheduled.length ? { kind: "unscheduled", plans: unscheduled } : { kind: "rest", plans: covering }
+  const editable = unscheduled.filter(plan => !plan.following)
+  if (editable.length) return { kind: "unscheduled", plans: editable }
+  if (covering.every(plan => plan.following && !plan.programming.restDays?.includes(today))) {
+    return { kind: "waiting", creators: [...new Set(covering.map(p => p.following!.creatorName))] }
+  }
+  return { kind: "rest", plans: covering }
 }
 
 export function completedToday(items: readonly HistoryItem[], today: string) {

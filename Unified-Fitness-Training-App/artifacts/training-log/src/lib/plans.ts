@@ -20,10 +20,43 @@ export interface TrainingPlan {
   templateType: string; prebuiltKey: string | null; notes: string | null
   createdAt: string; updatedAt: string
   currentWeek: number; daysRemaining: number | null
+  following: { creatorName: string; shareProgress: boolean } | null
+  followerCount: number
   phases: PlanPhase[]
   programming: Omit<Programming, "sessions"> & { sessions: ScheduledWorkout[] }
 }
 export interface PrebuiltTemplate { key: string; name: string; totalWeeks: number; focusAreas: string[] }
+
+export type SharedSession = Pick<ScheduledWorkout, "id" | "date" | "title" | "sport" | "status">
+export type Follower = { id: number; displayName: string } & (
+  | { shareProgress: false }
+  | { shareProgress: true; sessions: SharedSession[] }
+)
+export type PlanSharing = { token: string | null; followers: Follower[] }
+
+async function sharingRequest(id: number, path: string, method: string, body?: object, signal?: AbortSignal) {
+  const response = await sessionFetch(`/api/plans/${id}/${path}`, {
+    method, signal, ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  })
+  if (!response.ok) {
+    const issue = await response.json().catch(() => null)
+    throw new Error(issue?.error ?? "Couldn’t update plan sharing. Try again.")
+  }
+  return response
+}
+
+export async function fetchPlanSharing(id: number, signal: AbortSignal): Promise<PlanSharing> {
+  return (await sharingRequest(id, "sharing", "GET", undefined, signal)).json()
+}
+
+export async function enableInvite(id: number): Promise<{ token: string }> {
+  return (await sharingRequest(id, "invite", "POST", {})).json()
+}
+
+export const disableInvite = (id: number) => sharingRequest(id, "invite", "DELETE")
+export const removeFollower = (id: number, followId: number) => sharingRequest(id, "followers/" + followId, "DELETE")
+export const setProgressSharing = (id: number, shareProgress: boolean) => sharingRequest(id, "follow", "PATCH", { shareProgress })
+export const leavePlan = (id: number, keepCopy: boolean) => sharingRequest(id, "follow", "DELETE", { keepCopy })
 
 export async function fetchPlans(): Promise<TrainingPlan[]> {
   const r = await sessionFetch(`/api/plans`); if (!r.ok) throw new Error(); return r.json()

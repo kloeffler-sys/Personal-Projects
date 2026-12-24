@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db, runsTable as runs, liftSessionsTable as lifts, trainingActivitiesTable as activities,
@@ -16,10 +16,12 @@ const linkSchema = z.object({ kind: z.enum(["run", "lift", "activity"]), workout
 const skipSchema = z.object({ reason: z.string().trim().max(500).optional() });
 
 // The joins read current metrics, so subsequent edits do not leave stale snapshots.
-export async function withOutcomes(userId: number, planId: number, programming: Programming) {
-  if (!programming.sessions.length) return programming;
+// Copies share session IDs. Always key outcomes by both plan ID and session ID.
+export async function loadOutcomes(userId: number, planIds: number[]) {
+  const outcomes = new Map<string, SessionOutcome>();
+  if (!planIds.length) return outcomes;
   const rows = await db.select({
-    sessionId: links.sessionId, status: links.status, skipReason: links.skipReason,
+    planId: links.planId, sessionId: links.sessionId, status: links.status, skipReason: links.skipReason,
     run: { id: runs.id, date: runs.date, seconds: runs.durationSeconds, miles: runs.distanceMiles },
     activity: {
       id: activities.id, date: activities.date, seconds: activities.durationSeconds,
@@ -37,26 +39,30 @@ export async function withOutcomes(userId: number, planId: number, programming: 
     .leftJoin(runs, and(eq(links.runId, runs.id), eq(runs.userId, userId)))
     .leftJoin(lifts, and(eq(links.liftSessionId, lifts.id), eq(lifts.userId, userId)))
     .leftJoin(activities, and(eq(links.trainingActivityId, activities.id), eq(activities.userId, userId)))
-    .where(eq(links.planId, planId));
-  const outcomes = new Map<string, SessionOutcome>();
-  for (const { sessionId, status, run, lift, activity, skipReason, tonnage } of rows) {
-    if (status === "skipped") outcomes.set(sessionId, { status, skipReason, workout: null });
-    else if (run) outcomes.set(sessionId, { status, skipReason: null, workout: {
+    .where(inArray(links.planId, planIds));
+  for (const { planId, sessionId, status, run, lift, activity, skipReason, tonnage } of rows) {
+    const key = planId + "/" + sessionId;
+    if (status === "skipped") outcomes.set(key, { status, skipReason, workout: null });
+    else if (run) outcomes.set(key, { status, skipReason: null, workout: {
       kind: "run", workoutId: run.id, date: run.date, durationSeconds: run.seconds, distanceMiles: Number(run.miles),
     } });
-    else if (lift) outcomes.set(sessionId, { status, skipReason: null, workout: {
+    else if (lift) outcomes.set(key, { status, skipReason: null, workout: {
       kind: "lift", workoutId: lift.id, date: lift.date, durationSeconds: lift.seconds, tonnage,
     } });
-    else if (activity) outcomes.set(sessionId, { status, skipReason: null, workout: {
+    else if (activity) outcomes.set(key, { status, skipReason: null, workout: {
       kind: "activity", workoutId: activity.id, date: activity.date, durationSeconds: activity.seconds ?? activity.minutes * 60,
       activityType: activity.activityType, activityDetail: activity.activityDetail,
       ...(activity.distanceUnit && { distanceUnit: activity.distanceUnit }),
       distanceMiles: activity.miles == null ? null : Number(activity.miles),
     } });
   }
+  return outcomes;
+}
+
+export function withOutcomes(planId: number, programming: Programming, outcomes: Map<string, SessionOutcome>) {
   const planned: SessionOutcome = { status: "planned", workout: null, skipReason: null };
   return { ...programming, sessions: programming.sessions.map((session): ScheduledWorkout => ({
-    ...session, ...(outcomes.get(session.id.toLowerCase()) ?? planned),
+    ...session, ...(outcomes.get(planId + "/" + session.id.toLowerCase()) ?? planned),
   })) };
 }
 

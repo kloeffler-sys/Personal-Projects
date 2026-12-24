@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import "./calendar.css"
 
-type ScheduledSession = ScheduledWorkout & { planId: number; planName: string }
+type ScheduledSession = ScheduledWorkout & { planId: number; planName: string; creatorName?: string }
 type CalendarWorkout = CalendarRun | CalendarLift | CalendarActivity
 
 const competitionCategory = categoryDetails("competition")
@@ -89,7 +89,7 @@ export default function CalendarPage() {
   })
   const planned = useMemo(() => (plans ?? []).flatMap((plan) =>
     (plan.programming?.sessions ?? []).filter((s) => s.date.startsWith(monthKey + "-"))
-      .map((session) => ({ ...session, planId: plan.id, planName: plan.name })),
+      .map((session) => ({ ...session, planId: plan.id, planName: plan.name, creatorName: plan.following?.creatorName })),
   ).sort(compareSessions), [monthKey, plans])
 
   const { data, isLoading, isError } = useQuery({
@@ -382,7 +382,7 @@ function DayDetailPanel({ date, day, planned, onClose }: {
             </h4>
             {planned.map((session) => (
               <div key={session.planId + "-" + session.id}>
-                <ScheduledWorkoutCard session={session} planId={session.planId} planName={session.planName} />
+                <ScheduledWorkoutCard session={session} planId={session.planId} planName={session.planName} creatorName={session.creatorName} />
                 {session.workout && <div className="flex flex-wrap items-center justify-end gap-x-2">
                   {session.workout.kind === "activity" &&
                     <span className="mr-auto font-mono text-xs tabular-nums empty:hidden">{loggedDetails.get(session.workout.workoutId)}</span>}

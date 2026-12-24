@@ -8,5 +8,7 @@ export function returnPath(raw: string | null) {
 
 export function authPath(signup: boolean, target: string) {
   const path = signup ? "/create-account" : "/sign-in"
+  // Keep the invite out of HTTP requests, including the account redirect itself.
+  if (target.startsWith("/join#")) return path + "?returnTo=%2Fjoin" + target.slice(5)
   return target === "/" ? path : path + "?returnTo=" + encodeURIComponent(returnPath(target))
 }

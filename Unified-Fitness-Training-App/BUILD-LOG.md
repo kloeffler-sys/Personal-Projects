@@ -452,3 +452,22 @@ Swims retain the chosen pool unit, including through edits, repeats and the time
 | Add goal | ![Add goal in dark mode](docs/screenshots/goals/form-dark.png) | ![Add goal in light mode](docs/screenshots/goals/form-light.png) |
 | Reached | ![Reached in dark mode](docs/screenshots/goals/reached-dark.png) | ![Reached in light mode](docs/screenshots/goals/reached-light.png) |
 | Empty Run | ![Empty Run in dark mode](docs/screenshots/goals/empty-dark.png) | ![Empty Run in light mode](docs/screenshots/goals/empty-light.png) |
+
+## December 23, 2026 · Share a plan and choose who sees progress
+
+Creators can share or revoke one invite, view a Monday–Sunday summary and remove followers. Sign-in and signup preserve the invite in the URL fragment. The join page requires a choice before it creates a private copy. Friends can switch sharing off, leave with an editable copy, or remove it without removing workouts. Today and Calendar credit the creator. Personal plans take priority in weekly charts.
+
+Source saves update copies inside the same transaction, keeping past sessions, rest days and completed or skipped sessions. Each follower gets their own strength templates without the creator's weights. Only followers who opt in contribute session statuses. Plan notes, targets, emails, workout numbers and skip reasons stay private. Apply `0014_plan_sharing.sql` after backing up and before running the new version.
+
+### Verification
+
+- Used synthetic accounts in separate browser contexts on Chrome and WebKit, at 390 and 1280 px in both themes. Created and copied an invite, signed up from the link and joined. Verified the private choice, a disabled Join button until selected, a preview with nine more sessions, already-following and inactive states.
+- Logged and skipped sessions as the friend, verified the limited creator view and switched to private. Changed a future workout and removed the original of a completed one. The copy kept the result. A new Legs template started with three sets of eight and no weight. Revocation blocked another account. A retained copy could be edited and received no more changes.
+- Checked the dashboard separately at 375 and 390 px. Ran the frozen install, build, three time zones and isolated PostgreSQL tests including account boundaries, the 50-person limit, migration replay and concurrent plan updates.
+
+| 390 px | Dark | Light |
+| --- | --- | --- |
+| Share | ![Share in dark mode](docs/screenshots/share-plans/share-dark.png) | ![Share in light mode](docs/screenshots/share-plans/share-light.png) |
+| Join | ![Join in dark mode](docs/screenshots/share-plans/join-dark.png) | ![Join in light mode](docs/screenshots/share-plans/join-light.png) |
+| Followed plan | ![Followed plan in dark mode](docs/screenshots/share-plans/followed-dark.png) | ![Followed plan in light mode](docs/screenshots/share-plans/followed-light.png) |
+| Following | ![Following in dark mode](docs/screenshots/share-plans/following-dark.png) | ![Following in light mode](docs/screenshots/share-plans/following-light.png) |

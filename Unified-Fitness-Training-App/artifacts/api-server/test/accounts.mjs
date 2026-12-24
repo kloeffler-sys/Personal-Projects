@@ -15,7 +15,8 @@ export async function testUpgrade(t, pool) {
       const sql = await readFile(migration, "utf8");
       for (const table of parents) await db.query("ALTER TABLE " + table + " DROP COLUMN user_id");
       await db.query(`
-        DROP TABLE goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
+        DROP TABLE plan_follow_templates, plan_follows, plan_invites,
+          goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
         ALTER TABLE training_profile ADD COLUMN id integer PRIMARY KEY DEFAULT 1;
         ALTER TABLE strava_tokens ADD CONSTRAINT strava_tokens_athlete_id_unique UNIQUE(athlete_id);
         ALTER TABLE runs ADD CONSTRAINT runs_strava_id_unique UNIQUE(strava_id);
@@ -142,6 +143,35 @@ export async function testUpgrade(t, pool) {
     assert.deepEqual(await rows("goals"), goals);
     assert.deepEqual(await rows("performance_results"), results);
   });
+  await t.test("0014 reruns without changing private plans, invites, consent or copied templates", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0014_plan_sharing.sql", import.meta.url), "utf8");
+    const rows = async table => (await pool.query("SELECT * FROM " + table + " ORDER BY 1")).rows;
+    const original = await rows("training_plans");
+    await pool.query(sql);
+    assert.deepEqual(await rows("training_plans"), original);
+    const source = original[0].id;
+    const [{ id: user }] = (await pool.query("INSERT INTO users(email,password_hash) VALUES ('migration@example.test','unused') RETURNING id")).rows;
+    const [{ id: copy }] = (await pool.query("INSERT INTO training_plans(name,user_id) VALUES ('Copy',$1) RETURNING id", [user])).rows;
+    const [{ id: template }] = (await pool.query("INSERT INTO workout_templates(name,user_id) VALUES ('Squat',$1) RETURNING id", [user])).rows;
+    await pool.query("INSERT INTO plan_invites(plan_id,token) VALUES ($1,$2)", [source, randomUUID()]);
+    const add = "INSERT INTO plan_follows(source_plan_id,copy_plan_id,user_id,joined_on";
+    await assert.rejects(pool.query(add + ") VALUES ($1,$2,$3,current_date)", [source, copy, user]), { code: "23502" });
+    const [{ id: follow }] = (await pool.query(add + ",share_progress) VALUES ($1,$2,$3,current_date,false) RETURNING id",
+      [source, copy, user])).rows;
+    await pool.query("INSERT INTO plan_follow_templates(follow_id,source_template_id,template_id) VALUES ($1,999999,$2)", [follow, template]);
+    const tables = ["training_plans", "plan_invites", "plan_follows", "plan_follow_templates"];
+    const before = await Promise.all(tables.map(rows));
+    await pool.query(sql);
+    assert.deepEqual(await Promise.all(tables.map(rows)), before);
+    await pool.query("DELETE FROM workout_templates WHERE id=$1", [template]);
+    assert.equal((await rows("plan_follow_templates"))[0].template_id, null);
+    await pool.query("DELETE FROM training_plans WHERE id=$1", [copy]);
+    assert.deepEqual(await rows("plan_follows"), []);
+    assert.deepEqual(await rows("plan_follow_templates"), []);
+    await pool.query("DELETE FROM plan_invites WHERE plan_id=$1", [source]);
+    await pool.query("DELETE FROM users WHERE id=$1", [user]);
+    assert.deepEqual(await rows("training_plans"), original);
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {
@@ -230,6 +260,7 @@ export async function testAccounts(t, { base, pool, router }) {
 
   const a = await create("athlete-a@example.test");
   const b = await create("athlete-b@example.test");
+  const c = await create("athlete-c@example.test");
   await pool.query(await readFile(migration, "utf8"));
   assert.equal((await (await a("runs")).json()).length, 0);
   await t.test("rate limits are per normalized email and per IP, shared across login and signup", async () => {
@@ -245,5 +276,5 @@ export async function testAccounts(t, { base, pool, router }) {
     }
     assert.equal(result.status, 429);
   });
-  return { a, b };
+  return { a, b, c };
 }
