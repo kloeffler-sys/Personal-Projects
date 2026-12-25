@@ -20,8 +20,8 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Running | Record time, distance, pace, run type, heart rate, elevation, treadmill incline, effort and notes. Review mileage and personal records. | Strava import is manual and run-focused. Live authorization and import still need testing. |
 | Sports | Select a sport or name your own with **Other**. Add Practice or Game, duration, optional distance, effort and notes. **By sport** compares sessions and time in Progress when you log more than one sport. | Plan by sessions or minutes. A logged distance stays with Sports. A game uses the magenta Sports color unless you select **Race / competition**. |
 | Cross-training | Choose a type such as Indoor row, Ruck, SkiErg, Hyrox or Yoga. Log time, effort and notes, plus distance and carried weight where applicable. | Enter Rowing and SkiErg distances in meters. All other distances use miles. |
-| Review | **Dashboard → At a glance** shows seven days of totals and swipeable charts. Tap a stat to change the bars. Recent activity lists five workouts. **Calendar** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
-| Calendar and competitions | The legend shows only activities in the visible month. Regular runs share a teal swatch. A red trophy identifies a race or competition in any sport. Choose **Race** as the logged run type or check **Race / competition** on a lift, timed activity or planned session. | A planned competition has a dashed red border until you complete or skip it. Run types remain visible in event titles and day details. |
+| Review | **Dashboard → At a glance** shows seven days of totals and swipeable charts. Tap a stat to change the bars. Recent activity lists five workouts. **Calendar → Month or Week** compares planned and actual results and strikes through skipped sessions. | Scheduled sessions stay out of totals and records. Use **Progress** for long-term charts. |
+| Calendar and competitions | Switch between **Month** and a seven-day **Week** list without losing your place. The browser remembers the view and the legend follows the visible dates. Regular runs share a teal swatch. A red trophy identifies a race or competition in any sport. Choose **Race** as the logged run type or check **Race / competition** on a lift, timed activity or planned session. | A planned competition has a dashed red border until you complete or skip it. Run types remain visible in event titles and day details. |
 | Race events | **Calendar → Add event** puts a private flag on any date from today onward. Calendar and Dashboard count down to the nearest event or scheduled competition. | Link a race workout to compare your finish time with your goal. Only the workout counts toward training totals. |
 | Appearance | Choose graphite dark mode, light mode or your system setting. IBM Plex Sans and tabular Plex Mono come with the app. Blue marks actions, green marks completed work and gold or silver marks achievements. | Theme choice is local to the browser. Installed production builds cache the fonts for offline use. |
 | Plans | Choose sports, estimate weekly volume by phase and schedule individual days. Scan a plan or use a preset. | Schedule up to a month ahead. Set rough targets for the full plan. |
@@ -120,6 +120,7 @@ Open [Settings](http://127.0.0.1:5173/settings) from the sidebar or use the gear
 | Section | What it controls | Where it is saved |
 | --- | --- | --- |
 | [Dashboard](http://127.0.0.1:5173/settings) | Choose one or more activities for **At a glance**. The dashboard’s **Customize** button opens the same choices in place. | Select **Save changes** to update the training profile. |
+| [Calendar](http://127.0.0.1:5173/settings/calendar) | Start Month and Week on Monday (default), Sunday or Saturday. Weekly targets, the plan builder and Progress always use Monday through Sunday. | Saves immediately to your account across devices. |
 | [Appearance](http://127.0.0.1:5173/settings/appearance) | **Dark** is the default. **Light** uses a light background and **System** follows the device, including changes while the app is open. | The current browser remembers changes immediately. |
 | [Notifications](http://127.0.0.1:5173/settings/notifications) | Choose workout reminders, activity import alerts and weekly summaries for future mobile support. All start off. No alerts are sent or scheduled. | Select **Save preferences** to update the training profile. |
 | [Connected apps](http://127.0.0.1:5173/settings/connected-apps) | Review Garmin or COROS activities, choose files, or import Strava runs for the last 30, 60 or 90 days. Disconnecting preserves imported workouts. | Garmin and COROS connections persist across browsers and restarts. Strava uses server credentials and a database connection record. |
@@ -425,6 +426,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0020_workout_record
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0021_workout_detection.sql
 ```
 
+- At 0021, **apply [0022_calendar_week.sql](lib/db/migrations/0022_calendar_week.sql) before starting the new version**. It adds the account’s calendar week start, defaulting to Monday. Existing dates and training totals stay the same. It is safe to run twice.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0022_calendar_week.sql
+```
+
 For older logs, follow the account upgrade below.
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
@@ -458,6 +465,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0019_event_results.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0020_workout_recordings.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0021_workout_detection.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0022_calendar_week.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

@@ -28,6 +28,22 @@ export async function testOwnership(t, { a, b, c, pool, server, api }) {
   const [first, second] = await Promise.all([request(a, "profile"), request(b, "profile")]);
   assert.notEqual(first.id, second.id);
 
+  await t.test("Calendar accepts only the three week starts and scopes changes to this athlete", async () => {
+    assert.equal(second.weekStartsOn, 1);
+    const save = (body, status) => request(b, "profile/calendar", "PATCH", body, status);
+    for (const weekStartsOn of [0, 1, 6]) {
+      const updated = await save({ weekStartsOn });
+      assert.deepEqual(updated, { ...second, weekStartsOn, updatedAt: updated.updatedAt });
+      assert.deepEqual(await request(b, "profile"), updated);
+    }
+    for (const weekStartsOn of [-1, 2, 3, 4, 5, 7, 1.5, null, "0", false, undefined]) {
+      await save({ weekStartsOn }, 400);
+    }
+    await save({ weekStartsOn: 1, userId: first.id }, 400);
+    assert.equal((await request(b, "profile")).weekStartsOn, 6);
+    assert.deepEqual(await request(a, "profile"), first);
+  });
+
   await t.test("profile, dashboard selections and notification settings belong to the session", async () => {
     assert.equal(second.displayName, null);
     assert.deepEqual(second.dashboardModalities, ["running", "strength"]);
@@ -35,7 +51,7 @@ export async function testOwnership(t, { a, b, c, pool, server, api }) {
       workoutReminders: false, activityImports: false, weeklySummary: false,
     });
     const saved = await request(b, "profile", "PUT", {
-      userId: first.id, displayName: "Second", primarySport: "general", focusAreas: ["Speed"],
+      userId: first.id, displayName: "Second", weekStartsOn: 1, primarySport: "general", focusAreas: ["Speed"],
       favoriteModalities: ["cycling"], trainingDaysPerWeek: 3,
     });
     assert.equal(saved.id, second.id);
@@ -47,6 +63,7 @@ export async function testOwnership(t, { a, b, c, pool, server, api }) {
     assert.equal(updated.displayName, "Second");
     assert.deepEqual(updated.dashboardModalities, ["elliptical"]);
     assert.equal(updated.notificationPreferences.weeklySummary, true);
+    assert.equal(updated.weekStartsOn, 6);
     assert.deepEqual(await request(a, "profile"), first);
   });
 

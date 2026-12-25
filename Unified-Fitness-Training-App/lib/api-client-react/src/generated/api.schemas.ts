@@ -1190,6 +1190,22 @@ export interface DashboardSettingsInput {
 }
 
 /**
+ * First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.
+ */
+export type WeekStartsOn = typeof WeekStartsOn[keyof typeof WeekStartsOn];
+
+
+export const WeekStartsOn = {
+  NUMBER_1: 1,
+  NUMBER_0: 0,
+  NUMBER_6: 6,
+} as const;
+
+export interface CalendarSettingsInput {
+  weekStartsOn: WeekStartsOn;
+}
+
+/**
  * All three preferences start off. Saving preferences does not send notifications.
  */
 export interface NotificationPreferences {
@@ -1260,6 +1276,7 @@ export interface TrainingProfile {
      */
   displayName: string | null;
   dashboardModalities: DashboardModalities;
+  weekStartsOn: WeekStartsOn;
   notificationPreferences: NotificationPreferences;
   primarySport: TrainingProfilePrimarySport;
   focusAreas: TrainingProfileFocusAreasItem[];

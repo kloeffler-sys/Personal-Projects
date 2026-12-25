@@ -799,3 +799,33 @@ The rules ignore the five seconds on either side of a stop and require a real re
 | Tempo run | ![Tempo run in dark mode](docs/screenshots/workout-detection/tempo-390-dark.png) | ![Tempo run in light mode](docs/screenshots/workout-detection/tempo-390-light.png) |
 | Easy run with drift | ![Easy run with drift in dark mode](docs/screenshots/workout-detection/easy-390-dark.png) | ![Easy run with drift in light mode](docs/screenshots/workout-detection/easy-390-light.png) |
 | Unclear effort | ![Unclear effort in dark mode](docs/screenshots/workout-detection/unclear-390-dark.png) | ![Unclear effort in light mode](docs/screenshots/workout-detection/unclear-390-light.png) |
+
+## December 25, 2026 · Calendar Week view and week start
+
+Calendar now has a **Month | Week** switch. Both views follow one date, show the same entries and open the same details. Week keeps seven readable rows across month and year boundaries. The browser remembers the view and defaults to Month.
+
+**Settings → Calendar** saves Monday, Sunday or Saturday to the account using `PATCH /profile/calendar`. The month grid now starts on Monday unless the athlete changes it. Training weeks, targets, Copy week, plan schedules and Progress still use Monday through Sunday.
+
+Before starting the updated app, run this from `Unified-Fitness-Training-App/` with the existing database configured.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0022_calendar_week.sql
+```
+
+### Verification
+
+The frozen install and production build passed. All 419 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 211 API tests passed against disposable PostgreSQL databases, including rerunning 0022 and preserving other accounts and profile fields.
+
+- Checked midnight rollovers at all three week starts with a simulated browser clock. Date tests include leap day, clock changes, navigation and New Year.
+- Tested with made-up workouts in Chrome and WebKit at 390 and 1360 px in light and dark. Checked January edits from December, dashboard links, Back, ten view changes, five entries on one day, a new account, shared preferences across browsers and unchanged Monday training weeks.
+- Delayed and blocked one month, then retried it. The other month stayed usable and the second load did not scroll. Also tested blocked storage and a failed preference save.
+- Keyboard and Guidepup virtual screen reader checks passed. Axe found no violations on the Week card. Native VoiceOver and a physical phone were unavailable.
+
+| View | Dark | Light |
+| --- | --- | --- |
+| Dec 28 – Jan 3 · 390 px | ![Dec 28 – Jan 3 · 390 px in dark mode](docs/screenshots/calendar-week/week-390-dark.png) | ![Dec 28 – Jan 3 · 390 px in light mode](docs/screenshots/calendar-week/week-390-light.png) |
+| Month · 390 px | ![Month · 390 px in dark mode](docs/screenshots/calendar-week/month-390-dark.png) | ![Month · 390 px in light mode](docs/screenshots/calendar-week/month-390-light.png) |
+| Settings · 390 px | ![Settings · 390 px in dark mode](docs/screenshots/calendar-week/setting-390-dark.png) | ![Settings · 390 px in light mode](docs/screenshots/calendar-week/setting-390-light.png) |
+| Dec 28 – Jan 3 · 1360 px | ![Dec 28 – Jan 3 · 1360 px in dark mode](docs/screenshots/calendar-week/week-1360-dark.png) | ![Dec 28 – Jan 3 · 1360 px in light mode](docs/screenshots/calendar-week/week-1360-light.png) |
+| Month · 1360 px | ![Month · 1360 px in dark mode](docs/screenshots/calendar-week/month-1360-dark.png) | ![Month · 1360 px in light mode](docs/screenshots/calendar-week/month-1360-light.png) |
+| Settings · 1360 px | ![Settings · 1360 px in dark mode](docs/screenshots/calendar-week/setting-1360-dark.png) | ![Settings · 1360 px in light mode](docs/screenshots/calendar-week/setting-1360-light.png) |

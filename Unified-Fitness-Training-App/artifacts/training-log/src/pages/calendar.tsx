@@ -1,22 +1,22 @@
 import { activityHref } from "@/workout/history"
 import { EditSessionLink } from "@/components/edit-session-link"
-import { getCalendar, type CalendarDay, type CalendarRun, type CalendarActivity, type CalendarLift, type RaceEvent } from "@workspace/api-client-react"
+import { getCalendar, useGetTrainingProfile, type CalendarDay, type CalendarRun, type CalendarActivity, type CalendarLift, type RaceEvent } from "@workspace/api-client-react"
 import {
-  calendarLegend, calendarActivityLabel, categoryColor, categoryDetails, categoryFor, categoryStyle, eventColors, sameDayResults,
+  calendarLegend, calendarActivityLabel, categoryColor, categoryDetails, categoryFor, categoryStyle, sameDayResults,
 } from "@/lib/calendar-categories"
-import { useState, useCallback, useLayoutEffect, useMemo, useRef } from "react"
+import { useState, useLayoutEffect, useMemo, useRef } from "react"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
 import interactionPlugin from "@fullcalendar/interaction"
-import type { DatesSetArg, EventContentArg, EventInput } from "@fullcalendar/core"
-import { useQuery } from "@tanstack/react-query"
+import type { EventContentArg } from "@fullcalendar/core"
+import { useQueries, useQuery } from "@tanstack/react-query"
 import { Link, useLocation, useSearch } from "wouter"
 import { localDateInput, trainingDate } from "@/lib/training"
-import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, CheckCircle2, Trophy, Flag, Plus } from "lucide-react"
+import { X, Activity, Dumbbell, Calendar as CalIcon, CalendarClock, ArrowRight, CheckCircle2, Trophy, Flag, Plus, ChevronLeft, ChevronRight } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { countdown, detailOptions, formatActivityDistance, stairStats, trackSummary, validDate } from "@workspace/planning"
+import { detailOptions, formatActivityDistance, stairStats, trackSummary } from "@workspace/planning"
 import { useToday } from "@/hooks/use-today"
 import { calendarSessions, type TodaySession as ScheduledSession } from "@/lib/today"
 import { TrackAttempts } from "@/components/track-attempts"
@@ -26,8 +26,11 @@ import { upcomingRaces } from "@/lib/upcoming-races"
 import { CalendarEventDetails, UpcomingEvents } from "@/components/calendar-events"
 import { EventDialog } from "@/components/event-dialog"
 import { ScheduledWorkoutCard } from "@/components/scheduled-workout"
-import { planComparison } from "@/lib/plan-links"
-import { plannedDetails } from "@/lib/plan-days"
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+import { Skeleton } from "@/components/ui/skeleton"
+import { CalendarWeek } from "@/components/calendar-week"
+import { calendarEntries, workoutTitle } from "@/lib/calendar-entries"
+import { calendarDate, calendarPeriod, calendarSelection, moveCalendar, readCalendarView, saveCalendarView } from "@/lib/calendar-view"
 import { cn } from "@/lib/utils"
 import { formatWorkoutDuration } from "@/lib/workout-duration"
 import "./calendar.css"
@@ -47,133 +50,89 @@ function formatPace(seconds: number, miles: number): string {
   return `${pm}:${String(psRem).padStart(2, "0")}/mi`
 }
 
-function hasTypes(entry: CalendarActivity) {
-  return entry.activityType === "sports" || detailOptions(entry.activityType).length > 0
-}
-
-function loggedEvent(date: string, entry: CalendarWorkout) {
-  const key = categoryFor(entry)
-  const kind = "type" in entry ? "run" : "activityType" in entry ? "activity" : "lift"
-  return {
-    id: kind + "-" + entry.id,
-    date,
-    title: workoutTitle(entry),
-    ...eventColors(key),
-    borderColor: "transparent",
-    extendedProps: { kind, date, category: key, wrapName: "activityType" in entry && (entry.activityType === "track" || hasTypes(entry)) },
-  }
-}
-
-function workoutTitle(entry: CalendarWorkout) {
-  if ("type" in entry) return entry.distanceMiles.toFixed(1) + " mi • " + entry.type
-  if ("activityType" in entry) {
-    if (entry.activityType === "track") return calendarActivityLabel(entry)
-    const duration = entry.durationSeconds != null || hasTypes(entry)
-      ? formatWorkoutDuration(entry.durationSeconds ?? entry.durationMinutes * 60) : entry.durationMinutes + "m"
-    return calendarActivityLabel(entry) + " · " + duration
-  }
-  const [first, ...others] = entry.exerciseNames
-  return entry.name?.trim() || (first ? first + (others.length ? " +" + others.length : "") : categoryDetails("lift").label)
-}
-
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function CalendarPage() {
   const today = useToday()
   const [, navigate] = useLocation()
-  const requested = new URLSearchParams(useSearch()).get("date") ?? ""
-  const selectedDate = validDate(requested) ? requested : null
-  const initial = trainingDate(selectedDate ?? today)
-  const [year, setYear] = useState(initial.getFullYear())
-  const [month, setMonth] = useState(initial.getMonth() + 1)
-  const calendar = useRef<FullCalendar>(null)
+  const selectedDate = calendarSelection(useSearch())
+  const [view, setView] = useState(readCalendarView)
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const date = calendarDate(selectedDate, anchor, today)
   const panel = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<EventDraft | null>(null)
-  const monthKey = year + "-" + String(month).padStart(2, "0")
+  const profile = useGetTrainingProfile()
+  const firstDay = profile.data?.weekStartsOn ?? 1
+  const period = useMemo(() => calendarPeriod(view, date, firstDay, today), [view, date, firstDay, today])
   const races = useEvents(today)
-  const monthEvents = useMemo(() => (races.data ?? []).filter(e => e.date.startsWith(monthKey)), [monthKey, races.data])
-  const { data: plans, isError: plansError, isLoading: plansLoading } = useQuery({
+  const { data: plans, isError: plansError, isLoading: plansLoading, refetch: retryPlans } = useQuery({
     queryKey: ["plans"], queryFn: fetchPlans, staleTime: 30_000,
   })
   const upcoming = useMemo(() => upcomingRaces(races.data ?? [], plans ?? [], today), [races.data, plans, today])
-  const planned = useMemo(() => calendarSessions(plans ?? [], monthKey), [monthKey, plans])
-
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["calendar", year, month],
-    queryFn: () => getCalendar({ year, month }),
-    staleTime: 60_000,
+  const visibleEvents = useMemo(() => (races.data ?? []).filter(e => period.contains(e.date)), [period, races.data])
+  const planned = useMemo(() => period.months.flatMap(key => calendarSessions(plans ?? [], key))
+    .filter(session => period.contains(session.date)), [period, plans])
+  const months = useQueries({
+    queries: period.months.map(key => {
+      const [year, month] = key.split("-").map(Number)
+      return {
+        queryKey: ["calendar", year, month],
+        queryFn: ({ signal }: { signal: AbortSignal }) => getCalendar({ year, month }, { signal }),
+        staleTime: 60_000, retry: false, enabled: !profile.isPending,
+      }
+    }),
   })
-
-  // Keep the previous legend in place until the full month is available.
-  const [legend, setLegend] = useState<ReturnType<typeof calendarLegend>>([])
-  useLayoutEffect(() => {
-    if (!isLoading && !plansLoading) setLegend(calendarLegend(data?.days ?? {}, planned, monthEvents))
-  }, [data, planned, monthEvents, isLoading, plansLoading])
-
-  // Build FullCalendar events from day data
-  const linked = sameDayResults(planned, monthEvents)
-  const events: EventInput[] = monthEvents.map((race, index) => ({
-    id: "event-" + race.id,
-    date: race.date,
-    title: race.name,
-    ...eventColors("competition"),
-    interactive: true,
-    // Positive values sort before missing ones in FullCalendar. Keep the
-    // API's start-time order when there are several events on one day.
-    extendedProps: { kind: "event", date: race.date, raceOrder: index + 1, remaining: race.result ? "Finished" : countdown(race.date, today) },
-  }))
-  for (const [date, day] of Object.entries(data?.days ?? {})) {
-    for (const entry of [...day.runs, ...day.lifts, ...day.activities]) {
-      const event = loggedEvent(date, entry)
-      if (!linked.has(event.id)) events.push(event)
+  const days: Record<string, CalendarDay> = {}
+  for (const { data } of months) {
+    for (const [day, workouts] of Object.entries(data?.days ?? {})) {
+      if (period.contains(day)) days[day] = workouts
     }
   }
-
-  for (const session of planned) {
-    events.push({
-      id: "planned-" + session.planId + "-" + session.id,
-      title: session.title,
-      date: session.date,
-      backgroundColor: "transparent",
-      borderColor: "transparent",
-      interactive: true,
-      extendedProps: {
-        kind: "planned", date: session.date, time: session.time, status: session.status,
-        category: categoryFor(session),
-        details: plannedDetails(session, !session.workout),
-        comparison: session.workout ? planComparison(session.durationMinutes, session.workout, session.distanceMiles) : null,
-      },
-    })
+  const events = calendarEntries(days, planned, visibleEvents, today)
+  const legend = calendarLegend(days, planned, visibleEvents)
+  const hasStatus = (status: string) => view === "month" || planned.some(s => s.status === status)
+  const loading = profile.isPending || plansLoading || races.isLoading || months.some(m => m.isLoading)
+  const failed = months.filter(m => m.isError)
+  function dayState(day: string) {
+    const month = months[period.months.indexOf(day.slice(0, 7))]
+    if (profile.isPending || plansLoading || races.isLoading || month?.isPending) return "loading"
+    if (!month?.data || plansError || races.isError) return "error"
+    return "ready"
   }
 
-  const handleDatesSet = useCallback((arg: DatesSetArg) => {
-    const start = arg.view.currentStart
-    setYear(start.getFullYear())
-    setMonth(start.getMonth() + 1)
-    if (selectedDate && !selectedDate.startsWith(localDateInput(start).slice(0, 7))) {
+  // Remember a link even after the panel closes. The URL stays authoritative
+  // on Back. Switching views never writes the anchor or the browser history.
+  useLayoutEffect(() => {
+    if (selectedDate) setAnchor(selectedDate)
+  }, [selectedDate])
+  function move(direction: -1 | 0 | 1) {
+    const next = moveCalendar(view, date, direction, today)
+    setAnchor(next)
+    if (selectedDate && !calendarPeriod(view, next ?? today, firstDay, today).contains(selectedDate)) {
       navigate("/calendar", { replace: true })
     }
-  }, [navigate, selectedDate])
-
-  // FullCalendar reads initialDate once. Follow links, newly saved events and
-  // Back even when the page is already mounted in a different month.
-  useLayoutEffect(() => {
-    if (selectedDate) calendar.current?.getApi().gotoDate(selectedDate)
-  }, [selectedDate])
-  const loading = isLoading || plansLoading || races.isLoading
-  useLayoutEffect(() => {
-    if (!selectedDate?.startsWith(monthKey) || loading) return
-    const frame = requestAnimationFrame(() => panel.current?.scrollIntoView({ block: "start" }))
-    return () => cancelAnimationFrame(frame)
-  }, [selectedDate, monthKey, loading])
-  function openDay(date: string) {
-    if (date === selectedDate) panel.current?.scrollIntoView({ block: "start" })
-    else navigate("/calendar?date=" + date)
+  }
+  function changeView(value: string) {
+    const next = value === "week" ? "week" : "month"
+    setView(next)
+    saveCalendarView(next)
   }
 
-  const selectedDay = selectedDate ? data?.days[selectedDate] : null
-  const selectedSessions = planned.filter((session) => session.date === selectedDate)
-  const selectedEvents = monthEvents.filter(event => event.date === selectedDate)
+  // A second month's fetch must not pull the athlete back down to the panel.
+  const selectedLoading = selectedDate != null && dayState(selectedDate) === "loading"
+  useLayoutEffect(() => {
+    if (!selectedDate || selectedLoading) return
+    const frame = requestAnimationFrame(() => panel.current?.scrollIntoView({ block: "start" }))
+    return () => cancelAnimationFrame(frame)
+  }, [selectedDate, selectedLoading])
+  function openDay(day: string) {
+    if (day === selectedDate) panel.current?.scrollIntoView({ block: "start" })
+    else navigate("/calendar?date=" + day)
+  }
+
+  const selectedDay = selectedDate ? days[selectedDate] : null
+  const selectedSessions = planned.filter(session => session.date === selectedDate)
+  const selectedEvents = visibleEvents.filter(event => event.date === selectedDate)
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -198,13 +157,13 @@ export default function CalendarPage() {
       {draft && <EventDialog draft={draft} close={() => setDraft(null)} />}
 
       <ul aria-label="Calendar legend"
-        className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-[11px] font-medium text-muted-foreground max-sm:justify-between sm:gap-x-4 sm:text-xs [&>li]:flex [&>li]:items-center [&>li]:gap-1 [&>li]:whitespace-nowrap">
-        <li>
+        className="flex flex-wrap items-center empty:hidden gap-x-1.5 gap-y-2 text-[11px] font-medium text-muted-foreground max-sm:justify-between sm:gap-x-4 sm:text-xs [&>li]:flex [&>li]:items-center [&>li]:gap-1 [&>li]:whitespace-nowrap">
+        {hasStatus("planned") && <li>
           <span className="rounded border border-dashed border-primary bg-primary/5 p-px text-primary"><CalendarClock className="size-3" aria-hidden /></span>
           Planned
-        </li>
-        <li><CheckCircle2 className="size-3.5 text-success-foreground" aria-hidden />Completed</li>
-        <li className="line-through">Skipped</li>
+        </li>}
+        {hasStatus("completed") && <li><CheckCircle2 className="size-3.5 text-success-foreground" aria-hidden />Completed</li>}
+        {hasStatus("skipped") && <li className="line-through">Skipped</li>}
         {legend.map(({ key, label }) => (
           <li key={key}>
             {key === "event"
@@ -218,35 +177,66 @@ export default function CalendarPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Calendar */}
         <div className="min-w-0 space-y-2 lg:col-span-2">
-          {plansError && <p role="alert" className="text-sm text-destructive">Couldn’t load planned sessions.</p>}
-          {isError && <p role="alert" className="text-sm text-destructive">Couldn’t load completed activities.</p>}
-          <div className="uft-calendar rounded-xl border border-border/60 overflow-hidden bg-card" aria-busy={loading}>
-            <FullCalendar
-              ref={calendar}
-              plugins={[dayGridPlugin, interactionPlugin]}
-              initialView="dayGridMonth"
-              initialDate={initial}
-              now={today}
-              events={events}
-              eventOrder="raceOrder,title"
-              eventOrderStrict
-              datesSet={handleDatesSet}
-              eventClick={arg => openDay(arg.event.extendedProps.date)}
-              dateClick={arg => openDay(arg.dateStr)}
-              navLinks
-              navLinkDayClick={date => openDay(localDateInput(date))}
-              dayCellClassNames={arg => localDateInput(arg.date) === selectedDate ? ["is-selected"] : []}
-              headerToolbar={{
-                left: "prev",
-                center: "title",
-                right: "next",
-              }}
-              eventContent={renderEventContent}
-              height="auto"
-              fixedWeekCount={false}
-            />
-          </div>
-          {(isLoading || plansLoading) && <p role="status" className="text-xs text-muted-foreground">Loading sessions…</p>}
+          {plansError && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+            Couldn’t load planned sessions. <Button variant="outline" className="h-11" onClick={() => retryPlans()}>Try again</Button>
+          </p>}
+          {failed.length > 0 && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+            Couldn’t load completed activities.
+            <Button variant="outline" className="h-11" onClick={() => failed.forEach(m => void m.refetch())}>Try again</Button>
+          </p>}
+          <Tabs className="uft-calendar overflow-hidden rounded-xl border border-border/60 bg-card"
+            aria-busy={loading} value={view} onValueChange={changeView} activationMode="manual">
+            <div className="flex items-center justify-between gap-3 px-3 pt-3 sm:px-5 sm:pt-4">
+              <TabsList aria-label="Calendar view" className="grid h-13 w-full max-w-52 grid-cols-2 bg-muted/50 p-1">
+                <TabsTrigger value="month" className="min-h-11 font-semibold">Month</TabsTrigger>
+                <TabsTrigger value="week" className="min-h-11 font-semibold">Week</TabsTrigger>
+              </TabsList>
+              {!period.current && !profile.isPending &&
+                <Button variant="outline" className="h-11 px-3" onClick={() => move(0)}>Today</Button>}
+            </div>
+            {profile.isPending ? <Skeleton className="m-3 h-96" /> : <>
+              <div className="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 p-3 sm:px-5">
+                <Button variant="outline" className="size-11 bg-muted/50 p-0" aria-label={"Previous " + view} onClick={() => move(-1)}>
+                  <ChevronLeft aria-hidden className="size-5" />
+                </Button>
+                <h2 aria-live="polite" aria-atomic="true" className="text-center text-[15px] font-bold leading-tight tracking-tight sm:text-lg">
+                  {period.title}
+                  {view === "week" && period.current && <span className="block text-xs font-semibold text-action-selected sm:ml-2 sm:inline">This week</span>}
+                </h2>
+                <Button variant="outline" className="size-11 bg-muted/50 p-0" aria-label={"Next " + view} onClick={() => move(1)}>
+                  <ChevronRight aria-hidden className="size-5" />
+                </Button>
+              </div>
+              <TabsContent value="week" className="mt-0">
+                <CalendarWeek dates={period.dates} entries={events} plans={plans ?? []} today={today}
+                  selectedDate={selectedDate} openDay={openDay} dayState={dayState} />
+              </TabsContent>
+              <TabsContent value="month" className="mt-0">
+                {loading ? <Skeleton className="m-3 h-96" /> :
+                  <FullCalendar
+                    key={period.months[0]}
+                    plugins={[dayGridPlugin, interactionPlugin]}
+                    initialView="dayGridMonth"
+                    initialDate={date}
+                    firstDay={firstDay}
+                    now={today}
+                    events={events}
+                    eventOrder="order"
+                    eventOrderStrict
+                    eventClick={arg => openDay(arg.event.extendedProps.date)}
+                    dateClick={arg => openDay(arg.dateStr)}
+                    navLinks
+                    navLinkDayClick={day => openDay(localDateInput(day))}
+                    dayCellClassNames={arg => localDateInput(arg.date) === selectedDate ? ["is-selected"] : []}
+                    headerToolbar={false}
+                    eventContent={renderEventContent}
+                    height="auto"
+                    fixedWeekCount={false}
+                  />}
+              </TabsContent>
+            </>}
+          </Tabs>
+          {loading && <p role="status" className="text-xs text-muted-foreground">Loading sessions…</p>}
         </div>
 
         {/* Day detail panel */}
@@ -260,7 +250,7 @@ export default function CalendarPage() {
               events={selectedEvents}
               allEvents={races.data ?? []}
               plan={selectedEvents.length ? personalEventPlan(plans ?? [], selectedDate) : undefined}
-              ready={!loading && !isError && !plansError && !races.isError}
+              ready={dayState(selectedDate) === "ready"}
               openDialog={setDraft}
               onClose={() => navigate("/calendar", { replace: true })}
             />

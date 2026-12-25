@@ -652,6 +652,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /profile/calendar:
+    patch:
+      operationId: updateCalendarSettings
+      tags: [profile]
+      summary: Set the first day of the week on Calendar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalendarSettingsInput"
+      responses:
+        "200":
+          description: Updated training profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainingProfile"
+        "400":
+          description: Missing or invalid calendar setting
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /profile/notifications:
     patch:
       operationId: updateNotificationPreferences
@@ -1777,6 +1802,19 @@ components:
         dashboardModalities:
           $ref: "#/components/schemas/DashboardModalities"
 
+    WeekStartsOn:
+      type: integer
+      description: First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.
+      enum: [1, 0, 6]
+
+    CalendarSettingsInput:
+      type: object
+      required: [weekStartsOn]
+      additionalProperties: false
+      properties:
+        weekStartsOn:
+          $ref: "#/components/schemas/WeekStartsOn"
+
     NotificationPreferences:
       type: object
       description: All three preferences start off. Saving preferences does not send notifications.
@@ -1796,13 +1834,15 @@ components:
 
     TrainingProfile:
       type: object
-      required: [id, displayName, dashboardModalities, notificationPreferences, primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek, updatedAt]
+      required: [id, displayName, dashboardModalities, weekStartsOn, notificationPreferences, primarySport, focusAreas, favoriteModalities, trainingDaysPerWeek, updatedAt]
       properties:
         maxHeartRate: { type: ["integer", "null"], minimum: 120, maximum: 230, multipleOf: 1 }
         id: { type: integer }
         displayName: { type: ["string", "null"], maxLength: 60 }
         dashboardModalities:
           $ref: "#/components/schemas/DashboardModalities"
+        weekStartsOn:
+          $ref: "#/components/schemas/WeekStartsOn"
         notificationPreferences:
           $ref: "#/components/schemas/NotificationPreferences"
         primarySport: { type: string, enum: [running, strength, hybrid, general] }

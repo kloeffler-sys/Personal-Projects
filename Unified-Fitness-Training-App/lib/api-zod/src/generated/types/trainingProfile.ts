@@ -10,6 +10,7 @@ import type { NotificationPreferences } from './notificationPreferences';
 import type { TrainingProfileFavoriteModalitiesItem } from './trainingProfileFavoriteModalitiesItem';
 import type { TrainingProfileFocusAreasItem } from './trainingProfileFocusAreasItem';
 import type { TrainingProfilePrimarySport } from './trainingProfilePrimarySport';
+import type { WeekStartsOn } from './weekStartsOn';
 
 export interface TrainingProfile {
   /**
@@ -25,6 +26,7 @@ export interface TrainingProfile {
      */
   displayName: string | null;
   dashboardModalities: DashboardModalities;
+  weekStartsOn: WeekStartsOn;
   notificationPreferences: NotificationPreferences;
   primarySport: TrainingProfilePrimarySport;
   focusAreas: TrainingProfileFocusAreasItem[];
