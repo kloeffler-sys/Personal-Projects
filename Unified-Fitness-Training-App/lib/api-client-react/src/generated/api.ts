@@ -21,6 +21,7 @@ import type {
 
 import type {
   CalendarMonth,
+  CalendarSettingsInput,
   CreateEventParams,
   CreateGoalParams,
   CreateResultParams,
@@ -2157,6 +2158,77 @@ export function useGetHighestHeartRate<TData = Awaited<ReturnType<typeof getHigh
 
 
 
+
+export const getUpdateCalendarSettingsUrl = () => {
+
+
+
+
+  return `/api/profile/calendar`
+}
+
+/**
+ * @summary Set the first day of the week on Calendar
+ */
+export const updateCalendarSettings = async (calendarSettingsInput: CalendarSettingsInput, options?: RequestInit): Promise<TrainingProfile> => {
+
+  return customFetch<TrainingProfile>(getUpdateCalendarSettingsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(calendarSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateCalendarSettingsMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCalendarSettings>>, TError,{data: BodyType<CalendarSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCalendarSettings>>, TError,{data: BodyType<CalendarSettingsInput>}, TContext> => {
+
+const mutationKey = ['updateCalendarSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCalendarSettings>>, {data: BodyType<CalendarSettingsInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateCalendarSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCalendarSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateCalendarSettings>>>
+    export type UpdateCalendarSettingsMutationBody = BodyType<CalendarSettingsInput>
+    export type UpdateCalendarSettingsMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Set the first day of the week on Calendar
+ */
+export const useUpdateCalendarSettings = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCalendarSettings>>, TError,{data: BodyType<CalendarSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateCalendarSettings>>,
+        TError,
+        {data: BodyType<CalendarSettingsInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateCalendarSettingsMutationOptions(options));
+    }
 
 export const getUpdateNotificationPreferencesUrl = () => {
 

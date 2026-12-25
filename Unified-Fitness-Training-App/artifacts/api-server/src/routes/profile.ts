@@ -8,6 +8,8 @@ import {
   UpdateTrainingProfileResponse,
   UpdateDashboardSettingsBody,
   UpdateDashboardSettingsResponse,
+  UpdateCalendarSettingsBody,
+  UpdateCalendarSettingsResponse,
   UpdateNotificationPreferencesBody,
   UpdateNotificationPreferencesResponse,
 } from "@workspace/api-zod";
@@ -22,6 +24,7 @@ const dashboardModalities = UpdateDashboardSettingsBody.shape.dashboardModalitie
   "Select each dashboard modality only once",
 );
 const dashboardUpdate = UpdateDashboardSettingsBody.extend({ dashboardModalities }).strict();
+const calendarUpdate = UpdateCalendarSettingsBody.strict();
 const notificationUpdate = UpdateNotificationPreferencesBody.strict();
 const profileUpdate = UpdateTrainingProfileBody.extend({
   displayName: z.preprocess(
@@ -60,6 +63,7 @@ function serializeProfile(profile: typeof trainingProfileTable.$inferSelect) {
     displayName: profile.displayName,
     maxHeartRate: profile.maxHeartRate,
     dashboardModalities: profile.dashboardModalities,
+    weekStartsOn: profile.weekStartsOn,
     notificationPreferences: profile.notificationPreferences,
     primarySport: profile.primarySport,
     focusAreas: profile.focusAreas,
@@ -87,6 +91,7 @@ router.get("/profile/heart-rate", async (req, res): Promise<void> => {
 type ProfileChanges =
   | z.infer<typeof profileUpdate>
   | z.infer<typeof dashboardUpdate>
+  | z.infer<typeof calendarUpdate>
   | { notificationPreferences: z.infer<typeof notificationUpdate> };
 
 async function saveProfile(userId: number, changes: ProfileChanges) {
@@ -120,6 +125,15 @@ router.patch("/profile", async (req, res): Promise<void> => {
     return;
   }
   res.json(UpdateDashboardSettingsResponse.parse(await saveProfile(req.userId, parsed.data)));
+});
+
+router.patch("/profile/calendar", async (req, res): Promise<void> => {
+  const parsed = calendarUpdate.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  res.json(UpdateCalendarSettingsResponse.parse(await saveProfile(req.userId, parsed.data)));
 });
 
 router.patch("/profile/notifications", async (req, res): Promise<void> => {

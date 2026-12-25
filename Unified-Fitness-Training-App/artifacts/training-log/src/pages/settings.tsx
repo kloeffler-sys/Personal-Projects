@@ -1,7 +1,8 @@
 import { AccountSettings } from "@/components/auth-gate"
 import { Link, useLocation } from "wouter"
-import { Bell, LayoutDashboard, Palette, Plug } from "lucide-react"
+import { Bell, CalendarDays, LayoutDashboard, Palette, Plug } from "lucide-react"
 import { AppearanceSettings } from "@/components/appearance-settings"
+import { CalendarSettings } from "@/components/calendar-settings"
 import { DashboardPreferences } from "@/components/dashboard-settings"
 import { NotificationSettings } from "@/components/notification-settings"
 import { StravaCard } from "@/components/strava-card"
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils"
 
 const sections = [
   { path: "/settings", label: "Dashboard", icon: LayoutDashboard },
+  { path: "/settings/calendar", label: "Calendar", icon: CalendarDays },
   { path: "/settings/appearance", label: "Appearance", icon: Palette },
   { path: "/settings/notifications", label: "Notifications", icon: Bell },
   { path: "/settings/connected-apps", label: "Connected apps", icon: Plug },
@@ -42,12 +44,13 @@ export default function SettingsPage() {
       <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
       <AccountSettings />
     </div>
-    <nav aria-label="Settings sections" className="grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1.5 lg:grid-cols-4">
-      {sections.map(({ path, label, icon: Icon }) => (
+    <nav aria-label="Settings sections" className="grid grid-cols-6 gap-1 rounded-2xl border border-border bg-card p-1.5 lg:grid-cols-5">
+      {sections.map(({ path, label, icon: Icon }, index) => (
         <Link key={path} href={path} aria-current={path === current.path ? "page" : undefined}
-          className={cn("flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1 text-center text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary sm:gap-2 sm:px-3 sm:text-sm",
+          className={cn("flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1 text-center text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary sm:gap-2 sm:text-sm lg:col-span-1 lg:text-xs xl:text-sm",
+            index < 3 ? "max-lg:col-span-2" : "max-lg:col-span-3",
             path === current.path ? "bg-primary/10 text-action-selected" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
-          <Icon aria-hidden className="size-4 shrink-0" />{label}
+          <Icon aria-hidden className="size-4 shrink-0 max-[370px]:hidden" />{label}
         </Link>
       ))}
     </nav>
@@ -59,6 +62,7 @@ export default function SettingsPage() {
         </div>
         <DashboardPreferences />
       </section>}
+      {current.path === "/settings/calendar" && <CalendarSettings />}
       {current.path === "/settings/appearance" && <AppearanceSettings />}
       {current.path === "/settings/notifications" && <NotificationSettings />}
       {current.path === "/settings/connected-apps" && <ConnectedApps />}

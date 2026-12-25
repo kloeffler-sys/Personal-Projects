@@ -326,6 +326,20 @@ export async function testUpgrade(t, pool) {
     await pool.query("DELETE FROM device_activities WHERE workout_id=ANY($1)", [ids]);
     await pool.query("DELETE FROM runs WHERE id=ANY($1)", [ids]);
   });
+
+  await t.test("0022 defaults existing profiles to Monday and preserves the choice on rerun", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0022_calendar_week.sql", import.meta.url), "utf8");
+    await pool.query("ALTER TABLE training_profile DROP COLUMN week_starts_on");
+    const read = async () => (await pool.query("SELECT week_starts_on FROM training_profile")).rows;
+    await pool.query(sql);
+    assert.deepEqual(await read(), [{ week_starts_on: 1 }]);
+    await pool.query("UPDATE training_profile SET week_starts_on = 6");
+    await pool.query(sql);
+    assert.deepEqual(await read(), [{ week_starts_on: 6 }]);
+    await assert.rejects(pool.query("UPDATE training_profile SET week_starts_on = 2"), { code: "23514" });
+    await assert.rejects(pool.query("UPDATE training_profile SET week_starts_on = NULL"), { code: "23502" });
+    await pool.query("UPDATE training_profile SET week_starts_on = DEFAULT");
+  });
 }
 
 export async function testAccounts(t, { base, pool, router }) {
@@ -375,7 +389,9 @@ export async function testAccounts(t, { base, pool, router }) {
     const claimed = await send(guest, "auth/signup", account(email, { claimCode }));
     assert.equal(claimed.status, 201);
     const owner = client(session(claimed));
-    assert.equal((await (await owner("profile")).json()).displayName, "Original athlete");
+    const profile = await (await owner("profile")).json();
+    assert.equal(profile.displayName, "Original athlete");
+    assert.equal(profile.weekStartsOn, 1);
     assert.equal((await (await owner("runs")).json()).length, 1);
     assert.equal((await send(guest, "auth/signup", account(email, { claimCode }))).status, 409);
     delete process.env.UFT_BOOTSTRAP_TOKEN;
