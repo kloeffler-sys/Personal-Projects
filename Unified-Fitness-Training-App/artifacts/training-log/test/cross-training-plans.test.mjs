@@ -41,7 +41,7 @@ test("automatic names follow the detail, edited titles stay, and copies keep the
   assert.equal(changeSessionSport(yoga, "cycling").activityDetail, undefined)
   assert.equal(sessionSchema.parse({ ...yoga, sport: "cycling" }).activityDetail, undefined)
   assert.equal(duplicateSession([yoga], yoga.id, crypto.randomUUID())[1].activityDetail, "yoga")
-  const copied = copyWeek([yoga], { sourceMonday: date, weeks: 1, mode: "add", window: { from: date, to: "2028-01-31" },
+  const copied = copyWeek([yoga], { sourceStart: date, weeks: 1, mode: "add", window: { from: date, to: "2028-01-31" },
     planEnd: "2028-01-31", newId: () => crypto.randomUUID() })
   assert.equal(copied.sessions.at(-1).activityDetail, "yoga")
   const ski = { ...session("skiing"), distanceMiles: 3.5 }

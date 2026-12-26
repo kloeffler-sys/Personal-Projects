@@ -14,6 +14,34 @@ export async function testStatsPeriods(t, { b, first, request, post, date }) {
   const remove = (kind, id) => request(b, kind + "/" + id, "DELETE", undefined, 204);
   const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 
+  await t.test("account week starts regroup runs and strength without moving any workout", async () => {
+    const saved = [];
+    try {
+      for (const [index, day] of [-3, -2, -1, 0].map(i => addDays(monday, i)).entries()) {
+        const run = await post(b, "runs", { date: day, type: "Easy", distanceMiles: index + 1, durationSeconds: 600 });
+        saved.push(["runs", run.id]);
+        const lift = await post(b, "lift-sessions", { date: day, exercises: [
+          { exerciseName: "Week test", sets: [{ weightLbs: 10, reps: index + 1 }] },
+        ] });
+        saved.push(["lift-sessions", lift.id]);
+      }
+      for (const [weekStartsOn, week, total] of [[0, addDays(monday, -1), 7], [6, addDays(monday, -2), 9], [1, monday, 4]]) {
+        await request(b, "profile/calendar", "PATCH", { weekStartsOn });
+        const query = "today=" + date + "&weeks=2";
+        const run = await stats("runs", query);
+        assert.equal(run.weeklyMileage.find(w => w.week === week)?.mileage, total);
+        const lift = await stats("lifts", query);
+        assert.equal(lift.weeklyTonnage.find(w => w.week === week)?.tonnage, total * 10);
+        const all = await stats("runs", "today=" + date + "&allTime=true");
+        assert.equal(all.totalMiles, 10);
+        assert.equal(all.weeklyMileage.find(w => w.week === week)?.mileage, total);
+      }
+    } finally {
+      await request(b, "profile/calendar", "PATCH", { weekStartsOn: 1 });
+      for (const [kind, id] of saved) await remove(kind, id);
+    }
+  });
+
   await t.test("empty All time reports start this Monday and reject invalid local dates and flags", async () => {
     assert.deepEqual(await stats("runs", allTime), {
       firstWorkoutDate: null, weeklyMileage: [{ week: monday, mileage: 0, runCount: 0 }],

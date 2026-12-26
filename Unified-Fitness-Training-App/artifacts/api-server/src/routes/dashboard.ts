@@ -1,10 +1,10 @@
 import { Router, type IRouter, type Request } from "express";
 import { desc, eq, gte, lte, and, min } from "drizzle-orm";
-import { db, runsTable, liftSessionsTable, exercisesTable, liftSetsTable, trainingActivitiesTable } from "@workspace/db";
+import { db, trainingProfileTable, runsTable, liftSessionsTable, exercisesTable, liftSetsTable, trainingActivitiesTable } from "@workspace/db";
 import { GetRunStatsQueryParams, GetLiftStatsQueryParams } from "@workspace/api-zod";
 import { z } from "zod";
 import { athleteDay, serverDay } from "../lib/plan-lifecycle";
-import { addDays, weeksBetween, activityLabel, formatActivityDistance, stairStats, trackSummary, type TrackResult } from "@workspace/planning";
+import { addDays, weekOf, type WeekStart, weeksBetween, activityLabel, formatActivityDistance, stairStats, trackSummary, type TrackResult } from "@workspace/planning";
 import { loadTrackResults } from "../lib/track-results";
 
 const router: IRouter = Router();
@@ -36,10 +36,10 @@ function recentActivityLabel(activity: typeof trainingActivitiesTable.$inferSele
   return [name, ...stats].join(" · ");
 }
 
-function startOfWeek(d: Date): Date {
-  const day = d.getDay(); // 0=Sun
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Mon
-  return new Date(d.getFullYear(), d.getMonth(), diff);
+async function weekStartFor(userId: number): Promise<WeekStart> {
+  const [profile] = await db.select({ day: trainingProfileTable.weekStartsOn }).from(trainingProfileTable)
+    .where(eq(trainingProfileTable.userId, userId));
+  return profile?.day === 0 || profile?.day === 6 ? profile.day : 1;
 }
 
 function startOfMonth(d: Date): Date {
@@ -92,7 +92,7 @@ async function liftHistory(userId: number, range?: { start: string; today: strin
 
 router.get("/dashboard", async (req, res): Promise<void> => {
   const now = new Date();
-  const weekStart = toDateStr(startOfWeek(now));
+  const weekStart = weekOf(toDateStr(now), await weekStartFor(req.userId));
   const monthStart = toDateStr(startOfMonth(now));
   const yearStart = toDateStr(startOfYear(now));
 
@@ -211,10 +211,6 @@ function periodQuery(query: Request["query"]) {
 const mileage = (value: number) => Number(value.toFixed(3));
 const tonnage = (value: number) => Number(value.toFixed(2));
 
-function monday(date: string) {
-  return addDays(date, -((new Date(date).getUTCDay() + 6) % 7));
-}
-
 async function statsPeriod(table: typeof runsTable | typeof liftSessionsTable, userId: number,
   { today: localDay, weeks = 12, allTime }: z.infer<typeof runQuery>) {
   const today = localDay === undefined ? serverDay() : athleteDay(localDay);
@@ -224,12 +220,13 @@ async function statsPeriod(table: typeof runsTable | typeof liftSessionsTable, u
   // athlete, and supplies the exact date for the All time caption.
   const [{ firstWorkoutDate }] = await db.select({ firstWorkoutDate: min(table.date) }).from(table)
     .where(and(eq(table.userId, userId), lte(table.date, today)));
-  const start = allTime === "true" ? monday(firstWorkoutDate ?? today) : addDays(monday(today), -7 * (weeks - 1));
+  const firstDay = await weekStartFor(userId);
+  const start = allTime === "true" ? weekOf(firstWorkoutDate ?? today, firstDay) : weekOf(today, firstDay, weeks - 1);
   const buckets = new Map<string, { total: number; count: number }>();
   for (let week = start; week <= today; week = addDays(week, 7)) {
     buckets.set(week, { total: 0, count: 0 });
   }
-  return { firstWorkoutDate, today, start, buckets };
+  return { firstWorkoutDate, today, start, buckets, firstDay };
 }
 
 router.get("/stats/runs", async (req, res): Promise<void> => {
@@ -249,7 +246,7 @@ router.get("/stats/runs", async (req, res): Promise<void> => {
     const miles = Number(run.distanceMiles);
     totalMiles += miles;
     longestRun = Math.max(longestRun, miles);
-    const week = buckets.get(monday(run.date))!;
+    const week = buckets.get(weekOf(run.date, period.firstDay))!;
     week.total += miles;
     week.count += 1;
     const entry = typeMap.get(run.type) ?? { count: 0, miles: 0 };
@@ -290,7 +287,7 @@ router.get("/stats/lifts", async (req, res): Promise<void> => {
   // Count unweighted and timer-only sessions too. The exercise filter
   // affects only weekly tonnage, never the cards or per-exercise bests.
   const sessionWeeks = new Map(allSessions.map(session => {
-    const week = buckets.get(monday(session.date))!;
+    const week = buckets.get(weekOf(session.date, period.firstDay))!;
     week.count++;
     return [session.id, week];
   }));

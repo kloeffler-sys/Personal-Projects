@@ -1,6 +1,7 @@
+import { weekOf, type WeekStart } from "@workspace/planning"
 import { runTypes } from "./training.ts"
 import type { Run } from "@workspace/api-client-react"
-import { activityRange, mondayOf } from "./dashboard-activities.ts"
+import { activityRange } from "./dashboard-activities.ts"
 
 export type PaceWeek = {
   week: string
@@ -54,12 +55,12 @@ function comparison(weeks: PaceWeek[]): PaceComparison | null {
   }
 }
 
-export function paceTrend(runs: readonly Run[], timeframe: number, today: string, type: string | null, includeTreadmill: boolean, allTime = false) {
-  const { dateFrom, dateTo } = activityRange(today, timeframe)
+export function paceTrend(runs: readonly Run[], timeframe: number, today: string, type: string | null, includeTreadmill: boolean, allTime = false, firstDay: WeekStart = 1) {
+  const { dateFrom, dateTo } = activityRange(today, timeframe, firstDay)
   const weeks = Array.from({ length: timeframe }, (_, i): PaceWeek => ({
-    week: mondayOf(today, timeframe - 1 - i), pace: null, miles: 0, seconds: 0, runs: [],
+    week: weekOf(today, firstDay, timeframe - 1 - i), pace: null, miles: 0, seconds: 0, runs: [],
   }))
-  const byMonday = new Map(weeks.map(week => [week.week, week]))
+  const byWeekStart = new Map(weeks.map(week => [week.week, week]))
   const counts = new Map<string, number>()
   const omitted: Run[] = []
   let total = 0, hasTreadmill = false, truncated = false
@@ -84,7 +85,7 @@ export function paceTrend(runs: readonly Run[], timeframe: number, today: string
       omitted.push(run)
       continue
     }
-    const week = byMonday.get(mondayOf(run.date))!
+    const week = byWeekStart.get(weekOf(run.date, firstDay))!
     week.runs.push(run)
     week.miles += run.distanceMiles
     week.seconds += run.durationSeconds

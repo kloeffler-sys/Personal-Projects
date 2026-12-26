@@ -1,6 +1,6 @@
 import type { RaceEvent } from "@workspace/api-client-react"
 import {
-  activityLabel, addDays, allowsDistance, mileMeters, sessionFields, sessionLimits,
+  activityLabel, addDays, allowsDistance, dayDifference, mileMeters, sessionFields, sessionLimits, weekOf, type WeekStart,
   type ActivityDetail, type PlanSession, type ScheduledWorkout, type SportsDetails,
 } from "@workspace/planning"
 import { plannedTargets } from "./plan-links.ts"
@@ -81,12 +81,18 @@ export function eventSession(event: RaceEvent, forGroup: boolean, followerCount 
   return { session, shared, notice }
 }
 
-// Date-only arithmetic keeps weekday columns aligned across DST changes.
-export function scheduleCells({ from, to }: WindowDates) {
+// The schedule and Copy week preview share the same seven date columns.
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+export function weekHeaders(weekStart: string) {
+  const index = new Date(weekStart).getUTCDay()
+  return [...weekdays.slice(index), ...weekdays.slice(0, index)]
+}
+
+export function scheduleCells({ from, to }: WindowDates, firstDay: WeekStart = 1) {
   if (from > to) return []
-  const leading = (new Date(from).getUTCDay() + 6) % 7
+  const leading = dayDifference(weekOf(from, firstDay), from)
   const cells: (string | null)[] = Array(leading).fill(null)
-  const length = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1
+  const length = dayDifference(from, to) + 1
   for (let offset = 0; offset < length; offset++) cells.push(addDays(from, offset))
   return cells
 }
@@ -119,7 +125,7 @@ export function duplicateSession(sessions: PlanSession[], id: string, newId: str
 type DraftSession = PlanSession & Partial<Pick<ScheduledWorkout, "status" | "workout">>
 
 export type CopyWeekOptions = {
-  sourceMonday: string; weeks: number; mode: "add" | "replace"
+  sourceStart: string; weeks: number; mode: "add" | "replace"
   restDays?: string[]
   window: WindowDates; planEnd: string; newId: (source: PlanSession) => string
   saved?: ReadonlyMap<string, ScheduledWorkout>
@@ -130,13 +136,13 @@ function hasOutcome(session?: DraftSession) {
 }
 
 export function copyWeek(sessions: DraftSession[], {
-  sourceMonday, weeks, mode, window, planEnd, newId, saved, restDays = [],
+  sourceStart, weeks, mode, window, planEnd, newId, saved, restDays = [],
 }: CopyWeekOptions) {
   if (!Number.isInteger(weeks) || weeks < 1 || weeks > 4) return { sessions, restDays, copied: 0, skipped: 0 }
-  const sourceSunday = addDays(sourceMonday, 6)
-  const source = sessions.filter(s => s.date >= sourceMonday && s.date <= sourceSunday)
+  const sourceEnd = addDays(sourceStart, 6)
+  const source = sessions.filter(s => s.date >= sourceStart && s.date <= sourceEnd)
   if (!source.length) return { sessions, restDays, copied: 0, skipped: 0 }
-  const sourceRest = restDays.filter(date => date >= sourceMonday && date <= sourceSunday)
+  const sourceRest = restDays.filter(date => date >= sourceStart && date <= sourceEnd)
   const marks = new Set(restDays)
   const inRange = (date: string) => date >= window.from && date <= window.to && date <= planEnd
   let kept = sessions
@@ -151,13 +157,13 @@ export function copyWeek(sessions: DraftSession[], {
     // A partial week can receive marks on open days even if no session fits.
     // Only clear existing plans in weeks receiving at least one session.
     if (mode === "replace" && copies.length > before) {
-      const monday = addDays(sourceMonday, offset)
-      const sunday = addDays(sourceSunday, offset)
+      const weekStart = addDays(sourceStart, offset)
+      const weekEnd = addDays(sourceEnd, offset)
       for (const day of marks) {
-        if (day >= monday && day <= sunday && inRange(day)) marks.delete(day)
+        if (day >= weekStart && day <= weekEnd && inRange(day)) marks.delete(day)
       }
       // Builder drafts omit the outcomes that the API returns separately.
-      kept = kept.filter(s => s.date < monday || s.date > sunday || !inRange(s.date) ||
+      kept = kept.filter(s => s.date < weekStart || s.date > weekEnd || !inRange(s.date) ||
         hasOutcome(s) || hasOutcome(saved?.get(s.id)))
     }
     for (const day of sourceRest) {

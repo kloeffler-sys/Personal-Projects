@@ -1,12 +1,13 @@
 import { useState } from "react"
 import { useMutation } from "@tanstack/react-query"
-import { addDays, sportNames } from "@workspace/planning"
+import { addDays, sportNames, weekOf } from "@workspace/planning"
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock, LockKeyhole, Minus, SkipForward } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { mondayOf } from "@/lib/dashboard-activities"
+import { useToday } from "@/hooks/use-today"
+import { useWeekStartsOn } from "@/hooks/use-week-starts-on"
 import { followerWeek, progressLabel } from "@/lib/plan-sharing"
 import { removeFollower, type Follower, type SharedSession } from "@/lib/plans"
-import { localDateInput, trainingDate } from "@/lib/training"
+import { trainingDate } from "@/lib/training"
 
 const markers = {
   Done: { icon: Check, className: "bg-success/15 text-success-foreground" },
@@ -28,10 +29,10 @@ function Marker({ session, today }: { session: SharedSession; today: string }) {
   </span>
 }
 
-function WeekDetails({ person, monday, today }: {
-  person: Follower & { shareProgress: true }; monday: string; today: string
+function WeekDetails({ person, weekStart, today }: {
+  person: Follower & { shareProgress: true }; weekStart: string; today: string
 }) {
-  const { week, done, total } = followerWeek(person.sessions, monday, today)
+  const { week, done, total } = followerWeek(person.sessions, weekStart, today)
   return <details className="group">
     <summary className="cursor-pointer list-none space-y-2 [&::-webkit-details-marker]:hidden">
       <span className="flex items-center gap-2 pr-16">
@@ -59,8 +60,8 @@ function WeekDetails({ person, monday, today }: {
 
 export function Following({ id, followers, refresh }: { id: number; followers: Follower[]; refresh: () => Promise<unknown> }) {
   const [offset, setOffset] = useState(0)
-  const today = localDateInput()
-  const monday = mondayOf(today, -offset)
+  const today = useToday()
+  const weekStart = weekOf(today, useWeekStartsOn(), -offset)
   const dates = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" })
   const remove = useMutation({
     networkMode: "always",
@@ -75,7 +76,7 @@ export function Following({ id, followers, refresh }: { id: number; followers: F
         <ChevronLeft aria-hidden className="size-4" />
       </Button>
       <span aria-live="polite" className="text-center text-sm font-semibold">
-        {dates.formatRange(trainingDate(monday), trainingDate(addDays(monday, 6)))}
+        {dates.formatRange(trainingDate(weekStart), trainingDate(addDays(weekStart, 6)))}
       </span>
       <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Next week" onClick={() => setOffset(n => n + 1)}>
         <ChevronRight aria-hidden className="size-4" />
@@ -85,7 +86,7 @@ export function Following({ id, followers, refresh }: { id: number; followers: F
     <ul className="space-y-2.5">
       {people.map(person => <li key={person.id} className="relative rounded-xl border p-3">
         {person.shareProgress
-          ? <WeekDetails person={person} monday={monday} today={today} />
+          ? <WeekDetails person={person} weekStart={weekStart} today={today} />
           : <>
             <p className="pr-16 font-semibold">{person.displayName}</p>
             <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">

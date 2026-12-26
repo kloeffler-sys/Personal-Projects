@@ -1,3 +1,4 @@
+import { useWeekStartsOn } from "@/hooks/use-week-starts-on"
 import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "wouter"
@@ -10,7 +11,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useToday } from "@/hooks/use-today"
-import { mondayOf } from "@/lib/dashboard-activities"
+import { weekOf } from "@workspace/planning"
 import { scheduledDrawing } from "@/lib/plan-curve"
 import { fetchPlans } from "@/lib/plans"
 import { activePlanForSport, localWeeklyActuals, loggedWeeks, volumeSeries, volumeTimeline, type WeeklyActual } from "@/lib/plan-volume"
@@ -101,7 +102,8 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
   // On touch screens Recharts' hover handler can focus the first week on tap.
   const tap = window.matchMedia("(hover: none)").matches
   const [tappedWeek, setTappedWeek] = useState<string | null>(null)
-  const currentWeek = today && mondayOf(today)
+  const firstDay = useWeekStartsOn()
+  const currentWeek = today && weekOf(today, firstDay)
   const current = showScheduled && currentWeek && points.find(p => p.week === currentWeek)
   const drawing = showScheduled && sport === "run" ? scheduledDrawing(points, currentWeek) : null
   const title = label(metric, sport)
@@ -153,7 +155,7 @@ function WeeklyPlot({ sport, metric, points, today, showTarget = false }: {
               const point: Point | undefined = payload?.[0]?.payload
               return active && point ? <WeekTooltip point={point} metric={metric} showTarget={showTarget} long={long} /> : null
             }} />
-          {today && <ReferenceLine x={mondayOf(today)} stroke="hsl(var(--muted-foreground))" strokeDasharray="3 3"
+          {today && <ReferenceLine x={currentWeek} stroke="hsl(var(--muted-foreground))" strokeDasharray="3 3"
             label={{ value: "Today", position: "top", fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />}
           {sport === "run" ? <Line type="monotone" dataKey="actual" name="Actual" stroke={actual} strokeWidth={2.5}
             dot={<WeeklyDot series={points.map(p => p.actual)} />} isAnimationActive={false} /> :
@@ -185,13 +187,14 @@ export function WeeklyTonnage({ weeks }: { weeks: { week: string; tonnage: numbe
 export function WeeklyVolume({ sport, actuals, embedded = false }: { sport: Sport; actuals: WeeklyActual[]; embedded?: boolean }) {
   const [ahead, setAhead] = useState(true)
   const today = useToday()
+  const firstDay = useWeekStartsOn()
   const plans = useQuery({ queryKey: ["plans"], queryFn: fetchPlans, staleTime: 60_000 })
-  const localWeeks = (sport === "run" || sport === "strength") && actuals.length > 0 && actuals.at(-1)?.week !== mondayOf(today)
-  const range = { dateFrom: localWeeks ? mondayOf(today, actuals.length - 1) : actuals[0]?.week ?? mondayOf(today), dateTo: today }
-  const timeline = volumeTimeline(plans.data ?? [], sport, today, range.dateFrom, ahead)
+  const localWeeks = (sport === "run" || sport === "strength") && actuals.length > 0 && actuals.at(-1)?.week !== weekOf(today, firstDay)
+  const range = { dateFrom: localWeeks ? weekOf(today, firstDay, actuals.length - 1) : actuals[0]?.week ?? weekOf(today, firstDay), dateTo: today }
+  const timeline = volumeTimeline(plans.data ?? [], sport, today, range.dateFrom, ahead, firstDay)
   const { metrics, active, previous, upcoming, hasTarget: showTarget } = timeline
   const plan = active ?? previous
-  const canPreview = active || upcoming || (!ahead && volumeTimeline(plans.data ?? [], sport, today, range.dateFrom, true).upcoming)
+  const canPreview = active || upcoming || (!ahead && volumeTimeline(plans.data ?? [], sport, today, range.dateFrom, true, firstDay).upcoming)
   const current = activePlanForSport((plans.data ?? []).filter(p => !p.following), null, today)
   // The stats endpoints already supply mileage and strength session counts.
   // Request dated workout logs only for measures missing from those summaries.
@@ -207,8 +210,8 @@ export function WeeklyVolume({ sport, actuals, embedded = false }: { sport: Spor
   if (error && (localWeeks || !needRuns)) return error
   // Mileage is already available from stats while the dated runs load or if they fail.
   const visibleMetrics: VolumeMetric[] = needRuns && !runs.isSuccess ? ["miles"] : metrics
-  const totals = loggedWeeks(extra?.data ?? [], today)
-  const weeks = localWeeks ? localWeeklyActuals(actuals.length, today, extra?.data ?? []) : extra ? actuals.map(w => {
+  const totals = loggedWeeks(extra?.data ?? [], today, firstDay)
+  const weeks = localWeeks ? localWeeklyActuals(actuals.length, today, extra?.data ?? [], firstDay) : extra ? actuals.map(w => {
     const log = totals.get(w.week)
     return { sessions: log?.sessions ?? 0, minutes: (log?.seconds ?? 0) / 60, ...w }
   }) : actuals
@@ -227,7 +230,7 @@ export function WeeklyVolume({ sport, actuals, embedded = false }: { sport: Spor
         </label>}
       </div>}
       {visibleMetrics.map(metric => <WeeklyPlot key={metric} sport={sport} metric={metric} today={plan || upcoming ? today : undefined} showTarget={showTarget}
-        points={volumeSeries(weeks, timeline, sport, metric, today, ahead)} />)}
+        points={volumeSeries(weeks, timeline, sport, metric, today, ahead, firstDay)} />)}
       {error}
       {plans.isError ? <p role="alert" className="text-sm text-muted-foreground">
         Couldn’t load plan targets. <button className="underline" onClick={() => plans.refetch()}>Try again</button>

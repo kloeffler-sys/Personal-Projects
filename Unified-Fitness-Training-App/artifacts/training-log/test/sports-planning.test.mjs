@@ -48,7 +48,7 @@ test("automatic Sports titles, edits, duplication, copying and switching activit
   assert.deepEqual(changeSessionSport(other, "cycling"), { ...session, sport: "cycling", title: "Bike" })
   assert.deepEqual(duplicateSession([other], session.id, "dup")[1], { ...other, id: "dup" })
   const end = "2027-02-14"
-  const result = copyWeek([other], { sourceMonday: session.date, weeks: 1, mode: "add",
+  const result = copyWeek([other], { sourceStart: session.date, weeks: 1, mode: "add",
     window: { from: session.date, to: end }, planEnd: end, newId: () => "copy" })
   assert.deepEqual(result.sessions[1], { ...other, id: "copy", date: "2027-02-08" })
 })

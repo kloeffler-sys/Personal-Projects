@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import {
   getGetTrainingProfileQueryKey, useGetTrainingProfile, useUpdateCalendarSettings, type TrainingProfile,
 } from "@workspace/api-client-react"
+import { invalidateTraining } from "@/lib/invalidate-training"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +23,7 @@ export function CalendarSettings() {
         await client.cancelQueries({ queryKey: key })
         client.setQueryData<TrainingProfile>(key, current =>
           current?.id === updated.id ? { ...current, weekStartsOn: updated.weekStartsOn, updatedAt: updated.updatedAt } : current)
+        invalidateTraining(client)
       },
     },
   })
@@ -49,7 +51,7 @@ export function CalendarSettings() {
           </label>)}
         </div>
         <p id="week-start-help" className="text-sm text-muted-foreground">
-          Changes the Calendar page only. Weekly targets and Progress always count Monday to Sunday.
+          Applies to Calendar, plan scheduling, weekly targets and Progress. Workout dates stay the same.
         </p>
         {save.isError && <p role="alert" className="text-sm text-destructive">
           Couldn’t save that change. Your week still starts on {days.find(day => day.value === selected)?.label}. Try again.

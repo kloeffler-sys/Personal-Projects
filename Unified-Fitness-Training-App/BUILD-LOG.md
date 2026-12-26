@@ -829,3 +829,19 @@ The frozen install and production build passed. All 419 tests passed in each of 
 | Dec 28 – Jan 3 · 1360 px | ![Dec 28 – Jan 3 · 1360 px in dark mode](docs/screenshots/calendar-week/week-1360-dark.png) | ![Dec 28 – Jan 3 · 1360 px in light mode](docs/screenshots/calendar-week/week-1360-light.png) |
 | Month · 1360 px | ![Month · 1360 px in dark mode](docs/screenshots/calendar-week/month-1360-dark.png) | ![Month · 1360 px in light mode](docs/screenshots/calendar-week/month-1360-light.png) |
 | Settings · 1360 px | ![Settings · 1360 px in dark mode](docs/screenshots/calendar-week/setting-1360-dark.png) | ![Settings · 1360 px in light mode](docs/screenshots/calendar-week/setting-1360-light.png) |
+
+## December 25, 2026 · Use the selected week start for Progress and training plans
+
+**Settings → Calendar** now controls which days count toward a training week throughout the app. A Sunday start groups Sunday through Saturday in Progress, week totals, the scheduling grid for new and existing plans, Copy week, follower summaries and Training buddy. Monday remains the default. Saturday is also available.
+
+Changing the setting regroups history without moving sessions, changing plan dates or changing another athlete’s view. At a glance still shows the most recent seven days. This extends the behavior introduced in #45 and needs no further migration.
+
+### Verification
+
+The frozen install and production build passed. All 426 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 212 PostgreSQL API tests passed, including account-specific run and lift weeks.
+
+Checked the same synthetic data in mobile Chromium at 390 px in dark mode and desktop WebKit at 1360 px in light mode. Switching from Sunday to Saturday changed actual mileage from 17 to 21 and planned mileage from 14.1 to 18.1. The graph dates, scheduling grid and Copy week preview all changed together.
+
+| Sunday in Progress | Sunday in scheduling |
+| --- | --- |
+| ![Progress](docs/screenshots/training-week-start/progress.png) | ![Schedule](docs/screenshots/training-week-start/planner.png) |

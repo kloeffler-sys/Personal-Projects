@@ -39,9 +39,9 @@ export function progressLabel(session: SharedSession, today: string) {
   return session.date < today ? "Not logged" : "Upcoming"
 }
 
-export function followerWeek(sessions: readonly SharedSession[], monday: string, today: string) {
-  const sunday = addDays(monday, 6)
-  const week = sessions.filter(s => s.date >= monday && s.date <= sunday)
+export function followerWeek(sessions: readonly SharedSession[], weekStart: string, today: string) {
+  const weekEnd = addDays(weekStart, 6)
+  const week = sessions.filter(s => s.date >= weekStart && s.date <= weekEnd)
     .sort((a,b) => a.date.localeCompare(b.date))
   const done = week.filter(s => s.status === "completed").length
   const total = week.filter(s => s.date <= today || s.status === "completed").length

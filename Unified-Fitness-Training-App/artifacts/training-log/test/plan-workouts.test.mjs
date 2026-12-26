@@ -26,7 +26,7 @@ test("duplicates and week copies keep a live reference and no exercise snapshot"
   const day = chooseWorkout(strength, legs)
   const copy = duplicateSession([day], day.id, crypto.randomUUID())[1]
   assert.equal(copy.templateId, 9)
-  const week = copyWeek([day], { sourceMonday: day.date, mode: "add", weeks: 1, newId: () => crypto.randomUUID(),
+  const week = copyWeek([day], { sourceStart: day.date, mode: "add", weeks: 1, newId: () => crypto.randomUUID(),
     window: { from: day.date, to: "2027-01-17" }, planEnd: "2027-01-17" })
   assert.deepEqual(week.sessions[1], { ...day, id: week.sessions[1].id, date: "2027-01-11" })
 })

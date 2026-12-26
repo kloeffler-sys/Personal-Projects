@@ -1,5 +1,5 @@
 import type { RaceEvent, Run, TrainingProfile } from "@workspace/api-client-react"
-import { addDays, dayDifference, mileMeters, planSessionCounts, planStatus, type PlanSession } from "@workspace/planning"
+import { addDays, dayDifference, mileMeters, planSessionCounts, planStatus, weekOf, type PlanSession } from "@workspace/planning"
 import { planOffer } from "./event-plan.ts"
 import { rankedTemplates, templateScore } from "./plan-recommendations.ts"
 import type { PrebuiltTemplate, TrainingPlan } from "./plans.ts"
@@ -9,7 +9,7 @@ import { matchesScheduledRace, upcomingRaces } from "./upcoming-races.ts"
 
 type LoggedRun = Pick<Run, "date" | "type" | "distanceMiles" | "durationSeconds">
 type Session = PlanSession & { planId: number; creator?: string }
-type TipProfile = Pick<TrainingProfile, "primarySport" | "focusAreas" | "favoriteModalities" | "trainingDaysPerWeek">
+type TipProfile = Pick<TrainingProfile, "primarySport" | "focusAreas" | "favoriteModalities" | "trainingDaysPerWeek" | "weekStartsOn">
 export type TipInput = {
   today: string
   runs: LoggedRun[]
@@ -214,15 +214,15 @@ export function trainingTips(input: TipInput, hidden: Record<string, string> = {
     reason: "In studies of middle- and long-distance runners, heavy lifting and plyometrics improved running economy by a small to moderate amount. If you're new to lifting, learn the movements with someone qualified first.",
     source: tipSources.E, action: { label: "Browse templates", href: "/templates" },
   })
-  const monday = addDays(today, 8 - (trainingDate(today).getDay() || 7))
-  const sunday = addDays(monday, 6)
-  const next = sessions.filter(s => s.date >= monday && s.date <= sunday && s.sport !== "mobility" && s.sport !== "sauna")
+  const nextWeek = weekOf(today, profile.weekStartsOn, -1)
+  const weekEnd = addDays(nextWeek, 6)
+  const next = sessions.filter(s => s.date >= nextWeek && s.date <= weekEnd && s.sport !== "mobility" && s.sport !== "sauna")
   const count = new Set(next.map(s => s.date)).size
   if (available(profile.trainingDaysPerWeek) && count > profile.trainingDaysPerWeek) add({
-    key: "training-days:" + monday, expires: monday, title: "Next week’s schedule",
+    key: "training-days:" + nextWeek, expires: nextWeek, title: "Next week’s schedule",
     text: "Next week has " + count + " training days. Your profile says " + profile.trainingDaysPerWeek + "." + checkWith(next),
     reason: "This compares your schedule with your profile. It isn't based on research.",
-    action: calendar(monday, "View week"), secondary: { label: "Edit profile", href: "/profile" },
+    action: calendar(nextWeek, "View week"), secondary: { label: "Edit profile", href: "/profile" },
   })
   add(profilePlan(input, expires))
   return tips.slice(0, 2)

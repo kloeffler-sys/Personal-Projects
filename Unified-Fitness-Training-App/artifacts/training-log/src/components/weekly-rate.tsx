@@ -68,7 +68,7 @@ export function RatePlot({ weeks, axis, metric, tick, children }: {
   const point = weeks[selected]
   const summaries = weeks.map((week, i) => weekLabel(week, i === last, long) + " · " + week.stats)
 
-  // Map taps to the same evenly spaced Monday positions as the category axis.
+  // Map taps to the same evenly spaced week starts as the category axis.
   // Leave drags to Embla and vertical movement to the scrolling page.
   function indexAt(event: PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect()

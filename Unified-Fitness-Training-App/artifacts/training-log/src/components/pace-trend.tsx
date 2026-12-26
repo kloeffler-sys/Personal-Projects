@@ -1,3 +1,4 @@
+import { useWeekStartsOn } from "@/hooks/use-week-starts-on"
 import { useEffect, useMemo } from "react"
 import { getListRunsQueryKey, useListRuns, type Run } from "@workspace/api-client-react"
 import { RatePlot, RateRow, RateTrend, shortDate } from "@/components/weekly-rate"
@@ -59,7 +60,8 @@ export function PaceSlide({ period, weeks, filters, onChange }: {
   weeks: number; filters: PaceFilters; onChange: (filters: PaceFilters) => void
 }) {
   const today = useToday()
-  const { request, emptySuffix, allTime } = timeframe(period, today)
+  const firstDay = useWeekStartsOn()
+  const { request, emptySuffix, allTime } = timeframe(period, today, undefined, undefined, firstDay)
   const { data: runs, isError, refetch } = useListRuns(request, {
     query: { queryKey: getListRunsQueryKey(request), retry: false },
   })
@@ -69,8 +71,8 @@ export function PaceSlide({ period, weeks, filters, onChange }: {
   useEffect(() => {
     if (runs && filters.type === undefined) onChange({ ...filters, type })
   }, [runs, filters, type, onChange])
-  const data = useMemo(() => paceTrend(runs ?? [], weeks, today, type, includeTreadmill, allTime),
-    [runs, weeks, today, type, includeTreadmill, allTime])
+  const data = useMemo(() => paceTrend(runs ?? [], weeks, today, type, includeTreadmill, allTime, firstDay),
+    [runs, weeks, today, type, includeTreadmill, allTime, firstDay])
   const choose = (type: string | null) => onChange({ ...filters, type })
   if (isError) return <div role="alert" className="space-y-3 p-6 text-center">
     <p>Couldn’t load average pace.</p>

@@ -187,6 +187,25 @@ test("7. Next Monday through Sunday counts days once across slots and skips mobi
   assert.equal(tip.expires, "2027-01-04")
 })
 
+test("the next-week suggestion changes its dates, count, link and dismissal with the saved week start", () => {
+  const suggestion = (weekStartsOn, days, hidden) => find("training-days", {
+    profile: { ...profile, weekStartsOn }, plans: [plan(days.map(n => session(n)))],
+  }, hidden)
+  const days = [2, 3, 4, 5, 6, 7, 8]
+  assert.equal(suggestion(1, days), undefined)
+  const saturday = suggestion(6, days)
+  assert.equal(saturday.action.href, "/calendar?date=2027-01-02")
+  assert.equal(saturday.expires, "2027-01-02")
+  assert.match(saturday.text, /7 training days/)
+  const hidden = { [saturday.key]: saturday.expires }
+  assert.equal(suggestion(6, days, hidden), undefined)
+  const sunday = suggestion(0, days, hidden)
+  assert.match(sunday.text, /6 training days/)
+  assert.equal(sunday.action.href, "/calendar?date=2027-01-03")
+  assert.equal(sunday.expires, "2027-01-03")
+  assert.equal(suggestion(0, [...days, 10]).text, sunday.text)
+})
+
 test("8. A non-default profile proposes only the highest positive menu match without an active plan or offer", () => {
   const saved = { ...profile, trainingDaysPerWeek: 4 }
   const other = { ...template, name: "Hybrid Athlete", key: "hybrid-athlete", focusAreas: ["Endurance", "Strength"] }

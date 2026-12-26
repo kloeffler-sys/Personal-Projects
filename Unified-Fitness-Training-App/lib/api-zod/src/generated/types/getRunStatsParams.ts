@@ -10,12 +10,12 @@ import type { TodayParameter } from './todayParameter';
 
 export type GetRunStatsParams = {
 /**
- * Weeks for all totals and weekly values, starting Monday and ending today (default 12).
+ * Weeks for all totals and weekly values, using the athlete’s week start and ending today (default 12).
  * @minimum 1
  */
 weeks?: number;
 /**
- * Start at the first workout's Monday through today. Overrides weeks when true.
+ * Start at the beginning of the first workout's week through today. Overrides weeks when true.
  */
 allTime?: AllTimeParameter;
 /**
