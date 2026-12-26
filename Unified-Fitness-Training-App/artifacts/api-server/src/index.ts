@@ -1,3 +1,4 @@
+import { startCalendarTimer } from "./lib/google-sync";
 import { startDeviceTimer } from "./lib/device-sync";
 import app from "./app";
 import { logger } from "./lib/logger";
@@ -14,8 +15,10 @@ const server = app.listen(port, host, (err) => {
     process.exit(1);
   }
 
+  const stopCalendar = startCalendarTimer();
   const stop = startDeviceTimer();
   const shutdown = () => {
+    stopCalendar();
     stop();
     server.close(() => process.exit(0));
   };

@@ -29,6 +29,7 @@ A personal training log for athletes who lift and train for endurance events. Lo
 | Copy week | Repeat a full weekly schedule for up to four weeks. Preview the count, miles and each destination week’s totals against targets, then add alongside existing training or replace planned sessions. | Only dates inside the programming window and plan are editable. Completed and skipped results stay on their original sessions. Choose **Save day** or **Finish Scheduling** to keep the copies. |
 | Weekly volume | In **Progress → Trends**, compare completed training, remaining scheduled work and your projection with the weekly target. **Show plan ahead** shows scheduled work through the last scheduled week. Targets continue after it. | Charts look ahead up to 12 weeks. A saved session in any sport or a marked rest day counts toward the last scheduled week. Tap that week to see how far you’ve scheduled if it ends midweek. |
 | Scheduled sessions | Set time, minutes, optional miles and run settings. Duplicate a session for the same day or move the copy. From Today, Calendar or Plans, start, log, link or skip it. | Plan miles for Run, Bike, Swim, Skiing (except SkiErg), Hike/Ruck, Elliptical and StairMaster. Actual distance starts blank. **Link existing** searches the same sport within two days either side. Each workout can satisfy one session. |
+| [Google Calendar](#google-calendar) | Send timed workouts from all your plans to a separate Unified Fitness calendar. | One-way sync from today through 60 days ahead. Changes usually appear in about a minute. |
 | Device imports | Connect Garmin or COROS once for automatic sync. Resolve ambiguous workouts in **Needs review**. | The Mac must be awake with the app running. File imports are still manual. |
 
 For spreadsheet analysis, open [run CSV](http://127.0.0.1:5173/api/export/runs) or [lift CSV](http://127.0.0.1:5173/api/export/lifts) while the app is running locally. Google Sheets sync, a spreadsheet editor and a VO₂ max chart are still open work.
@@ -120,10 +121,10 @@ Open [Settings](http://127.0.0.1:5173/settings) from the sidebar or use the gear
 | Section | What it controls | Where it is saved |
 | --- | --- | --- |
 | [Dashboard](http://127.0.0.1:5173/settings) | Choose one or more activities for **At a glance**. The dashboard’s **Customize** button opens the same choices in place. | Select **Save changes** to update the training profile. |
-| [Calendar](http://127.0.0.1:5173/settings/calendar) | Start weeks on Monday (default), Sunday or Saturday. Calendar, scheduling, Copy week, Progress, weekly targets, follower summaries and Training buddy all use that day. Changing it regroups past totals without moving any workouts. | Saves immediately to your account across devices. |
+| [Calendar](http://127.0.0.1:5173/settings/calendar) | Start weeks on Monday (default), Sunday or Saturday. Calendar, scheduling, Copy week, Progress, weekly targets, follower summaries and Training buddy all use that day. Changing it regroups past totals without moving any workouts. A link opens Google Calendar setup. | Saves immediately to your account across devices. |
 | [Appearance](http://127.0.0.1:5173/settings/appearance) | **Dark** is the default. **Light** uses a light background and **System** follows the device, including changes while the app is open. | The current browser remembers changes immediately. |
 | [Notifications](http://127.0.0.1:5173/settings/notifications) | Choose workout reminders, activity import alerts and weekly summaries for future mobile support. All start off. No alerts are sent or scheduled. | Select **Save preferences** to update the training profile. |
-| [Connected apps](http://127.0.0.1:5173/settings/connected-apps) | Review Garmin or COROS activities, choose files, or import Strava runs for the last 30, 60 or 90 days. Disconnecting preserves imported workouts. | Garmin and COROS connections persist across browsers and restarts. Strava uses server credentials and a database connection record. |
+| [Connected apps](http://127.0.0.1:5173/settings/connected-apps) | Send scheduled sessions to Google Calendar, review Garmin or COROS activities, choose files, or import 30, 60 or 90 days of Strava runs. | Google, Garmin and COROS connections persist across browsers and restarts. Strava uses server credentials and a database connection record. |
 
 In Dashboard settings, **Reset to defaults** selects running and lifting. **Discard changes** restores the saved selection. In the matching dashboard dialog, **Cancel** leaves the saved selection alone.
 
@@ -303,6 +304,35 @@ Recognized workouts save automatically. **Needs review** holds unknown sports, r
 
 The default local origins are `http://127.0.0.1:5173` and `http://localhost:5173`. Set `UFT_APP_ORIGIN` to one exact trusted origin without a trailing slash for another port or an HTTPS deployment. The COROS callback path is `/api/devices/coros/callback`.
 
+## Google Calendar
+
+In [Settings → Connected apps](http://localhost:5173/settings/connected-apps#google-calendar), choose **Connect Google Calendar**. With the Mac installation, connect on the Mac at localhost, even if you normally use Tailscale. After that you can use the connection on your phone. On a hosted HTTPS installation you can connect from either device.
+
+The app asks only for [permission to manage calendars it creates](https://developers.google.com/workspace/calendar/api/auth) (`calendar.app.created`). Look for **Unified Fitness** in Google Calendar. Set its color and notifications there, or hide the calendar. Your other calendars are outside this permission.
+
+- Add a **Start time** to any planned session from today through 60 days ahead. This includes upcoming plans, shared plans and races scheduled in a plan. The card links to plans missing times. Only the creator can add times to a shared plan.
+- Each busy event includes the title, date, time, time zone, planned duration (one hour when blank), activity, applicable run and distance details, plan name and session notes. Leave private details out of those notes. No guests or invitations are added. Workout results, heart rate, exercise lists, skip reasons and standalone **Add event** races stay in the app.
+- The app checks the schedule about once a minute and when the server starts. Completing a workout keeps the event. Clearing its time, skipping it, removing it or ending or leaving its plan removes affected upcoming events. Past events stay in Google. Changes made in Google stay there until the session changes in the app. Google edits never change your plan.
+- The connected time zone determines today and the start times. When traveling, leave it alone to keep the same schedule. Choose **Use … time** to move upcoming events to the same local clock time in another zone.
+- Keep the Mac awake with the app running for new changes to reach Google. Already synced events stay visible while the Mac sleeps. After moving to a host, stop running the Mac copy so only one installation writes to Google.
+- **Disconnect** defaults to deleting the entire Unified Fitness calendar, including past entries and anything you added there. **Keep it as it is** leaves the calendar in Google and saves its ID and event references for a future reconnect. Both choices erase the local tokens and request revocation. If Google was unreachable, check for a leftover calendar and review access in your Google Account.
+
+### First-time Google setup
+
+1. Sign in with the Google account you will use for training. Open [Personal mode setup](https://console.cloud.google.com/auth/overview/personal), create the app and choose **Web application** as the client type. Give it a recognizable name such as Unified Fitness. Save the client ID and the secret privately when shown. [Google shows the secret only once](https://support.google.com/cloud/answer/15549257).
+2. Under **Google Auth Platform → Clients**, select the web client. Under **Authorized redirect URIs**, add both lines below as separate addresses and save. If hosted, also add your full HTTPS address ending in `/api/google-calendar/callback`. Use the same domain as the app. [Each address must match exactly](https://developers.google.com/identity/protocols/oauth2/web-server#uri-validation).
+
+   ```text
+   http://localhost:5173/api/google-calendar/callback
+   http://127.0.0.1:5173/api/google-calendar/callback
+   ```
+
+3. In that same project, open [APIs & Services → Library](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), choose **Google Calendar API** and click **Enable**. [Google's steps for enabling APIs](https://developers.google.com/workspace/guides/enable-apis) show where to find the library. Stay on the [standard tier](https://developers.google.com/workspace/calendar/api/guides/quotas). No billing account is needed.
+4. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server environment. Never paste either into chat or commit them to Git. With the Desktop launcher, save them in the ignored `.env` file in `Unified-Fitness-Training-App/`, one `NAME=value` per line. Stop the running server and double-click **Start Fitness App.command**. For a manual launch, export the variables before starting the server.
+5. On a host, use private environment settings, set `UFT_APP_ORIGIN` to the exact HTTPS origin without a trailing slash and set the existing `UFT_CREDENTIAL_KEY` described above. Preserve the key when moving an existing database. The API encrypts tokens in `calendar_connections` with the same per-account and provider protection as watch credentials. The Mac creates a private local key automatically. Restart the server and connect from **Settings → Connected apps**.
+
+[Personal mode](https://support.google.com/cloud/answer/15549945) works only for the Google account that created the client. It requires no Google review and cannot be converted to External. To support other accounts, create a new project and External client, check the scope classification in **Google Auth Platform → Data Access**, complete any required Google review and have everyone reconnect. Avoid External **Testing** for routine training. Its calendar grants expire after seven days.
+
 ## Run locally
 
 Use **Node.js 24**, **pnpm 10.33.0** and a running **PostgreSQL 16** server. Start in the repository root. The example assumes your local PostgreSQL role can create a database and sign in on localhost. If your setup requires a password, supply the connection URL in your shell or secret manager.
@@ -432,6 +462,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0021_workout_detect
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0022_calendar_week.sql
 ```
 
+- At 0022, **apply [0023_google_calendar.sql](lib/db/migrations/0023_google_calendar.sql) before starting the new version**. This adds calendar connections and sent event references. Existing plans and watch credentials stay in place. It is safe to run twice.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0023_google_calendar.sql
+```
+
 For older logs, follow the account upgrade below.
 
 1. Finish and save any active workout first. Old browser drafts have no owner and are removed on first sign-in. Stop the old server and back up the database. Set `DATABASE_URL` to that database. Reserve schema push for empty databases. The post-merge hook only installs dependencies.
@@ -466,6 +502,7 @@ For older logs, follow the account upgrade below.
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0020_workout_recordings.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0021_workout_detection.sql
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0022_calendar_week.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0023_google_calendar.sql
   ```
 
 4. Generate a random one-time code with `openssl rand -hex 32`. Store it privately as `UFT_BOOTSTRAP_TOKEN` in the API environment and give it only to the owner. Start the updated app. Under **Create account**, submit the owner’s email and a new password, then enter the setup code when prompted. All signups require this claim until the owner has signed up. Without a code of at least 32 characters the log stays locked.

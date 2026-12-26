@@ -845,3 +845,36 @@ Checked the same synthetic data in mobile Chromium at 390 px in dark mode and de
 | Sunday in Progress | Sunday in scheduling |
 | --- | --- |
 | ![Progress](docs/screenshots/training-week-start/progress.png) | ![Schedule](docs/screenshots/training-week-start/planner.png) |
+
+## December 25, 2026 · Google Calendar sync
+
+**Settings → Connected apps → Google Calendar** sends planned workouts with a start time from today through 60 days ahead to a separate Unified Fitness calendar. It checks every minute and when the server starts. Calendar settings link to the card. Plan editing shows a hint for missing times.
+
+- Google receives titles, dates, start and end times, time zone, planned activity details, plan name and session notes. Unspecified durations use one hour. Events are busy, use the calendar’s own alerts and have no guests.
+- Logged results, heart rate, exercise lists, skip reasons, untimed workouts and races added separately through **Add event** stay in the app. The app requests only `calendar.app.created`. It never imports Google edits.
+- The API stores encrypted access and refresh tokens in `calendar_connections` using the existing credential key. `calendar_entries` stores event references and hashes by athlete, plan and session, including after a plan disappears. Disconnect clears credentials and offers to remove or keep the calendar.
+- A saved time zone determines the date range and session times. Travel never changes it automatically. Changes in the app replace edits in Google only when the session changes. Past events remain after a plan ends.
+
+Apply migration **0023** from `Unified-Fitness-Training-App/` before starting the new API.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f lib/db/migrations/0023_google_calendar.sql
+```
+
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the server and restart. Keep the credential key private and stable. Only the Google account that created the Personal mode client can connect. The [setup guide](https://github.com/kloeffler-sys/Personal-Projects/blob/main/Unified-Fitness-Training-App/README.md#google-calendar) covers Mac and hosted addresses.
+
+### Verification
+
+The frozen install and production build passed. All 426 tests passed in each of America/Chicago, UTC and Pacific/Auckland. All 236 API tests passed with PostgreSQL.
+
+- Used a fake Google service, test accounts and disposable databases. The tests cover both clock changes, the 60-day cutoff, shared plans, concurrent workers, 100 paced writes, retries after lost responses, permission failures, account isolation, disconnects and running migration 0023 twice. Existing watch credentials still opened.
+- Checked Chromium and WebKit at 390 and 1360 px in both themes. Verified setup guidance, links to missing times, reconnect, changing zones, both disconnect choices, the Start time hint and simulated phone and hosted addresses. Rechecked Sunday and Saturday graphs, scheduling and Copy week with the changes together.
+- With the actual app and database against the fake service, four accounts retained their connections after restart. Automatic edits, skips and removals took about 61 seconds. Ending plans cleared future events in about 57 seconds and kept past events. Reconnecting avoided duplicates. Edits and deletions on the fake Google side were left alone until the planned workout changed.
+- No live Google sign-in or real Calendar API calls were made. Real phone timing, alerts and Google's treatment of a deleted event after an app edit remain unverified. The screenshots show synthetic examples.
+
+| View | Dark | Light |
+| --- | --- | --- |
+| Not connected · 390 px | ![Not connected · 390 px in dark mode](docs/screenshots/google-calendar/disconnected-390-dark.png) | ![Not connected · 390 px in light mode](docs/screenshots/google-calendar/disconnected-390-light.png) |
+| Connected · 390 px | ![Connected · 390 px in dark mode](docs/screenshots/google-calendar/connected-390-dark.png) | ![Connected · 390 px in light mode](docs/screenshots/google-calendar/connected-390-light.png) |
+| Missing times · 390 px | ![Missing times · 390 px in dark mode](docs/screenshots/google-calendar/missing-390-dark.png) | ![Missing times · 390 px in light mode](docs/screenshots/google-calendar/missing-390-light.png) |
+| Reconnect · 390 px | ![Reconnect · 390 px in dark mode](docs/screenshots/google-calendar/reconnect-390-dark.png) | ![Reconnect · 390 px in light mode](docs/screenshots/google-calendar/reconnect-390-light.png) |
