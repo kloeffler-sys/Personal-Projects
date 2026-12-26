@@ -1190,7 +1190,7 @@ export interface DashboardSettingsInput {
 }
 
 /**
- * First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.
+ * First day for calendars, training weeks and weekly statistics. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.
  */
 export type WeekStartsOn = typeof WeekStartsOn[keyof typeof WeekStartsOn];
 
@@ -1719,7 +1719,7 @@ export type MissingPerformanceResponse = ErrorResponse;
 export type CompetitionParameter = boolean;
 
 /**
- * Start at the first workout's Monday through today. Overrides weeks when true.
+ * Start at the beginning of the first workout's week through today. Overrides weeks when true.
  */
 export type AllTimeParameter = boolean;
 
@@ -1755,12 +1755,12 @@ date: string;
 
 export type GetRunStatsParams = {
 /**
- * Weeks for all totals and weekly values, starting Monday and ending today (default 12).
+ * Weeks for all totals and weekly values, using the athlete’s week start and ending today (default 12).
  * @minimum 1
  */
 weeks?: number;
 /**
- * Start at the first workout's Monday through today. Overrides weeks when true.
+ * Start at the beginning of the first workout's week through today. Overrides weeks when true.
  */
 allTime?: AllTimeParameter;
 /**
@@ -1771,12 +1771,12 @@ today?: TodayParameter;
 
 export type GetLiftStatsParams = {
 /**
- * Weeks for all totals and weekly values, starting Monday and ending today (default 12).
+ * Weeks for all totals and weekly values, using the athlete’s week start and ending today (default 12).
  * @minimum 1
  */
 weeks?: number;
 /**
- * Start at the first workout's Monday through today. Overrides weeks when true.
+ * Start at the beginning of the first workout's week through today. Overrides weeks when true.
  */
 allTime?: AllTimeParameter;
 /**

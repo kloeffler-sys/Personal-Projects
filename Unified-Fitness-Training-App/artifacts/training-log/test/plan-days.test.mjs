@@ -1,9 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { eventFields, programmingWindow, sessionSchema, workoutTypes } from "../../../lib/planning/src/index.ts"
+import { addDays, eventFields, programmingWindow, sessionSchema, weekOf, workoutTypes } from "../../../lib/planning/src/index.ts"
 import {
   addSessionToDay, changeRunType, changeSessionSport, copyWeek, duplicateSession, firstInvalidSession, plannedDetails,
-  canAddEvent, eventSession, nextUnscheduledDay, scheduleCells, scheduleEvents, selectedDay, sessionErrors, sessionsForDay, toggleRestDay,
+  canAddEvent, eventSession, nextUnscheduledDay, scheduleCells, scheduleEvents, selectedDay, sessionErrors, sessionsForDay, toggleRestDay, weekHeaders,
 } from "../src/lib/plan-days.ts"
 import { weekTotals } from "../src/lib/plan-volume.ts"
 
@@ -155,6 +155,26 @@ test("Save day advances calendar dates across month ends and DST changes", () =>
   ]) assert.equal(nextUnscheduledDay({ from, to }, [], from), to)
 })
 
+test("grid and Copy week headers rotate together across New Year and clock changes", () => {
+  const dates = ["2026-03-04", "2026-04-01", "2026-09-23", "2026-10-28", "2026-12-30"]
+  for (const [firstDay, labels, leading] of [
+    [1, "Mon Tue Wed Thu Fri Sat Sun", 2],
+    [0, "Sun Mon Tue Wed Thu Fri Sat", 3],
+    [6, "Sat Sun Mon Tue Wed Thu Fri", 4],
+  ]) {
+    for (const from of dates) {
+      const first = weekOf(from, firstDay)
+      assert.equal(weekHeaders(first).join(" "), labels)
+      const cells = scheduleCells({ from, to: addDays(from, 13) }, firstDay)
+      assert.deepEqual(cells.slice(0, leading), Array(leading).fill(null))
+      for (let i = 0; i < 14; i++) {
+        assert.equal(cells[leading + i], addDays(from, i))
+        assert.equal(weekOf(cells[leading + i], firstDay), addDays(first, Math.floor((leading + i) / 7) * 7))
+      }
+    }
+  }
+})
+
 test("calendar cells start on Monday and align weekday columns across DST, month and year boundaries", () => {
   const cells = scheduleCells(windowFor("2026-03-04"))
   assert.deepEqual(cells, [null, null, "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-07", "2026-03-08", "2026-03-09", "2026-03-10"])
@@ -246,7 +266,7 @@ test("duplicate inserts a fresh schedule entry and leaves completed, skipped and
 })
 
 const weekOptions = {
-  sourceMonday: "2026-03-02", weeks: 1, mode: "add", window: windowFor("2026-03-09", "weeks", 4),
+  sourceStart: "2026-03-02", weeks: 1, mode: "add", window: windowFor("2026-03-09", "weeks", 4),
   planEnd: "2026-05-31", newId: () => crypto.randomUUID(),
 }
 const mixedWeek = [
@@ -255,6 +275,25 @@ const mixedWeek = [
   { id: crypto.randomUUID(), date: "2026-03-06", sport: "cycling", title: "Hills", distanceMiles: 20 },
   { ...newRun, id: crypto.randomUUID(), date: "2026-03-08", title: "Spring 10K", competition: true },
 ].map(Object.freeze)
+
+test("Copy previous week, rest days and totals use the chosen seven days", () => {
+  for (const firstDay of [0, 1, 6]) {
+    const from = weekOf("2026-03-10", firstDay)
+    const sourceStart = weekOf(from, firstDay, 1)
+    const sessions = [-1, 0, 6, 7, 14].map(offset => ({
+      ...newRun, id: crypto.randomUUID(), date: addDays(sourceStart, offset), distanceMiles: offset + 2,
+    }))
+    const result = copyWeek(sessions, {
+      ...weekOptions, mode: "replace", sourceStart, window: { from, to: addDays(from, 13) },
+      restDays: [addDays(sourceStart, 1), addDays(from, 2)],
+    })
+    assert.equal(result.copied, 2)
+    assert.deepEqual(result.sessions.slice(-2).map(s => s.date), [from, addDays(from, 6)])
+    assert.deepEqual(result.restDays, [addDays(sourceStart, 1), addDays(from, 1)])
+    assert.equal(weekTotals(result.sessions, "run", "miles", from).total, 10)
+    assert.equal(weekTotals(result.sessions, "run", "miles", addDays(from, 7)).total, 16)
+  }
+})
 
 test("copy week repeats all fields and weekdays across Chicago DST, including sessions before the window", () => {
   const previousSunday = { ...newRun, id: crypto.randomUUID(), date: "2026-03-01" }
@@ -279,7 +318,7 @@ test("three weeks of fresh planned sessions carry no outcomes, links or skip rea
     { ...newRun, id: crypto.randomUUID(), date: "2026-04-05", status: "skipped", skipReason: "Rest" },
   ]
   const { sessions, copied, skipped } = copyWeek(before, {
-    ...weekOptions, sourceMonday: "2026-03-30", weeks: 3, window: windowFor("2026-04-06", "weeks", 3),
+    ...weekOptions, sourceStart: "2026-03-30", weeks: 3, window: windowFor("2026-04-06", "weeks", 3),
   })
   assert.equal(copied, 6)
   assert.equal(skipped, 0)

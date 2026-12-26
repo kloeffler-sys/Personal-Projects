@@ -7,6 +7,6 @@
  */
 
 /**
- * Start at the first workout's Monday through today. Overrides weeks when true.
+ * Start at the beginning of the first workout's week through today. Overrides weeks when true.
  */
 export type AllTimeParameter = boolean;

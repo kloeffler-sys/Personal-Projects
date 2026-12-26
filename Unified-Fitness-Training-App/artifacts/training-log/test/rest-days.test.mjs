@@ -39,7 +39,7 @@ test("adding, moving, duplicating and accepting scanned sessions permanently rem
 })
 
 test("copy week adds marks only on empty days and replaces marks without disturbing outcomes", () => {
-  const options = { sourceMonday: monday, weeks: 1, window: range, planEnd: range.to, newId: () => crypto.randomUUID(),
+  const options = { sourceStart: monday, weeks: 1, window: range, planEnd: range.to, newId: () => crypto.randomUUID(),
     restDays: [tuesday, wednesday, date(7), date(11), date(15)] }
   const sessions = [run(monday), run(date(12)), { ...run(date(13)), status: "completed" }, { ...run(date(14)), status: "skipped" }]
   const add = copyWeek(sessions, { ...options, mode: "add" })
@@ -54,7 +54,7 @@ test("copy week adds marks only on empty days and replaces marks without disturb
 })
 
 test("partial weeks receive rest days even when only the following week can fit a session", () => {
-  const options = { sourceMonday: monday, weeks: 2, window: { from: date(14), to: date(24) },
+  const options = { sourceStart: monday, weeks: 2, window: { from: date(14), to: date(24) },
     planEnd: date(24), newId: () => crypto.randomUUID(), restDays: [date(8), date(9)] }
   for (const mode of ["add", "replace"]) {
     const result = copyWeek([run(monday), run(date(16))], { ...options, mode })

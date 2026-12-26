@@ -1,4 +1,4 @@
-import { addDays, validDate } from "@workspace/planning"
+import { addDays, validDate, weekOf } from "@workspace/planning"
 import type { WeekStartsOn } from "@workspace/api-client-react"
 
 export type CalendarView = "month" | "week"
@@ -20,10 +20,7 @@ export function calendarSelection(search: string) {
   return date && validDate(date) ? date : null
 }
 
-// Only the display calendar is configurable. Plans and charts use mondayOf().
-export function firstCalendarDay(date: string, firstDay: WeekStartsOn) {
-  return addDays(date, -((new Date(date).getUTCDay() - firstDay + 7) % 7))
-}
+export { weekOf as firstCalendarDay } from "@workspace/planning"
 
 // A null anchor follows the local clock. A selected date takes precedence
 // over the last location, including when arriving via Back or an event link.
@@ -49,7 +46,7 @@ export function calendarPeriod(view: CalendarView, date: string, firstDay: WeekS
     title: monthTitle.format(new Date(date)), current: today.startsWith(month),
     dates: [] as string[], months: [month], contains: (d: string) => d.startsWith(month),
   }
-  const first = firstCalendarDay(date, firstDay)
+  const first = weekOf(date, firstDay)
   const dates = Array.from({ length: 7 }, (_, i) => addDays(first, i))
   const last = dates[6]
   const years = !first.startsWith(today.slice(0, 4)) || !last.startsWith(today.slice(0, 4))

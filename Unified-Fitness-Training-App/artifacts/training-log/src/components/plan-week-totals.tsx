@@ -9,7 +9,7 @@ import { SportIcon } from "@/workout/shared"
 type Props = {
   plan: DraftVolumePlan
   sessions: PlanSession[]
-  monday: string
+  weekStart: string
   saved: ReadonlyMap<string, ScheduledWorkout>
 }
 
@@ -21,10 +21,10 @@ export function totalLabel({ total, metric, target }: { total: number; metric: V
   return number.format(total) + (target == null ? "" : " / " + number.format(target)) + " " + unit(metric, target ?? total)
 }
 
-export function GridTotal({ plan, sessions, monday, saved, sport }: Props & { sport: Sport }) {
-  const row = useMemo(() => draftWeekRow(plan, sessions, sport, monday, saved), [plan, sessions, sport, monday, saved])
+export function GridTotal({ plan, sessions, weekStart, saved, sport }: Props & { sport: Sport }) {
+  const row = useMemo(() => draftWeekRow(plan, sessions, sport, weekStart, saved), [plan, sessions, sport, weekStart, saved])
   return <span className="col-span-full flex items-center justify-end gap-2 pb-1 text-xs text-muted-foreground lg:col-span-1 lg:pb-0"
-    data-testid={"week-total-" + monday}>
+    data-testid={"week-total-" + weekStart}>
     <span className="lg:sr-only">{sportNames[sport]}</span>
     <span className="font-mono font-medium tabular-nums">{number.format(row.total)} {unit(row.metric, row.total)}</span>
   </span>
@@ -36,10 +36,10 @@ function missingLabel(sport: Sport, missing: number, metric: VolumeMetric) {
     (metric === "miles" ? "distance" : "duration") + " set"
 }
 
-export function PlanWeekTotals({ plan, monday, sessions, saved, onInspect }: Props & { onInspect: (date: string) => void }) {
-  const rows = useMemo(() => draftWeekRows(plan, sessions, monday, saved), [plan, sessions, monday, saved])
-  const week = "Week of " + shortDay(monday)
-  return <section aria-label={"Weekly totals for week of " + shortDay(monday)}
+export function PlanWeekTotals({ plan, weekStart, sessions, saved, onInspect }: Props & { onInspect: (date: string) => void }) {
+  const rows = useMemo(() => draftWeekRows(plan, sessions, weekStart, saved), [plan, sessions, weekStart, saved])
+  const week = "Week of " + shortDay(weekStart)
+  return <section aria-label={"Weekly totals for week of " + shortDay(weekStart)}
     className="space-y-3 rounded-xl border bg-background/40 p-3 sm:p-4">
     <div className="flex flex-wrap items-baseline justify-between gap-1">
       <h3 className="font-semibold">This week</h3>

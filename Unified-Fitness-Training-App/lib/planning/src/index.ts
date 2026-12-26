@@ -12,6 +12,13 @@ export function addDays(date: string, days: number) {
   return new Date(Date.parse(date) + days * day).toISOString().slice(0, 10)
 }
 
+export type WeekStart = 0 | 1 | 6
+
+// Workouts keep their actual dates. A change to this preference only regroups them.
+export function weekOf(day: string, firstDay: WeekStart = 1, weeksAgo = 0) {
+  return addDays(day, -((new Date(day).getUTCDay() - firstDay + 7) % 7) - 7 * weeksAgo)
+}
+
 // Date-only ISO values stay a whole number of days apart across DST.
 export function dayDifference(from: string, to: string) {
   return (Date.parse(to) - Date.parse(from)) / day

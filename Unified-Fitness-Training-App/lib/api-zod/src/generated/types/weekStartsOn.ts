@@ -7,7 +7,7 @@
  */
 
 /**
- * First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.
+ * First day for calendars, training weeks and weekly statistics. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.
  */
 export type WeekStartsOn = typeof WeekStartsOn[keyof typeof WeekStartsOn];
 

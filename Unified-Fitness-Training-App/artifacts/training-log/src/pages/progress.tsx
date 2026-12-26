@@ -1,3 +1,4 @@
+import { useWeekStartsOn } from "@/hooks/use-week-starts-on"
 import { sessionFetch } from "@workspace/api-client-react"
 import { useLayoutEffect, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -430,6 +431,7 @@ function PlansTab({ today }: { today: string }) {
 // ─── Main Progress page ───────────────────────────────────────────────────────
 
 export default function Progress() {
+  const firstDay = useWeekStartsOn()
   const today = useToday()
   const [, navigate] = useLocation()
   const showingPlans = new URLSearchParams(useSearch()).get("tab") === "plans"
@@ -441,21 +443,21 @@ export default function Progress() {
   const weekParams = period === "all" ? { today, allTime: true } : { today, weeks: Number(period) }
   const liftParams = liftExerciseFilter === "all" ? weekParams : { ...weekParams, exerciseName: liftExerciseFilter }
   const runs = useGetRunStats(weekParams, {
-    query: { queryKey: getGetRunStatsQueryKey(weekParams), enabled: !showingPlans && sport === "run" },
+    query: { queryKey: [...getGetRunStatsQueryKey(weekParams), firstDay], enabled: !showingPlans && sport === "run" },
   })
   const lifts = useGetLiftStats(weekParams, {
-    query: { queryKey: getGetLiftStatsQueryKey(weekParams), enabled: !showingPlans && sport === "strength" },
+    query: { queryKey: [...getGetLiftStatsQueryKey(weekParams), firstDay], enabled: !showingPlans && sport === "strength" },
   })
   // Exercise selection narrows tonnage only. Plan volume includes every workout.
   const filtered = useGetLiftStats(liftParams, {
-    query: { queryKey: getGetLiftStatsQueryKey(liftParams), enabled: !showingPlans && sport === "strength" && liftExerciseFilter !== "all" },
+    query: { queryKey: [...getGetLiftStatsQueryKey(liftParams), firstDay], enabled: !showingPlans && sport === "strength" && liftExerciseFilter !== "all" },
   })
   const tonnage = liftExerciseFilter === "all" ? lifts : filtered
   const runStats = runs.data
   const liftStats = lifts.data
   const span = sport === "run"
-    ? timeframe(period, today, runStats?.firstWorkoutDate, runStats?.weeklyMileage.length)
-    : timeframe(period, today, liftStats?.firstWorkoutDate, liftStats?.weeklyTonnage.length)
+    ? timeframe(period, today, runStats?.firstWorkoutDate, runStats?.weeklyMileage.length, firstDay)
+    : timeframe(period, today, liftStats?.firstWorkoutDate, liftStats?.weeklyTonnage.length, firstDay)
   const showAll = () => setPeriod("all")
   const { data: exerciseNames } = useGetExerciseNames({
     query: { queryKey: getGetExerciseNamesQueryKey(), enabled: !showingPlans && sport === "strength" },
@@ -515,7 +517,7 @@ export default function Progress() {
                 label: "Weekly volume",
                 content: runs.isError ? <StatsError retry={() => runs.refetch()} /> : !runStats ? <Skeleton className="h-80" /> :
                   <WeeklyVolume embedded sport="run"
-                    actuals={graphWeeks(runStats.weeklyMileage, span.weeks, today, { mileage: 0, runCount: 0 })
+                    actuals={graphWeeks(runStats.weeklyMileage, span.weeks, today, { mileage: 0, runCount: 0 }, firstDay)
                       .map(w => ({ week: w.week, miles: w.mileage }))} />,
               },
               {
@@ -530,10 +532,10 @@ export default function Progress() {
           {sport === "strength" && (lifts.isError ? <StatsError retry={() => lifts.refetch()} /> : <>
             <ProgressSummary stats={liftStats} strength span={span} onAll={showAll} />
             {liftStats ? <WeeklyVolume sport="strength"
-              actuals={graphWeeks(liftStats.weeklyTonnage, span.weeks, today, { tonnage: 0, sessionCount: 0 })
+              actuals={graphWeeks(liftStats.weeklyTonnage, span.weeks, today, { tonnage: 0, sessionCount: 0 }, firstDay)
                 .map(w => ({ week: w.week, sessions: w.sessionCount }))} /> : <Skeleton className="h-80" />}
             {tonnage.isError ? <StatsError retry={() => tonnage.refetch()} /> : tonnage.data && liftStats
-              ? <WeeklyTonnage weeks={graphWeeks(tonnage.data.weeklyTonnage, span.weeks, today, { tonnage: 0, sessionCount: 0 })} />
+              ? <WeeklyTonnage weeks={graphWeeks(tonnage.data.weeklyTonnage, span.weeks, today, { tonnage: 0, sessionCount: 0 }, firstDay)} />
               : <Skeleton className="h-80" />}
             {liftStats && <LiftBests rows={liftStats.exerciseBests} allTime={span.allTime} />}
           </>)}

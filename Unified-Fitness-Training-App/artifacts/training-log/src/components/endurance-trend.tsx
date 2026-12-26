@@ -1,3 +1,4 @@
+import { useWeekStartsOn } from "@/hooks/use-week-starts-on"
 import type { TrainingActivity } from "@workspace/api-client-react"
 import { formatActivityDistance } from "@workspace/planning"
 import { EditSessionLink } from "@/components/edit-session-link"
@@ -16,10 +17,11 @@ export function EnduranceSlide({ sessions, sport, frame, preferredUnit, onUnit }
   sessions: TrainingActivity[]; sport: "cycling" | "swimming"; frame: ReturnType<typeof timeframe>
   preferredUnit?: PoolUnit; onUnit: (unit: PoolUnit) => void
 }) {
+  const firstDay = useWeekStartsOn()
   const { weeks, range: { dateTo: today } } = frame
   const bike = sport === "cycling"
   const noun = bike ? "ride" : "swim"
-  const { weeks: points, unit, trend, omitted } = enduranceTrend(sessions, sport, weeks, today, preferredUnit)
+  const { weeks: points, unit, trend, omitted } = enduranceTrend(sessions, sport, weeks, today, preferredUnit, firstDay)
   const rate = (value: number, displayUnit = unit) =>
     bike ? value.toFixed(1) + " mph" : clock(value) + " /100 " + displayUnit
   const distance = (value: number) => bike ? formatActivityDistance(value, sport) : Math.round(value).toLocaleString() + " " + unit

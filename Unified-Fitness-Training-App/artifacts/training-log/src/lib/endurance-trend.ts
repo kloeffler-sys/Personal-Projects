@@ -1,6 +1,7 @@
+import { weekOf, type WeekStart } from "@workspace/planning"
 import type { TrainingActivity } from "@workspace/api-client-react"
 import { mileMeters, milesToDistance } from "@workspace/planning"
-import { activityRange, mondayOf } from "./dashboard-activities.ts"
+import { activityRange } from "./dashboard-activities.ts"
 import { comparisonWindows } from "./pace-trend.ts"
 
 export type EnduranceSport = "cycling" | "swimming"
@@ -76,12 +77,12 @@ function comparison(weeks: EnduranceWeek[], sport: EnduranceSport) {
 }
 
 export function enduranceTrend(sessions: readonly TrainingActivity[], sport: EnduranceSport,
-  timeframe: number, today: string, preferredUnit?: PoolUnit) {
-  const { dateFrom, dateTo } = activityRange(today, timeframe)
+  timeframe: number, today: string, preferredUnit?: PoolUnit, firstDay: WeekStart = 1) {
+  const { dateFrom, dateTo } = activityRange(today, timeframe, firstDay)
   const weeks = Array.from({ length: timeframe }, (_, i): EnduranceWeek => ({
-    week: mondayOf(today, timeframe - 1 - i), value: null, distance: 0, seconds: 0, sessions: [],
+    week: weekOf(today, firstDay, timeframe - 1 - i), value: null, distance: 0, seconds: 0, sessions: [],
   }))
-  const byMonday = new Map(weeks.map(week => [week.week, week]))
+  const byWeekStart = new Map(weeks.map(week => [week.week, week]))
   const omitted: TrainingActivity[] = []
   const eligible: Entry[] = []
   let lastSwim: TrainingActivity | undefined
@@ -98,7 +99,7 @@ export function enduranceTrend(sessions: readonly TrainingActivity[], sport: End
   }
   const unit = preferredUnit ?? (lastSwim ? lastSwim.distanceUnit ?? "yd" : "m")
   for (const entry of eligible) {
-    const week = byMonday.get(mondayOf(entry.session.date))!
+    const week = byWeekStart.get(weekOf(entry.session.date, firstDay))!
     week.sessions.push(entry.session)
     week.distance += chartDistance(entry, unit)
     week.seconds += entry.seconds

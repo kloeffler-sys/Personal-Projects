@@ -1,3 +1,4 @@
+import { useWeekStartsOn } from "@/hooks/use-week-starts-on"
 import { useState, type ReactNode } from "react"
 import { ChartCarousel } from "@/components/chart-carousel"
 import { EnduranceSlide } from "@/components/endurance-trend"
@@ -37,7 +38,8 @@ export function ActivityTrends({ sport, period }: { sport: ActivityType; period:
   const [unit, setUnit] = useState<"yd" | "m">()
   const endurance = sport === "cycling" || sport === "swimming"
   const today = useToday()
-  const { request, label } = timeframe(period, today)
+  const firstDay = useWeekStartsOn()
+  const { request, label } = timeframe(period, today, undefined, undefined, firstDay)
   const query = useListTrainingActivities(request, {
     query: { queryKey: getListTrainingActivitiesQueryKey(request), staleTime: 60_000, ...(endurance && { retry: false }) },
   })
@@ -59,8 +61,8 @@ export function ActivityTrends({ sport, period }: { sport: ActivityType; period:
       {charts(state, state)}
     </>
   }
-  const frame = activityPeriod(query.data, sport, period, today)
-  const stats = weeklyStats(query.data, sport, frame.weeks, today, frame.allTime)
+  const frame = activityPeriod(query.data, sport, period, today, firstDay)
+  const stats = weeklyStats(query.data, sport, frame.weeks, today, frame.allTime, firstDay)
   const coverage = (count: number) => `in ${count} of ${stats.sessionCount} ${stats.sessionCount === 1 ? "session" : "sessions"}`
   return <>
     <div className="grid gap-3 sm:grid-cols-3">

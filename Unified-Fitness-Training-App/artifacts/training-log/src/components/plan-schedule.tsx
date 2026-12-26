@@ -7,7 +7,7 @@ import { categoryColor } from "@/lib/calendar-categories"
 import { ChooseWorkout } from "@/components/choose-workout"
 import { deletedTemplateMessage, templateQuery, templateSummary, type WorkoutTemplate } from "@/lib/workout-templates"
 import { CalendarDays, ChevronRight, Copy, Dumbbell, Flag, Moon, Plus, Trash2 } from "lucide-react"
-import { activityLabel, addDays, allowsDistance, countdown, plannedRunTypes, programmingWindow, sessionLimits, type Cadence, type PlanSession } from "@workspace/planning"
+import { activityLabel, addDays, allowsDistance, countdown, plannedRunTypes, programmingWindow, sessionLimits, weekOf, type Cadence, type PlanSession } from "@workspace/planning"
 import { ActivityTypePicker } from "@/components/activity-type-picker"
 import { SportsFields } from "@/components/sports-fields"
 import { Button } from "@/components/ui/button"
@@ -15,7 +15,7 @@ import { CompetitionField } from "@/components/competition-field"
 import { CopyWeekDialog } from "@/components/copy-week-dialog"
 import { GridTotal, PlanWeekTotals } from "@/components/plan-week-totals"
 import type { DraftVolumePlan } from "@/lib/plan-volume"
-import { mondayOf } from "@/lib/dashboard-activities"
+import { useWeekStartsOn } from "@/hooks/use-week-starts-on"
 import { ScheduledWorkoutActions, ScheduledWorkoutCard } from "@/components/scheduled-workout"
 import type { TrainingPlan } from "@/lib/plans"
 import { Input } from "@/components/ui/input"
@@ -23,7 +23,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { sportNames, types, type Sport } from "@/workout/model"
 import {
   addSessionToDay, changeActivityDetail, changeRunType, chooseWorkout, changeSessionSport, changeSportsDetails, duplicateSession, firstInvalidSession, scheduleCells,
-  canAddEvent, eventSession, nextUnscheduledDay, scheduleEvents, selectedDay, sessionErrors, sessionsForDay, toggleRestDay,
+  canAddEvent, eventSession, nextUnscheduledDay, scheduleEvents, selectedDay, sessionErrors, sessionsForDay, toggleRestDay, weekHeaders,
 } from "@/lib/plan-days"
 import { trainingDate } from "@/lib/training"
 import { cn } from "@/lib/utils"
@@ -32,7 +32,6 @@ import { randomUuid } from "@/lib/uuid"
 const choices = [["day", "Day by day"], ["weeks", "Weeks"], ["month", "One month"]] as const
 const shortDay = (date: string) => trainingDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric" })
 const dayHeading = (date: string) => trainingDate(date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
-const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const sessionCount = (count: number) => count + (count === 1 ? " session" : " sessions")
 
 export function PlanSchedule({
@@ -62,14 +61,16 @@ export function PlanSchedule({
   const dayEvents = eventsByDay.get(day) ?? []
   const saved = useMemo(() => new Map(savedPlan?.programming.sessions.map(session => [session.id, session])), [savedPlan])
   const hasLaterWorkouts = outside.some(s => s.date > to && saved.has(s.id))
-  const monday = mondayOf(day)
+  const firstDay = useWeekStartsOn()
+  const selectedWeek = weekOf(day, firstDay)
+  const firstWeek = weekOf(from, firstDay)
   const primary = sports.find(sport => phases.some(p => p.volumeTargets?.some(t => t.sport === sport)))
     ?? sports[0] ?? sessions[0]?.sport ?? defaultSport
-  const cells = scheduleCells(range)
+  const cells = scheduleCells(range, firstDay)
   const [inspectedDate, setInspectedDate] = useState<string>()
-  const readOnlyDay = inspectedDate && !contains(inspectedDate) && mondayOf(inspectedDate) === monday ? inspectedDate : undefined
-  const lastMonday = mondayOf(from, 1)
-  const hasPreviousWeek = outside.some(s => s.date >= lastMonday && s.date < mondayOf(from))
+  const readOnlyDay = inspectedDate && !contains(inspectedDate) && weekOf(inspectedDate, firstDay) === selectedWeek ? inspectedDate : undefined
+  const previousWeek = weekOf(from, firstDay, 1)
+  const hasPreviousWeek = outside.some(s => s.date >= previousWeek && s.date < firstWeek)
   const counts = new Map<string, number>()
   for (const session of visible) counts.set(session.date, (counts.get(session.date) ?? 0) + 1)
 
@@ -183,8 +184,8 @@ export function PlanSchedule({
     onChange(duplicateSession(sessions, session.id, id, contains(session.date) ? session.date : day))
   }
 
-  function copyWeekButton(sourceMonday: string) {
-    return <CopyWeekDialog sourceMonday={sourceMonday} sessions={sessions} restDays={restDays} saved={saved} window={range} planEnd={target} plan={volumePlan}
+  function copyWeekButton(sourceStart: string) {
+    return <CopyWeekDialog sourceStart={sourceStart} sessions={sessions} restDays={restDays} saved={saved} window={range} planEnd={target} plan={volumePlan}
       newId={source => {
         const id = randomUuid()
         if (editedNames.has(source.id)) onNameEdit(id)
@@ -225,10 +226,10 @@ export function PlanSchedule({
       <p className="mt-1 text-xs text-muted-foreground">Select a day to view or schedule training.</p>
       {eventsError && <p role="status" className="mt-1 text-xs text-muted-foreground">Couldn't load your events.</p>}
       <div role="group" aria-label="Select a training day" className="mt-3 grid grid-cols-7 gap-1 sm:gap-1.5 lg:grid-cols-[repeat(7,minmax(0,1fr))_6rem]">
-        {weekdays.map(label => <span key={label} aria-hidden className="pb-1 text-center text-[11px] font-medium text-muted-foreground">{label}</span>)}
+        {weekHeaders(firstWeek).map(label => <span key={label} aria-hidden className="pb-1 text-center text-[11px] font-medium text-muted-foreground">{label}</span>)}
         <span className="hidden text-right text-xs text-muted-foreground lg:block">{sportNames[primary]}</span>
         {Array.from({ length: Math.ceil(cells.length / 7) }, (_, i) => {
-          const weekStart = addDays(mondayOf(from), i * 7)
+          const weekStart = addDays(firstWeek, i * 7)
           return <Fragment key={weekStart}>
             {Array.from({ length: 7 }, (_, index) => {
               const date = cells[i * 7 + index]
@@ -254,14 +255,14 @@ export function PlanSchedule({
                 </span>
               </button>
             })}
-            <GridTotal plan={volumePlan} sessions={sessions} sport={primary} saved={saved} monday={weekStart} />
+            <GridTotal plan={volumePlan} sessions={sessions} sport={primary} saved={saved} weekStart={weekStart} />
           </Fragment>
         })}
       </div>
     </div>
     {outside.length > 0 && <details className="rounded-xl border px-3 text-sm">
       <summary className="cursor-pointer py-3 font-medium">Copy from outside this window ({outside.length})</summary>
-      {hasPreviousWeek && <div className="mb-3">{copyWeekButton(lastMonday)}</div>}
+      {hasPreviousWeek && <div className="mb-3">{copyWeekButton(previousWeek)}</div>}
       <p className="text-xs text-muted-foreground">Copies go to {dayHeading(day)}. The original stays on the calendar.</p>
       <ul className="mt-2 max-h-64 divide-y overflow-auto">
         {outside.map((session, index) => <li key={session.id} className="flex items-center justify-between gap-2 py-1">
@@ -273,7 +274,7 @@ export function PlanSchedule({
         </li>)}
       </ul>
     </details>}
-    <PlanWeekTotals plan={volumePlan} sessions={sessions} monday={monday} saved={saved} onInspect={inspectDay} />
+    <PlanWeekTotals plan={volumePlan} sessions={sessions} weekStart={selectedWeek} saved={saved} onInspect={inspectDay} />
     <section id="selected-day-sessions" aria-labelledby="selected-day-heading" className="min-w-0 space-y-3 rounded-xl border bg-background/40 p-3 sm:p-4">
       {readOnlyDay ? <>
         <h3 id="selected-day-heading" tabIndex={-1} className="scroll-mt-20 font-semibold">{dayHeading(readOnlyDay)}</h3>
@@ -286,7 +287,7 @@ export function PlanSchedule({
       </> : <>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="selected-day-heading" tabIndex={-1} aria-live="polite" className="scroll-mt-20 font-semibold outline-none">{dayHeading(day)}</h3>
-          {copyWeekButton(monday)}
+          {copyWeekButton(selectedWeek)}
         </div>
         {notice && !notice.sessionId && <p role="status" className="text-sm text-muted-foreground">{notice.message}</p>}
         {dayEvents.map(event => {

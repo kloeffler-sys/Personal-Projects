@@ -807,8 +807,8 @@ export const GetDashboardResponse = zod.object({
 
 
 export const GetRunStatsQueryParams = zod.object({
-  "weeks": zod.coerce.number().min(1).optional().describe('Weeks for all totals and weekly values, starting Monday and ending today (default 12).'),
-  "allTime": zod.coerce.boolean().optional().describe('Start at the first workout\'s Monday through today. Overrides weeks when true.'),
+  "weeks": zod.coerce.number().min(1).optional().describe('Weeks for all totals and weekly values, using the athlete’s week start and ending today (default 12).'),
+  "allTime": zod.coerce.boolean().optional().describe('Start at the beginning of the first workout\'s week through today. Overrides weeks when true.'),
   "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.')
 })
 
@@ -838,8 +838,8 @@ export const GetRunStatsResponse = zod.object({
 
 
 export const GetLiftStatsQueryParams = zod.object({
-  "weeks": zod.coerce.number().min(1).optional().describe('Weeks for all totals and weekly values, starting Monday and ending today (default 12).'),
-  "allTime": zod.coerce.boolean().optional().describe('Start at the first workout\'s Monday through today. Overrides weeks when true.'),
+  "weeks": zod.coerce.number().min(1).optional().describe('Weeks for all totals and weekly values, using the athlete’s week start and ending today (default 12).'),
+  "allTime": zod.coerce.boolean().optional().describe('Start at the beginning of the first workout\'s week through today. Overrides weeks when true.'),
   "today": zod.coerce.string().optional().describe('Athlete\'s local day (YYYY-MM-DD). Defaults to the server\'s local day.'),
   "exerciseName": zod.coerce.string().optional().describe('Filter tonnage trend by exercise name')
 })
@@ -890,7 +890,7 @@ export const GetTrainingProfileResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(getTrainingProfileResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(getTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
-  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
+  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day for calendars, training weeks and weekly statistics. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
   "notificationPreferences": zod.object({
   "workoutReminders": zod.boolean(),
   "activityImports": zod.boolean(),
@@ -948,7 +948,7 @@ export const UpdateTrainingProfileResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(updateTrainingProfileResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateTrainingProfileResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
-  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
+  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day for calendars, training weeks and weekly statistics. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
   "notificationPreferences": zod.object({
   "workoutReminders": zod.boolean(),
   "activityImports": zod.boolean(),
@@ -991,7 +991,7 @@ export const UpdateDashboardSettingsResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(updateDashboardSettingsResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateDashboardSettingsResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
-  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
+  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day for calendars, training weeks and weekly statistics. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
   "notificationPreferences": zod.object({
   "workoutReminders": zod.boolean(),
   "activityImports": zod.boolean(),
@@ -1023,7 +1023,7 @@ export const GetHighestHeartRateResponse = zod.object({
  * @summary Set the first day of the week on Calendar
  */
 export const UpdateCalendarSettingsBody = zod.object({
-  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.')
+  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day for calendars, training weeks and weekly statistics. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.')
 })
 
 export const updateCalendarSettingsResponseMaxHeartRateMin = 120;
@@ -1043,7 +1043,7 @@ export const UpdateCalendarSettingsResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(updateCalendarSettingsResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateCalendarSettingsResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
-  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
+  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day for calendars, training weeks and weekly statistics. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
   "notificationPreferences": zod.object({
   "workoutReminders": zod.boolean(),
   "activityImports": zod.boolean(),
@@ -1084,7 +1084,7 @@ export const UpdateNotificationPreferencesResponse = zod.object({
   "id": zod.number(),
   "displayName": zod.string().max(updateNotificationPreferencesResponseDisplayNameMax).nullable(),
   "dashboardModalities": zod.array(zod.enum(['strength', 'running', 'track', 'cycling', 'swimming', 'rowing', 'skiing', 'hiking', 'elliptical', 'stairmaster', 'conditioning', 'sports', 'mobility', 'sauna'])).min(1).max(updateNotificationPreferencesResponseDashboardModalitiesMax).describe('Ordered dashboard selection. New profiles start with running and strength.'),
-  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day displayed on Calendar. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
+  "weekStartsOn": zod.union([zod.literal(1),zod.literal(0),zod.literal(6)]).describe('First day for calendars, training weeks and weekly statistics. Monday (1) is the default. Sunday (0) and Saturday (6) are also supported.'),
   "notificationPreferences": zod.object({
   "workoutReminders": zod.boolean(),
   "activityImports": zod.boolean(),

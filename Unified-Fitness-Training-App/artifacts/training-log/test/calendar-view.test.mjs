@@ -4,7 +4,7 @@ import { addDays } from "@workspace/planning"
 import {
   calendarDate, calendarPeriod, calendarSelection, firstCalendarDay, moveCalendar, readCalendarView, saveCalendarView,
 } from "../src/lib/calendar-view.ts"
-import { mondayOf } from "../src/lib/dashboard-activities.ts"
+import { weekOf } from "@workspace/planning"
 import { weekTotals, loggedWeeks } from "../src/lib/plan-volume.ts"
 
 const today = "2026-12-25"
@@ -31,7 +31,7 @@ test("selection, Back, close, view switches and Today keep one calendar date", (
 })
 
 for (const [start, first] of [[1, "2026-12-21"], [0, "2026-12-27"], [6, "2026-12-26"]]) {
-  test("week start " + start + " works on every weekday, with midnight rollover and fixed training weeks", () => {
+  test("week start " + start + " works on every weekday, with midnight rollover and matching training weeks", () => {
     assert.equal(firstCalendarDay("2026-12-27", start), first)
     for (let i = 0; i < 7; i++) assert.equal(firstCalendarDay(addDays(first, i), start), first)
     const last = addDays(first, 6), tomorrow = addDays(first, 7)
@@ -39,10 +39,11 @@ for (const [start, first] of [[1, "2026-12-21"], [0, "2026-12-27"], [6, "2026-12
     assert.equal(period(calendarDate(null, null, tomorrow), start, tomorrow).dates[0], tomorrow)
     assert.equal(period(calendarDate(null, last, tomorrow), start, tomorrow).current, false)
     const logs = [21, 26, 27, 28].map(d => ({ sport: "run", date: "2026-12-" + d, distanceMiles: 2 }))
-    const monday = mondayOf("2026-12-27")
-    assert.equal(monday, "2026-12-21")
-    assert.equal(weekTotals(logs, "run", "miles", monday).total, 6)
-    assert.equal(loggedWeeks(logs, "2026-12-30").get(monday).sessions, 3)
+    const week = weekOf("2026-12-27", start)
+    assert.equal(week, first)
+    const count = start === 0 ? 2 : 3
+    assert.equal(weekTotals(logs, "run", "miles", week).total, count * 2)
+    assert.equal(loggedWeeks(logs, "2026-12-30", start).get(week).sessions, count)
   })
 }
 

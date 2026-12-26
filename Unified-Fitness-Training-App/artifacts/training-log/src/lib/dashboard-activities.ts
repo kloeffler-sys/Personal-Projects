@@ -1,3 +1,4 @@
+import { weekOf, type WeekStart } from "@workspace/planning"
 import type { LiftSession, Run, TrainingActivity } from "@workspace/api-client-react"
 import { glanceStats, type DashboardModality } from "./dashboard-settings.ts"
 import { localDateInput, trainingDate } from "./training.ts"
@@ -16,13 +17,13 @@ function shiftDay(day: string, offset: number) {
 }
 
 export function mondayOf(day: string, weeksAgo = 0) {
-  return shiftDay(day, -(trainingDate(day).getDay() + 6) % 7 - weeksAgo * 7)
+  return weekOf(day, 1, weeksAgo)
 }
 
-// Progress asks for Monday-based weeks. The dashboard always spans today
+// Progress uses the athlete’s week start. The dashboard always spans today
 // and the preceding six local calendar dates, even over a clock change.
-export function activityRange(today = localDateInput(), weeks?: number) {
-  return { dateFrom: weeks == null ? shiftDay(today, -6) : mondayOf(today, weeks - 1), dateTo: today }
+export function activityRange(today = localDateInput(), weeks?: number, firstDay: WeekStart = 1) {
+  return { dateFrom: weeks == null ? shiftDay(today, -6) : weekOf(today, firstDay, weeks - 1), dateTo: today }
 }
 
 function emptyTotals() {
