@@ -15,7 +15,7 @@ export async function testUpgrade(t, pool) {
       const sql = await readFile(migration, "utf8");
       for (const table of parents) await db.query("ALTER TABLE " + table + " DROP COLUMN user_id");
       await db.query(`
-        DROP TABLE plan_follow_templates, plan_follows, plan_invites,
+        DROP TABLE calendar_entries, calendar_connections, plan_follow_templates, plan_follows, plan_invites,
           workout_recordings, event_results, events, goals, performance_results, device_downloads, device_activities, device_connections, user_sessions, users;
         ALTER TABLE training_profile ADD COLUMN id integer PRIMARY KEY DEFAULT 1;
         ALTER TABLE strava_tokens ADD CONSTRAINT strava_tokens_athlete_id_unique UNIQUE(athlete_id);
@@ -339,6 +339,34 @@ export async function testUpgrade(t, pool) {
     await assert.rejects(pool.query("UPDATE training_profile SET week_starts_on = 2"), { code: "23514" });
     await assert.rejects(pool.query("UPDATE training_profile SET week_starts_on = NULL"), { code: "23502" });
     await pool.query("UPDATE training_profile SET week_starts_on = DEFAULT");
+  });
+
+  await t.test("0023 preserves existing profiles, watch credentials and calendar records across reruns", async () => {
+    const sql = await readFile(new URL("../../../lib/db/migrations/0023_google_calendar.sql", import.meta.url), "utf8");
+    const users = (await pool.query("SELECT id FROM users ORDER BY id")).rows;
+    const id = users[0].id;
+    const read = async table => (await pool.query("SELECT * FROM " + table + " WHERE user_id=$1 ORDER BY 2", [id])).rows;
+    await pool.query(`INSERT INTO device_connections (user_id,provider,credentials,sync_from,next_attempt) VALUES
+      ($1,'garmin','v1.garmin-fixture',now(),now()),($1,'coros','v1.coros-fixture',now(),now())`, [id]);
+    const before = await Promise.all(["training_profile", "device_connections"].map(read));
+    await pool.query(sql);
+    await pool.query(`INSERT INTO calendar_connections (user_id,credentials,calendar_id,time_zone,status)
+      VALUES ($1,'v1.google-fixture','calendar-fixture','Pacific/Auckland','active')`, [id]);
+    // A receipt for a deleted plan must remain until Google confirms removal.
+    const values = [id, randomUUID(), "a".repeat(64)];
+    const save = () => pool.query(`INSERT INTO calendar_entries (user_id,plan_id,session_id,event_id,date,hash)
+      VALUES ($1,999999,$2,'abcde','2027-01-01',$3)`, values);
+    await save();
+    const rows = () => Promise.all(["calendar_connections", "calendar_entries"].map(read));
+    const stored = await rows();
+    await pool.query(sql);
+    assert.deepEqual(await rows(), stored);
+    assert.deepEqual(await Promise.all(["training_profile", "device_connections"].map(read)), before);
+    assert.deepEqual((await pool.query("SELECT id FROM users ORDER BY id")).rows, users);
+    await assert.rejects(save(), { code: "23505" });
+    await assert.rejects(pool.query("UPDATE calendar_connections SET status='invalid' WHERE user_id=$1", [id]), { code: "23514" });
+    for (const table of ["calendar_entries", "calendar_connections", "device_connections"])
+      await pool.query("DELETE FROM " + table + " WHERE user_id=$1", [id]);
   });
 }
 

@@ -1,3 +1,5 @@
+import { Link } from "wouter"
+import { ChevronRight } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
 import {
   getGetTrainingProfileQueryKey, useGetTrainingProfile, useUpdateCalendarSettings, type TrainingProfile,
@@ -58,5 +60,11 @@ export function CalendarSettings() {
         </p>}
         <span role="status" className="sr-only">{save.isPending ? "Saving…" : save.isSuccess ? "Calendar setting saved." : ""}</span>
       </fieldset>}
+    <div className="border-t pt-2">
+      <Link href="/settings/connected-apps#google-calendar"
+        className="flex min-h-11 items-center justify-between gap-2 text-sm font-semibold text-action-selected hover:underline">
+        Send planned workouts to Google Calendar <ChevronRight aria-hidden className="size-4 shrink-0" />
+      </Link>
+    </div>
   </section>
 }

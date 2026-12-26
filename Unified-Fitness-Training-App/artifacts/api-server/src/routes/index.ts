@@ -3,6 +3,7 @@ import authRouter from "./auth";
 import { callbackSession, checkOrigin, requireUser } from "../middlewares/require-user";
 import { Router, type IRouter } from "express";
 import devicesRouter from "./devices";
+import googleCalendarRouter from "./google-calendar";
 import healthRouter from "./health";
 import runsRouter from "./runs";
 import liftSessionsRouter from "./lift-sessions";
@@ -24,13 +25,14 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(authRouter);
 router.use((req, res, next) => {
-  if (req.method === "GET" && ["/strava/callback", "/devices/coros/callback"].includes(req.path)) {
+  if (req.method === "GET" && ["/strava/callback", "/devices/coros/callback", "/google-calendar/callback"].includes(req.path)) {
     return callbackSession(req, res, next);
   }
   return requireUser(req, res, next);
 });
 router.use(checkOrigin);
 router.use(devicesRouter);
+router.use("/google-calendar", googleCalendarRouter);
 router.use(runsRouter);
 router.use(liftSessionsRouter);
 router.use(dashboardRouter);

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link } from "wouter"
 import type { RaceEvent } from "@workspace/api-client-react"
 import { EventGoal } from "@/components/event-goal"
+import { googleCalendarQuery } from "@/lib/google-calendar"
 import { categoryColor } from "@/lib/calendar-categories"
 import { ChooseWorkout } from "@/components/choose-workout"
 import { deletedTemplateMessage, templateQuery, templateSummary, type WorkoutTemplate } from "@/lib/workout-templates"
@@ -380,6 +381,8 @@ function SessionEditor({ session, onChoose, template, loaded, number, from, to, 
   const errors = sessionErrors(session)
   const limits = sessionLimits(session.competition)
   const prefix = "session-" + session.id
+  const { data: calendar } = useQuery(googleCalendarQuery)
+  const showTimeHint = calendar?.configured && calendar.status === "active" && !session.time
   return <fieldset className="min-w-0 space-y-3 border-t pt-2">
     <legend className="pr-2 text-xs font-semibold text-foreground">Session {number}</legend>
     <div>
@@ -449,9 +452,15 @@ function SessionEditor({ session, onChoose, template, loaded, number, from, to, 
           {plannedRunTypes.map(type => <option key={type}>{type}</option>)}
         </select>
       </label>}
-      <label className="min-w-0 space-y-1 text-xs">Start time
-        <Input type="time" className="min-w-0 px-2 text-sm" value={session.time ?? ""} onChange={e => onChange({ ...session, time: e.target.value || undefined })} />
-      </label>
+      <div className="min-w-0 space-y-1 text-xs md:max-lg:col-span-2">
+        <label htmlFor={prefix + "-time"}>Start time</label>
+        <Input id={prefix + "-time"} type="time" className="h-11 min-w-0 px-2 text-sm"
+          aria-describedby={showTimeHint ? prefix + "-time-hint" : undefined}
+          value={session.time ?? ""} onChange={e => onChange({ ...session, time: e.target.value || undefined })} />
+        {showTimeHint && <p id={prefix + "-time-hint"} className="leading-relaxed text-muted-foreground">
+          Add a time to put this on Google Calendar.
+        </p>}
+      </div>
       <label className="min-w-0 space-y-1 text-xs">Minutes
         <Input id={prefix + "-durationMinutes"} type="number" min={1} max={limits.minutes} placeholder="Optional" value={session.durationMinutes ?? ""}
           aria-invalid={!!errors.durationMinutes} aria-describedby={errors.durationMinutes ? prefix + "-minutes-error" : undefined}

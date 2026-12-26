@@ -3,17 +3,10 @@ import {
   activityLabel, addDays, allowsDistance, dayDifference, mileMeters, sessionFields, sessionLimits, weekOf, type WeekStart,
   type ActivityDetail, type PlanSession, type ScheduledWorkout, type SportsDetails,
 } from "@workspace/planning"
-import { plannedTargets } from "./plan-links.ts"
+export { plannedDetails } from "@workspace/planning"
 import { sportNames, type Sport } from "../workout/model.ts"
 
 type WindowDates = { from: string; to: string }
-
-export function plannedDetails(session: SportsDetails & Pick<PlanSession, "sport" | "activityDetail" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" | "durationMinutes">, includeTargets = true) {
-  const { sport, runType, treadmill, inclinePercent } = session
-  return [activityLabel(sport, session), sport === "run" && runType,
-    sport === "run" && treadmill && (inclinePercent == null ? "Treadmill" : "Treadmill " + inclinePercent + "%"),
-    includeTargets && plannedTargets(session)].filter(Boolean).join(" · ")
-}
 
 export function selectedDay({ from, to }: WindowDates, date?: string) {
   return date && date >= from && date <= to ? date : from

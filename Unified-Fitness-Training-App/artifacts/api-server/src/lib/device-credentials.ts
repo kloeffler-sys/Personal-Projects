@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { localDevelopment } from "./origin";
 import type { Credentials } from "./device-providers";
+import type { GoogleTokens } from "./google-client";
 import type { DeviceProvider } from "@workspace/devices";
 
 export class KeyUnavailable extends Error {
@@ -34,9 +35,12 @@ export async function credentialKey(directory = join(homedir(), ".config", "unif
   return key;
 }
 
-const context = (id: number, provider: DeviceProvider) => Buffer.from("uft:v1:" + id + ":" + provider);
+type Provider = DeviceProvider | "google";
+type Secret<P extends Provider> = P extends "google" ? GoogleTokens : Credentials;
 
-export async function seal(id: number, provider: DeviceProvider, credentials: Credentials) {
+const context = (id: number, provider: Provider) => Buffer.from("uft:v1:" + id + ":" + provider);
+
+export async function seal<P extends Provider>(id: number, provider: P, credentials: Secret<P>) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", await credentialKey(), iv);
   cipher.setAAD(context(id, provider));
@@ -44,7 +48,7 @@ export async function seal(id: number, provider: DeviceProvider, credentials: Cr
   return "v1." + Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
 }
 
-export async function unseal(id: number, provider: DeviceProvider, value: string): Promise<Credentials> {
+export async function unseal<P extends Provider>(id: number, provider: P, value: string): Promise<Secret<P>> {
   if (!value.startsWith("v1.")) throw new Error("Unrecognized credential version");
   const data = Buffer.from(value.slice(3), "base64");
   if (data.length < 29 || data.toString("base64") !== value.slice(3)) throw new Error("Invalid credential data");

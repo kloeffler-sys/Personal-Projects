@@ -1,6 +1,8 @@
-import { addDays, formatActivityDistance, sportMatches, trackSummary, type PlanSession, type SessionOutcome, type WorkoutKind, type WorkoutSummary } from "@workspace/planning"
+import { addDays, formatActivityDistance, plannedTargets, sportMatches, trackSummary, type PlanSession, type SessionOutcome, type WorkoutKind, type WorkoutSummary } from "@workspace/planning"
 import { localDateInput } from "./training.ts"
 import { formatWorkoutDuration } from "./workout-duration.ts"
+
+export { plannedTargets }
 
 export function sessionStatus(outcome?: Partial<SessionOutcome>) {
   if (outcome?.status === "skipped") return "skipped"
@@ -28,11 +30,6 @@ export function actualMetrics(workout: WorkoutSummary) {
     workout.activityDetail, undefined, workout.distanceUnit))
   if (tonnage != null) metrics.push(tonnage.toLocaleString() + " lb")
   return metrics.join(" · ")
-}
-
-export function plannedTargets({ distanceMiles, durationMinutes }: Pick<PlanSession, "distanceMiles" | "durationMinutes">) {
-  return [distanceMiles != null && distanceMiles + " mi", durationMinutes != null && durationMinutes + " min"]
-    .filter(Boolean).join(" · ")
 }
 
 export function planComparison(durationMinutes: number | undefined, workout: WorkoutSummary, distanceMiles?: number) {

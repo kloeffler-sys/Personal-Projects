@@ -5,6 +5,7 @@ import { AppearanceSettings } from "@/components/appearance-settings"
 import { CalendarSettings } from "@/components/calendar-settings"
 import { DashboardPreferences } from "@/components/dashboard-settings"
 import { NotificationSettings } from "@/components/notification-settings"
+import { GoogleCalendarCard } from "@/components/google-calendar-card"
 import { StravaCard } from "@/components/strava-card"
 import { DeviceCard } from "@/components/device-card"
 import { WatchReview } from "@/components/watch-review"
@@ -23,10 +24,11 @@ function ConnectedApps() {
   return <section aria-labelledby="connected-apps" className="space-y-5">
     <div className="space-y-1">
       <h2 id="connected-apps" className="text-xl font-bold tracking-tight">Connected apps</h2>
-      <p className="text-sm text-muted-foreground">Manage which apps can import activities into your training log.</p>
+      <p className="text-sm text-muted-foreground">Import completed workouts or send planned sessions to Google Calendar.</p>
     </div>
     <WatchReview />
     <div className="grid gap-4">
+      <GoogleCalendarCard />
       <DeviceCard provider="garmin" />
       <DeviceCard provider="coros" />
       <StravaCard />

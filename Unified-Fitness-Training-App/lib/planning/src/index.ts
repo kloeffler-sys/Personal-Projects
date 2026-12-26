@@ -320,6 +320,18 @@ export const sessionFields = z.object({
 })
 export type PlanSession = z.infer<typeof sessionFields>
 
+export function plannedTargets({ distanceMiles, durationMinutes }: Pick<PlanSession, "distanceMiles" | "durationMinutes">) {
+  return [distanceMiles != null && distanceMiles + " mi", durationMinutes != null && durationMinutes + " min"]
+    .filter(Boolean).join(" · ")
+}
+
+export function plannedDetails(session: SportsDetails & Pick<PlanSession, "sport" | "activityDetail" | "runType" | "treadmill" | "inclinePercent" | "distanceMiles" | "durationMinutes">, includeTargets = true) {
+  const { sport, runType, treadmill, inclinePercent } = session
+  return [activityLabel(sport, session), sport === "run" && runType,
+    sport === "run" && treadmill && (inclinePercent == null ? "Treadmill" : "Treadmill " + inclinePercent + "%"),
+    includeTargets && plannedTargets(session)].filter(Boolean).join(" · ")
+}
+
 export function plannedRunType(plan?: { competition?: boolean; runType?: string }) {
   return plan?.competition ? "Race" : plan?.runType ?? "Easy"
 }
